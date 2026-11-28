@@ -219,6 +219,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.match(badReceipt.result.content[0].text, /IOE0912345678/);
     });
     await t.test("all stages expose explanations, universal passport source, calendar export and teaching errors", async () => {
+      const lprCardActionsSeen = [];
       for (const lifecycleStage of ["F1", "H1B", "VISITOR", "GREEN_CARD", "LPR", "CITIZENSHIP"]) {
         await good(web(a, "/api/profile", "PUT", { displayName: "Account A", lifecycleStage, admissionBasis: "FIXED_DATE", programEndDate: "2027-05-30", i94ExpirationDate: "2027-06-30", greenCardSince: "2020-01-01", greenCardExpirationDate: "2030-01-01", priorityDate: "2019-01-01", eadEndDate: "2027-02-28", passportExpirationDate: "2028-02-29", visaExpirationDate: "2030-05-15" }));
         const plan = (await good(web(a, "/api/plan"))).plan;
@@ -228,7 +229,15 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
         assert.deepEqual(mcpPlan.missingFields, []);
         for (const action of actions) {
           const webItem = plan.items.find((item) => item.id === action.id);
-          assert.deepEqual(Object.keys(action).sort(), ["basis", "description", "dueDate", "id", "severity", "source", "status", "title"]);
+          const expectedKeys = ["basis", "description", "dueDate", "id", "severity", "source", "status", "title"];
+          if (webItem.sources) expectedKeys.push("sources");
+          assert.deepEqual(Object.keys(action).sort(), expectedKeys.sort());
+          if (webItem.sources) assert.deepEqual(action.sources, webItem.sources);
+          if (action.id.startsWith("lpr-card-expiry")) {
+            assert.deepEqual(action.sources.map((s) => s.url), ["https://www.uscis.gov/i-90", "https://www.uscis.gov/i-751", "https://www.uscis.gov/i-829"]);
+            assert.deepEqual(action.source, action.sources[0]);
+            lprCardActionsSeen.push(lifecycleStage);
+          }
           assert.equal(action.title, webItem.title);
           assert.equal(action.description, webItem.description);
           assert.equal(action.dueDate, webItem.dueDate);
@@ -243,6 +252,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
           assert.doesNotMatch(JSON.stringify(action), /you (are eligible|qualify|should file)|your earliest filing date is|legal advice is/i);
         }
       }
+      assert.deepEqual(lprCardActionsSeen, ["LPR", "CITIZENSHIP"]);
       // Also verify MCP profile tools flow with VISITOR secondary profile isolation, calendar export, and teaching errors
       const created = (await good(web(a, "/api/profile", "POST", { displayName: "Visitor MCP", lifecycleStage: "VISITOR", i94ExpirationDate: "2027-09-01", passportExpirationDate: "2029-12-31", visaExpirationDate: "2031-01-01" }))).profile;
       const listed = await call(read.token, "list_profiles");
