@@ -14,9 +14,19 @@ export type PlanItem = {
   severity: "critical" | "important" | "planning" | "info";
   confidence: "needs-review" | "preliminary";
   basis: string[];
+  // Primary reference. Always present; for multi-reference items it equals sources[0].
   source: Source;
+  // Optional full reference list for items with more than one official reference.
+  // Absent on single-reference items; use itemSources() to read all references.
+  sources?: Source[];
   completed: boolean;
 };
+
+// All official references of an item, in display order. Single-reference items
+// return [item.source]; multi-reference items return their sources array.
+export function itemSources(item: Pick<PlanItem, "source" | "sources">): Source[] {
+  return item.sources?.length ? item.sources : [item.source];
+}
 
 export type PlanResult = {
   generatedAt: string;
@@ -56,7 +66,17 @@ const SOURCES = {
   i90: {
     label: "USCIS: Form I-90",
     url: "https://www.uscis.gov/i-90",
-    ruleVersion: "Official reference · check current instructions",
+    ruleVersion: "Official form reference; review current instructions",
+  },
+  i751: {
+    label: "USCIS: Form I-751",
+    url: "https://www.uscis.gov/i-751",
+    ruleVersion: "Official form reference; review current instructions",
+  },
+  i829: {
+    label: "USCIS: Form I-829",
+    url: "https://www.uscis.gov/i-829",
+    ruleVersion: "Official form reference; review current instructions",
   },
   n400: {
     label: "USCIS: Form N-400",
@@ -190,10 +210,11 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
 
     if (profile.greenCardExpirationDate) {
       add({
-        id: "lpr-card-expiry", title: "Green Card expiration date",
-        description: "Date printed on your card. Review the correct renewal or removal-of-conditions process; card expiration alone does not determine your immigration status.",
+        id: "lpr-card-expiry", title: "Saved Green Card expiration date",
+        description: "This is the card-expiration date you entered. Review the separate official form references with qualified counsel to identify the relevant process. This tracker does not select a form, calculate a filing window, or determine immigration status.",
         dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
         basis: [`Your card date: ${formatDate(profile.greenCardExpirationDate)}`], source: SOURCES.i90,
+        sources: [SOURCES.i90, SOURCES.i751, SOURCES.i829],
       });
     }
     if (profile.greenCardSince) {

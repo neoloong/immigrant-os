@@ -1,5 +1,6 @@
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { loadPlan, loadProfile } from "../../../lib/workspace";
+import { itemSources } from "../../../lib/rules";
 
 export async function POST(request: Request) {
   const owner = await ownerFromRequest(request);
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
         ? `I cannot calculate that reliably yet. Add: ${plan.missingFields.join(", ")}. I will recalculate the plan after you save the profile.`
         : `Your ${plan.stageLabel} profile has the fields needed for the supported checks. This assistant only answers from the deterministic plan today; questions requiring strategy or legal judgment should go to a DSO, employer counsel, or immigration attorney.`;
 
-    const sources = Array.from(new Map(relevant.map((item) => [item.source.url, item.source])).values());
+    const sources = Array.from(new Map(relevant.flatMap(itemSources).map((source) => [source.url, source] as const)).values());
     return Response.json({
       answer,
       sources,
