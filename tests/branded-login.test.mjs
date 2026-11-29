@@ -383,6 +383,37 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     );
     assert.equal(crossVerify.status, 403);
 
+    // Regression (2026-11-28): a matching Origin must pass even when the
+    // browser reports Sec-Fetch-Site: cross-site — real mobile browsers do
+    // this on legitimate same-origin posts and locked the owner out.
+    const relayedCode = await postJson(
+      "/auth/login/code",
+      { email: "invited@example.test" },
+      { ip: "198.51.100.51", headers: { "sec-fetch-site": "cross-site" } },
+    );
+    assert.equal(relayedCode.status, 200);
+
+    // With no Origin header at all, Sec-Fetch-Site remains the fallback gate.
+    const noOriginCross = await call("/auth/login/code", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "cross-site",
+        "cf-connecting-ip": "198.51.100.52",
+      },
+      body: JSON.stringify({ email: "invited@example.test" }),
+    });
+    assert.equal(noOriginCross.status, 403);
+
+    // A rejected form post renders the sign-in page, never raw JSON.
+    const formRejection = await postForm(
+      "/auth/login/code",
+      { email: "invited@example.test" },
+      { ip: "198.51.100.53", headers: { origin: "https://evil.example" } },
+    );
+    assert.equal(formRejection.status, 403);
+    assert.match(formRejection.headers.get("content-type") ?? "", /text\/html/);
+
     // Per-email limit: 5 sends allowed, 6th returns identical 200 without creating a new code or sending email.
     const throttleEmail = "throttle-me@example.test";
     const throttleEnv = { ...baseEnv, BRANDED_LOGIN_ALLOWLIST: throttleEmail };

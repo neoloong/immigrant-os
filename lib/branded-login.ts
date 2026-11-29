@@ -50,7 +50,34 @@ function redirect(location: string, cookie?: string): Response {
 function isCrossSite(request: Request): boolean {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
-  return Boolean((origin && origin !== url.origin) || request.headers.get("sec-fetch-site") === "cross-site");
+  // The Origin header is authoritative when present: browsers always send
+  // it on POST, so a genuine cross-site attack carries a foreign Origin and
+  // stays blocked. Sec-Fetch-Site is only a fallback for requests with no
+  // Origin header — some real mobile browsers report "cross-site" for
+  // legitimate same-origin form posts (e.g. after arriving through a
+  // cross-site redirect), which locked the site owner out of the
+  // immigrantos.com sign-in on 2026-11-28.
+  if (origin) return origin !== url.origin;
+  return request.headers.get("sec-fetch-site") === "cross-site";
+}
+
+function crossSiteRejection(request: Request): Response {
+  const isJson = (request.headers.get("content-type") ?? "").includes("application/json");
+  if (isJson) {
+    return jsonResponse({ error: "Invalid request origin." }, 403);
+  }
+  // A human submitting the form must get the sign-in page back with an
+  // explanation, never a raw JSON error.
+  const step = new URL(request.url).pathname.endsWith("/verify") ? "verify" : "email";
+  return loginPageResponse(
+    request,
+    brandedLoginPage({
+      step,
+      error: "We could not confirm this request came from our sign-in page. Please reload the page and try again.",
+      googleLogin: getAuthConfig().googleLoginEnabled,
+    }),
+    403,
+  );
 }
 
 function clientIp(request: Request): string {
@@ -194,7 +221,7 @@ export async function handleBrandedLoginCode(
     return new Response(null, { status: 405, headers: { ...PRIVATE_HEADERS, allow: "POST" } });
   }
   if (isCrossSite(request)) {
-    return jsonResponse({ error: "Invalid request origin." }, 403);
+    return crossSiteRejection(request);
   }
   const googleLogin = getAuthConfig().googleLoginEnabled;
   const payload = await parseRequestPayload(request);
@@ -280,7 +307,7 @@ export async function handleBrandedLoginVerify(
     return new Response(null, { status: 405, headers: { ...PRIVATE_HEADERS, allow: "POST" } });
   }
   if (isCrossSite(request)) {
-    return jsonResponse({ error: "Invalid request origin." }, 403);
+    return crossSiteRejection(request);
   }
   const googleLogin = getAuthConfig().googleLoginEnabled;
   const payload = await parseRequestPayload(request);
