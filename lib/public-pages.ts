@@ -8,7 +8,7 @@ export const ACCESS_REQUEST_EMAIL = "neoloong@gmail.com";
 const DELETION_REQUEST_HREF = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeURIComponent("Immigrant OS data deletion request")}`;
 // Access requests are collected by the waitlist form in the landing page's
 // #access section (POST /waitlist), not by email.
-const WAITLIST_HREF = "/#access";
+export const WAITLIST_HREF = "/#access";
 // Existing login flow: /auth/login -> /auth/access (Access-protected) -> session -> /.
 const SIGN_IN_HREF = "/auth/login";
 

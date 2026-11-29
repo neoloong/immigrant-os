@@ -1,4 +1,4 @@
-import { ACCESS_REQUEST_EMAIL } from "./public-pages";
+import { WAITLIST_HREF } from "./public-pages";
 
 export const AGENT_PROMPT = `Use my Immigrant OS connector to help maintain my saved immigration records.
 Use list_profiles to see all profiles in my account; tools default to my primary profile or accept an optional profile nickname or id. Read get_profile and get_action_plan; summarize open tasks and saved dates, linking the official source for each task. Use list_documents for metadata only and list_cases for saved USCIS receipts and official status links. For a visitor (B-1/B-2) profile, read get_extension_helper for the extension-of-stay workspace. Use get_calendar_export to export open dated tasks as an iCalendar (.ics) snapshot. These tools do not read files or fetch live case status.
@@ -18,7 +18,7 @@ export function agentDiscovery(origin: string, enabled: boolean) {
 // Standalone public HTML needs no authenticated app bundles or third-party assets.
 export function agentGuide(origin: string, enabled: boolean) {
   const url = `${origin}/mcp`;
-  const requestAccessHref = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeURIComponent("Immigrant OS access request")}`;
+  const requestAccessHref = WAITLIST_HREF;
   const config = JSON.stringify({ mcpServers: { "immigrant-os": { type: "http", url, headers: { Authorization: "Bearer <PASTE_YOUR_TOKEN_HERE>" } } } }, null, 2);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Use with your AI agent · Immigrant OS</title><style>
   body{margin:0;background:#f6f7f6;color:#141c19;font:15px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}main{max-width:760px;margin:auto;padding:32px 20px 56px}h1{line-height:1.15;font-size:2.25rem;letter-spacing:-.03em;margin:24px 0 12px}h2{margin-top:2rem;font-size:1.25rem}a{color:#1f7357;font-weight:600}pre,textarea{box-sizing:border-box;width:100%;padding:16px;background:white;border:1px solid #d2d9d4;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}textarea{height:360px}code{overflow-wrap:anywhere}.notice{padding:14px 16px;border-left:4px solid #1f7357;background:#e8f3ed;border-radius:8px}li{margin:.7em 0}.back{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 16px;border:1px solid #d2d9d4;border-radius:10px;background:#fff;color:#141c19;text-decoration:none;font-size:13px}.lead{font-size:17px;color:#56625d}details{margin-top:2rem;background:#fff;border:1px solid #e4e8e5;border-radius:12px;padding:12px 16px}summary{cursor:pointer;font-weight:650}</style></head><body><main>
