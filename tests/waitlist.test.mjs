@@ -149,6 +149,18 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.equal(await waitlistCount("victim@example.test"), 0);
   });
 
+  await t.test("matching Origin passes even when the browser reports Sec-Fetch-Site: cross-site", async () => {
+    // Regression (2026-11-28, the same bug that locked the owner out of
+    // the sign-in): real mobile browsers send this combo on legitimate
+    // same-origin posts.
+    const response = await postJson("/waitlist", { email: "relayed@example.test" }, {
+      ip: "198.51.100.16",
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(await waitlistCount("relayed@example.test"), 1);
+  });
+
   await t.test("a filled honeypot stores nothing but returns the uniform success", async () => {
     const response = await postJson("/waitlist", { email: "bot@example.test", website: "http://spam.example" }, { ip: "198.51.100.15" });
     assert.equal(response.status, 200);

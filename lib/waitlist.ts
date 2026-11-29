@@ -32,7 +32,12 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
 function isCrossSite(request: Request): boolean {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
-  return Boolean((origin && origin !== url.origin) || request.headers.get("sec-fetch-site") === "cross-site");
+  // Same rule as the branded-login endpoints (aligned 2026-11-28): the
+  // Origin header is authoritative when present; Sec-Fetch-Site is only
+  // a fallback for requests with no Origin, because real mobile browsers
+  // report "cross-site" on some legitimate same-origin form posts.
+  if (origin) return origin !== url.origin;
+  return request.headers.get("sec-fetch-site") === "cross-site";
 }
 
 function clientIp(request: Request): string {
@@ -108,6 +113,16 @@ export async function handleWaitlist(request: Request): Promise<Response> {
     return new Response(null, { status: 405, headers: { ...PRIVATE_HEADERS, allow: "POST" } });
   }
   if (isCrossSite(request)) {
+    // A human submitting the form gets the landing page back with an
+    // explanation; only JSON callers get a JSON error (same rule as the
+    // branded-login endpoints).
+    if ((request.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) {
+      return landingPageResponse(
+        request,
+        landingPage({ waitlistError: "We could not confirm this request came from our page. Please reload the page and try again." }),
+        403,
+      );
+    }
     return jsonResponse({ error: "Invalid request origin." }, 403);
   }
   const payload = await parseRequestPayload(request);
