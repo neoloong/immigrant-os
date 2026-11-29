@@ -1,6 +1,6 @@
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
-import { loginCodes, profiles } from "../db/schema";
+import { loginCodes, profiles, waitlist } from "../db/schema";
 import { getAuthConfig, hmacSha256, issueSession, revokeSession, sessionCookieFromRequest, timingSafeEqual } from "./auth";
 import { createMailer, isMailerConfigured, type MailerEnv } from "./mailer";
 import {
@@ -156,12 +156,21 @@ export async function hashLoginCode(secret: string, id: string, email: string, c
 export async function isEmailEligible(email: string, allowlistRaw?: string): Promise<boolean> {
   if (parseAllowlist(allowlistRaw).has(email)) return true;
   await ensureDatabase();
-  const [profile] = await getDb()
+  const db = getDb();
+  const [profile] = await db
     .select({ id: profiles.id })
     .from(profiles)
     .where(eq(profiles.owner, email))
     .limit(1);
-  return Boolean(profile);
+  if (profile) return true;
+  // An approved waitlist entry is an invitation: the operator approves
+  // waitlist rows in batches, and approval alone makes the email eligible.
+  const [approved] = await db
+    .select({ id: waitlist.id })
+    .from(waitlist)
+    .where(and(eq(waitlist.email, email), eq(waitlist.status, "approved")))
+    .limit(1);
+  return Boolean(approved);
 }
 
 type ParsedPayload =

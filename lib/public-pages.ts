@@ -5,8 +5,10 @@
 
 // The owner confirms or replaces this address before launch.
 export const ACCESS_REQUEST_EMAIL = "neoloong@gmail.com";
-const ACCESS_REQUEST_HREF = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeURIComponent("Immigrant OS access request")}`;
 const DELETION_REQUEST_HREF = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeURIComponent("Immigrant OS data deletion request")}`;
+// Access requests are collected by the waitlist form in the landing page's
+// #access section (POST /waitlist), not by email.
+const WAITLIST_HREF = "/#access";
 // Existing login flow: /auth/login -> /auth/access (Access-protected) -> session -> /.
 const SIGN_IN_HREF = "/auth/login";
 
@@ -24,6 +26,13 @@ export const LOGIN_PAGE_HEADERS: Record<string, string> = {
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
+export const LANDING_PAGE_HEADERS: Record<string, string> = {
+  ...PUBLIC_PAGE_HEADERS,
+  // The landing page carries the waitlist form, so its own forms may post
+  // back to this origin (the same relaxation the login pages use).
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+};
+
 export function publicPageResponse(request: Request, html: string): Response {
   if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
   return new Response(request.method === "HEAD" ? null : html, { headers: PUBLIC_PAGE_HEADERS });
@@ -33,6 +42,13 @@ export function loginPageResponse(request: Request, html: string, status = 200, 
   return new Response(request.method === "HEAD" ? null : html, {
     status,
     headers: { ...LOGIN_PAGE_HEADERS, ...extraHeaders },
+  });
+}
+
+export function landingPageResponse(request: Request, html: string, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(request.method === "HEAD" ? null : html, {
+    status,
+    headers: { ...LANDING_PAGE_HEADERS, ...extraHeaders },
   });
 }
 
@@ -84,6 +100,10 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .notice{background:var(--green-soft);border:1px solid #c3dbce;color:var(--ink);border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .alert-error{background:#fdf1ed;border:1px solid #eabfb0;color:#7a2e14;border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .login-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:16px;font-size:.92rem;color:var(--muted)}
+.waitlist-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:0 18px 55px rgba(26,43,35,.06);max-width:640px;margin:0 0 18px}
+.waitlist-zh{color:var(--muted);font-size:.98rem;margin:-4px 0 18px}
+.field .optional{color:var(--muted);font-weight:400}
+.hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
 footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 40px;color:var(--muted);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}footer nav{display:flex;gap:18px}
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}}
@@ -93,17 +113,24 @@ function page(title: string, body: string, description = "A private, invite-only
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f8f7f3"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">Sign in</a></div></header>
 ${body}
-<footer><div class="wrap"><span>Immigrant OS · Invite-only beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${ACCESS_REQUEST_HREF}">Request access</a></nav></div></footer>
+<footer><div class="wrap"><span>Immigrant OS · Invite-only beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Request access</a></nav></div></footer>
 </body></html>`;
 }
 
-export function landingPage(): string {
+export type LandingPageOptions = {
+  waitlistNotice?: string;
+  waitlistError?: string;
+};
+
+export function landingPage(options: LandingPageOptions = {}): string {
+  const waitlistNoticeHtml = options.waitlistNotice ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}</div>` : "";
+  const waitlistErrorHtml = options.waitlistError ? `\n<div class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
   return page("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Invite-only beta</p>
 <h1>Your family's immigration dates, deadlines and documents, in one private place.</h1>
 <p class="lead">Immigrant OS is a private tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to the official government sources for each task.</p>
-<div class="actions"><a class="primary" href="${ACCESS_REQUEST_HREF}">Request access</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
+<div class="actions"><a class="primary" href="#access">Request access</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
 </section>
 <section aria-labelledby="what">
 <h2 id="what">What it does</h2>
@@ -131,8 +158,16 @@ export function landingPage(): string {
 </section>
 <section aria-labelledby="access">
 <h2 id="access">Request access</h2>
-<p>Email us to ask for an invitation. Please don't include case details or personal documents in your email.</p>
-<div class="actions"><a class="primary" href="${ACCESS_REQUEST_HREF}">Email an access request</a><a class="secondary" href="/privacy">Read the privacy note</a></div>
+<p>Immigrant OS is invite-only during beta. Join the waitlist below and we will email you if a spot opens for your address. Please don't include case details or personal documents in your note.</p>
+<p class="waitlist-zh" lang="zh">邀请制内测中：在下面留下邮箱加入等候名单，获批后会邮件通知你，届时可用邮箱验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
+<form class="waitlist-card" method="post" action="/waitlist">
+<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+<div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"></div>
+<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"></div>
+<div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+<button class="btn-submit" type="submit">Join the waitlist</button>
+</form>
+<p>Already invited? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>
 </section>
 </main>`);
 }
@@ -149,6 +184,8 @@ export function privacyPage(): string {
 <li>Copies of documents you choose to upload.</li>
 <li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), when it was last used, and when it expires.</li>
 </ul>
+<h2>Waitlist</h2>
+<p>If you join the waitlist from the home page, we store the email address, name and note you submit so we can manage invitations. A waitlist entry is not an account and holds none of your immigration data. To have your waitlist entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
 <h2>Where it is stored</h2>
 <p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Each record is tied to your account and is shown only to you when you are signed in, or to an AI agent you connect with your own token.</p>
 <h2>What we don't do</h2>
@@ -191,12 +228,12 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 <div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus></div>
 <button class="btn-submit" type="submit">Verify and sign in</button>
 </form>${googleHtml}
-<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${ACCESS_REQUEST_HREF}">Need an invite?</a></div>`
+<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Need an invite?</a></div>`
     : `<form method="post" action="/auth/login/code">
 <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required autofocus></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
 </form>${googleHtml}
-<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${ACCESS_REQUEST_HREF}">Request access</a></div>`;
+<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Request access</a></div>`;
 
   return page("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell">
 <p class="eyebrow">Invite-only beta</p>

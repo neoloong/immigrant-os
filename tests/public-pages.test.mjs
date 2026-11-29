@@ -22,7 +22,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
   };
   const call = (path, headers = {}, method = "GET", body) => worker.fetch(new Request(`https://app.example.test${path}`, { method, headers, body }), env, context);
   const jwt = (email = "owner@example.test", claims = {}) => ({ "Cf-Access-Jwt-Assertion": access.jwt({ email, ...claims }) });
-  const isLanding = (html) => /Request access/.test(html) && /Immigrant%20OS%20access%20request/.test(html);
+  const isLanding = (html) => /Request access/.test(html) && /action="\/waitlist"/.test(html);
   const checkPublicHeaders = (response) => {
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -47,7 +47,12 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       checkPublicHeaders(response);
       const html = await response.text();
       assert.ok(isLanding(html));
-      assert.match(html, /href="mailto:neoloong@gmail\.com\?subject=Immigrant%20OS%20access%20request"/);
+      // Access requests go through the waitlist form, never an email link.
+      assert.doesNotMatch(html, /Immigrant%20OS%20access%20request/);
+      assert.match(html, /<form[^>]*method="post"[^>]*action="\/waitlist"/);
+      assert.match(html, /name="email"[^>]*required/);
+      assert.match(html, /name="name"/);
+      assert.match(html, /name="note"/);
       assert.match(html, /href="\/auth\/login"[^>]*>Sign in/);
       for (const phrase of [/Invite-only beta/, /Not a law firm/, /No legal advice/, /does not decide whether you are eligible/, /not affiliated with USCIS/]) assert.match(html, phrase);
       assert.doesNotMatch(html, /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
@@ -56,6 +61,22 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     const head = await call("/", {}, "HEAD");
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
+  });
+
+  await t.test("POST /waitlist from the landing form stores a pending entry", async () => {
+    const response = await call("/waitlist", {
+      "content-type": "application/x-www-form-urlencoded",
+      origin: "https://app.example.test",
+      "cf-connecting-ip": "198.51.100.77",
+    }, "POST", new URLSearchParams({ email: "Waitlist-Visitor@Example.Test", name: "Visitor", note: "B2 parents" }).toString());
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /^text\/html/);
+    const html = await response.text();
+    assert.ok(isLanding(html), "form posts answer with the landing page, not raw JSON");
+    assert.match(html, /your request has been received/);
+    const row = await DB.prepare("SELECT email, name, note, status FROM waitlist WHERE email = ?").bind("waitlist-visitor@example.test").first();
+    assert.deepEqual({ ...row }, { email: "waitlist-visitor@example.test", name: "Visitor", note: "B2 parents", status: "pending" });
+    assert.equal((await call("/waitlist", {}, "GET")).status, 405);
   });
 
   await t.test("non-GET requests to / without a session are still rejected", async () => {
