@@ -105,7 +105,10 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     // get_calendar_export is read scope; set_action_completed is write scope).
     const toolNames = ["list_profiles", "get_profile", "get_action_plan", "get_calendar_export", "get_extension_helper", "list_documents", "list_cases", "update_profile_dates", "set_action_completed", "add_case"];
     for (const name of toolNames) assert.ok(anonymousHtml.includes(name), `/agents missing ${name}`);
-    for (const phrase of [/Invite-only beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login"/, /href="\/privacy"/, /Immigrant%20OS%20access%20request/]) assert.match(anonymousHtml, phrase);
+    for (const phrase of [/Invite-only beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
+    // The access-request mailto was retired 2026-11-28: Request access
+    // goes to the waitlist form on the landing page, like every other page.
+    assert.doesNotMatch(anonymousHtml, /Immigrant%20OS%20access%20request/);
     const llms = await (await call("/llms.txt")).text();
     for (const name of toolNames) assert.ok(llms.includes(name), `/llms.txt missing ${name}`);
     assert.equal(await (await call("/agents", signedIn)).text(), anonymousHtml);
