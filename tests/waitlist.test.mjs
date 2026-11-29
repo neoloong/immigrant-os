@@ -161,6 +161,21 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.equal(await waitlistCount("relayed@example.test"), 1);
   });
 
+  await t.test("Chrome's Origin: null passes only with Sec-Fetch-Site: same-origin", async () => {
+    const ok = await postJson("/waitlist", { email: "nullorigin@example.test" }, {
+      ip: "198.51.100.27",
+      headers: { origin: "null", "sec-fetch-site": "same-origin" },
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(await waitlistCount("nullorigin@example.test"), 1);
+    const cross = await postJson("/waitlist", { email: "nullcross@example.test" }, {
+      ip: "198.51.100.28",
+      headers: { origin: "null", "sec-fetch-site": "cross-site" },
+    });
+    assert.equal(cross.status, 403);
+    assert.equal(await waitlistCount("nullcross@example.test"), 0);
+  });
+
   await t.test("a filled honeypot stores nothing but returns the uniform success", async () => {
     const response = await postJson("/waitlist", { email: "bot@example.test", website: "http://spam.example" }, { ip: "198.51.100.15" });
     assert.equal(response.status, 200);

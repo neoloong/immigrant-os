@@ -50,6 +50,7 @@ function redirect(location: string, cookie?: string): Response {
 function isCrossSite(request: Request): boolean {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
+  const secFetchSite = request.headers.get("sec-fetch-site");
   // The Origin header is authoritative when present: browsers always send
   // it on POST, so a genuine cross-site attack carries a foreign Origin and
   // stays blocked. Sec-Fetch-Site is only a fallback for requests with no
@@ -57,8 +58,15 @@ function isCrossSite(request: Request): boolean {
   // legitimate same-origin form posts (e.g. after arriving through a
   // cross-site redirect), which locked the site owner out of the
   // immigrantos.com sign-in on 2026-11-28.
+  // Chrome sends the literal Origin "null" on form POSTs from pages with
+  // a no-referrer policy (real-browser E2E, 2026-11-28: every form on the
+  // site 403'd in Chrome while curl passed). Fetch metadata is the only
+  // signal left then: trust it only when the browser itself reports the
+  // request as same-origin. A cross-site page can also produce "null",
+  // but it reports Sec-Fetch-Site: cross-site and stays blocked.
+  if (origin === "null") return secFetchSite !== "same-origin";
   if (origin) return origin !== url.origin;
-  return request.headers.get("sec-fetch-site") === "cross-site";
+  return secFetchSite === "cross-site";
 }
 
 function crossSiteRejection(request: Request): Response {

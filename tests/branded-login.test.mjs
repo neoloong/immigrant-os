@@ -414,6 +414,29 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     assert.equal(formRejection.status, 403);
     assert.match(formRejection.headers.get("content-type") ?? "", /text\/html/);
 
+    // Chrome sends the literal Origin "null" on form POSTs from pages
+    // with a no-referrer policy (real-browser E2E, 2026-11-28). With
+    // Sec-Fetch-Site: same-origin that is a legitimate same-origin post;
+    // with cross-site or no fetch metadata it stays blocked.
+    const nullOriginOk = await postJson(
+      "/auth/login/code",
+      { email: "invited@example.test" },
+      { ip: "198.51.100.54", headers: { origin: "null", "sec-fetch-site": "same-origin" } },
+    );
+    assert.equal(nullOriginOk.status, 200);
+    const nullOriginCross = await postJson(
+      "/auth/login/code",
+      { email: "invited@example.test" },
+      { ip: "198.51.100.55", headers: { origin: "null", "sec-fetch-site": "cross-site" } },
+    );
+    assert.equal(nullOriginCross.status, 403);
+    const nullOriginBare = await postJson(
+      "/auth/login/code",
+      { email: "invited@example.test" },
+      { ip: "198.51.100.56", headers: { origin: "null" } },
+    );
+    assert.equal(nullOriginBare.status, 403);
+
     // Per-email limit: 5 sends allowed, 6th returns identical 200 without creating a new code or sending email.
     const throttleEmail = "throttle-me@example.test";
     const throttleEnv = { ...baseEnv, BRANDED_LOGIN_ALLOWLIST: throttleEmail };

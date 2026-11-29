@@ -32,12 +32,15 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
 function isCrossSite(request: Request): boolean {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
-  // Same rule as the branded-login endpoints (aligned 2026-11-28): the
-  // Origin header is authoritative when present; Sec-Fetch-Site is only
-  // a fallback for requests with no Origin, because real mobile browsers
-  // report "cross-site" on some legitimate same-origin form posts.
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  // Same rules as the branded-login endpoints (aligned 2026-11-28):
+  // Origin "null" (Chrome form POSTs from no-referrer pages) is trusted
+  // only with Sec-Fetch-Site: same-origin; a real Origin is authoritative;
+  // Sec-Fetch-Site is the fallback when no Origin is present, because
+  // real mobile browsers report "cross-site" on some legitimate posts.
+  if (origin === "null") return secFetchSite !== "same-origin";
   if (origin) return origin !== url.origin;
-  return request.headers.get("sec-fetch-site") === "cross-site";
+  return secFetchSite === "cross-site";
 }
 
 function clientIp(request: Request): string {
