@@ -43,6 +43,13 @@
       "when": 1795651200000,
       "tag": "0005_login_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795737600000,
+      "tag": "0006_waitlist",
+      "breakpoints": true
     }
   ]
 }

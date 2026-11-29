@@ -135,3 +135,22 @@ export const loginCodes = sqliteTable(
     index("login_codes_expires_at_idx").on(table.expiresAt),
   ],
 );
+
+export const waitlist = sqliteTable(
+  "waitlist",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    name: text("name").notNull().default(""),
+    note: text("note").notNull().default(""),
+    status: text("status", { enum: ["pending", "approved", "declined"] }).notNull().default("pending"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    decidedAt: text("decided_at"),
+  },
+  (table) => [
+    check("waitlist_status_check", sql`${table.status} IN ('pending', 'approved', 'declined')`),
+    uniqueIndex("waitlist_email_idx").on(table.email),
+    index("waitlist_status_idx").on(table.status),
+  ],
+);

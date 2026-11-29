@@ -97,6 +97,18 @@ export function ensureDatabase() {
       )`),
       d1.prepare("CREATE INDEX IF NOT EXISTS login_codes_email_idx ON login_codes (email)"),
       d1.prepare("CREATE INDEX IF NOT EXISTS login_codes_expires_at_idx ON login_codes (expires_at)"),
+      d1.prepare(`CREATE TABLE IF NOT EXISTS waitlist (
+        id text PRIMARY KEY NOT NULL,
+        email text NOT NULL,
+        name text DEFAULT '' NOT NULL,
+        note text DEFAULT '' NOT NULL,
+        status text DEFAULT 'pending' NOT NULL CHECK (status IN ('pending', 'approved', 'declined')),
+        created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        decided_at text
+      )`),
+      d1.prepare("CREATE UNIQUE INDEX IF NOT EXISTS waitlist_email_idx ON waitlist (email)"),
+      d1.prepare("CREATE INDEX IF NOT EXISTS waitlist_status_idx ON waitlist (status)"),
     ]).then(() => undefined).catch((error: unknown) => {
       initializations.delete(d1);
       throw error;

@@ -10,6 +10,7 @@ import type { AccessEnv } from "../lib/access-jwt";
 import type { BrandedLoginEnv } from "../lib/branded-login";
 import type { GoogleLoginEnv } from "../lib/google-login";
 import { privacyPage, publicPageResponse } from "../lib/public-pages";
+import { handleWaitlist } from "../lib/waitlist";
 
 interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -77,6 +78,7 @@ const worker = {
       });
     }
     if (url.pathname === "/privacy") return publicPageResponse(request, privacyPage());
+    if (url.pathname === "/waitlist") return handleWaitlist(request);
     const authResponse = await handleAccessAuth(request, env);
     if (authResponse) return authResponse;
     if (url.pathname === "/api/agent-tokens") {
