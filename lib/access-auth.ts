@@ -8,7 +8,7 @@ import {
   handleGoogleStart,
   type GoogleLoginEnv,
 } from "./google-login";
-import { landingPage, landingPageResponse } from "./public-pages";
+import { landingPageForRequest, landingPageResponse } from "./public-pages";
 
 const PRIVATE_HEADERS = { "cache-control": "private, no-store" };
 
@@ -88,7 +88,7 @@ export async function handleAccessAuth(request: Request, env: AccessEnv & Brande
       if (sessionOwner) return null;
       if (!config) {
         if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
-          return landingPageResponse(request, landingPage());
+          return landingPageResponse(request, landingPageForRequest(request));
         }
         return error("Sign in to access your immigration workspace.", 401);
       }
@@ -105,7 +105,7 @@ export async function handleAccessAuth(request: Request, env: AccessEnv & Brande
     // the static public landing page, which contains no user data. Every other
     // path, and every non-GET/HEAD root request, is still rejected below.
     if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) {
-      return landingPageResponse(request, landingPage());
+      return landingPageResponse(request, landingPageForRequest(request));
     }
     // Server-side log carries only the fixed reason code; the response
     // body never exposes diagnostic details.

@@ -9,6 +9,14 @@ const DELETION_REQUEST_HREF = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeUR
 // Access requests are collected by the waitlist form in the landing page's
 // #access section (POST /waitlist), not by email.
 export const WAITLIST_HREF = "/#access";
+// Successful form submissions redirect (303, POST/Redirect/GET) to this
+// generic landing URL. The marker carries no waitlist state: new, duplicate,
+// already-approved and honeypot submissions all land on the same URL and
+// see the same thank-you banner. The fragment scrolls the banner into view.
+export const WAITLIST_THANKS_PARAM = "wl";
+export const WAITLIST_THANKS_HREF = `/?${WAITLIST_THANKS_PARAM}=1#access`;
+export const UNIFORM_WAITLIST_MESSAGE =
+  "Thanks — your request has been received. Immigrant OS is invite-only during beta, and we will email you if a spot opens for your address.";
 // Existing login flow: /auth/login -> /auth/access (Access-protected) -> session -> /.
 const SIGN_IN_HREF = "/auth/login";
 
@@ -120,9 +128,23 @@ ${body}
 export type LandingPageOptions = {
   waitlistNotice?: string;
   waitlistError?: string;
+  // Values to refill after a rejected submission (escaped when rendered).
+  waitlistValues?: { email?: string; name?: string; note?: string };
 };
 
+// The anonymous landing page for a GET/HEAD `/` request. The PRG marker
+// only switches on the uniform thank-you banner; any other value is ignored.
+export function landingPageForRequest(request: Request): string {
+  const thanks = new URL(request.url).searchParams.get(WAITLIST_THANKS_PARAM) === "1";
+  return landingPage(thanks ? { waitlistNotice: UNIFORM_WAITLIST_MESSAGE } : {});
+}
+
+function valueAttr(value: string | undefined): string {
+  return value ? ` value="${escapeHtml(value)}"` : "";
+}
+
 export function landingPage(options: LandingPageOptions = {}): string {
+  const values = options.waitlistValues ?? {};
   const waitlistNoticeHtml = options.waitlistNotice ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}</div>` : "";
   const waitlistErrorHtml = options.waitlistError ? `\n<div class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
   return page("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
@@ -160,10 +182,10 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <h2 id="access">Request access</h2>
 <p>Immigrant OS is invite-only during beta. Join the waitlist below and we will email you if a spot opens for your address. Please don't include case details or personal documents in your note.</p>
 <p class="waitlist-zh" lang="zh">邀请制内测中：在下面留下邮箱加入等候名单，获批后会邮件通知你，届时可用邮箱验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
-<form class="waitlist-card" method="post" action="/waitlist">
-<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
-<div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"></div>
-<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"></div>
+<form class="waitlist-card" method="post" action="/waitlist#access">
+<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${valueAttr(values.email)}></div>
+<div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
+<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"${valueAttr(values.note)}></div>
 <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn-submit" type="submit">Join the waitlist</button>
 </form>

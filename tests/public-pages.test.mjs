@@ -22,7 +22,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
   };
   const call = (path, headers = {}, method = "GET", body) => worker.fetch(new Request(`https://app.example.test${path}`, { method, headers, body }), env, context);
   const jwt = (email = "owner@example.test", claims = {}) => ({ "Cf-Access-Jwt-Assertion": access.jwt({ email, ...claims }) });
-  const isLanding = (html) => /Request access/.test(html) && /action="\/waitlist"/.test(html);
+  const isLanding = (html) => /Request access/.test(html) && /action="\/waitlist#access"/.test(html);
   const checkPublicHeaders = (response) => {
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -49,7 +49,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.ok(isLanding(html));
       // Access requests go through the waitlist form, never an email link.
       assert.doesNotMatch(html, /Immigrant%20OS%20access%20request/);
-      assert.match(html, /<form[^>]*method="post"[^>]*action="\/waitlist"/);
+      assert.match(html, /<form[^>]*method="post"[^>]*action="\/waitlist#access"/);
       assert.match(html, /name="email"[^>]*required/);
       assert.match(html, /name="name"/);
       assert.match(html, /name="note"/);
@@ -69,11 +69,15 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       origin: "https://app.example.test",
       "cf-connecting-ip": "198.51.100.77",
     }, "POST", new URLSearchParams({ email: "Waitlist-Visitor@Example.Test", name: "Visitor", note: "B2 parents" }).toString());
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get("content-type"), /^text\/html/);
-    const html = await response.text();
-    assert.ok(isLanding(html), "form posts answer with the landing page, not raw JSON");
-    assert.match(html, /your request has been received/);
+    assert.equal(response.status, 303, "form posts redirect (POST/Redirect/GET), never raw JSON");
+    assert.equal(response.headers.get("location"), "/?wl=1#access");
+    const landed = await call("/?wl=1");
+    assert.equal(landed.status, 200);
+    checkPublicHeaders(landed);
+    const html = await landed.text();
+    assert.ok(isLanding(html), "the redirect target is the anonymous landing page");
+    assert.match(html, /<div class="notice" role="status">Thanks — your request has been received\./);
+    assert.doesNotMatch(await (await call("/")).text(), /your request has been received/, "no banner without the marker");
     const row = await DB.prepare("SELECT email, name, note, status FROM waitlist WHERE email = ?").bind("waitlist-visitor@example.test").first();
     assert.deepEqual({ ...row }, { email: "waitlist-visitor@example.test", name: "Visitor", note: "B2 parents", status: "pending" });
     assert.equal((await call("/waitlist", {}, "GET")).status, 405);

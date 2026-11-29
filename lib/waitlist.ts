@@ -2,16 +2,17 @@ import { eq } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { waitlist } from "../db/schema";
 import { normalizeEmail } from "./branded-login";
-import { landingPage, landingPageResponse } from "./public-pages";
+import { landingPage, landingPageResponse, UNIFORM_WAITLIST_MESSAGE, WAITLIST_THANKS_HREF } from "./public-pages";
 
 // Public waitlist intake for the invite-only beta. The landing page form
 // posts here; entries land as status "pending" and are approved in batches
 // by the operator (an "approved" row makes the email eligible to sign in —
 // see isEmailEligible in ./branded-login). The success response is uniform:
 // it never reveals whether the email was already on the list or approved.
+// Form posts get a 303 to the generic WAITLIST_THANKS_HREF (POST/Redirect/
+// GET), so the browser lands on the thank-you banner inside #access.
 export const WAITLIST_PATH = "/waitlist";
-export const UNIFORM_WAITLIST_MESSAGE =
-  "Thanks — your request has been received. Immigrant OS is invite-only during beta, and we will email you if a spot opens for your address.";
+export { UNIFORM_WAITLIST_MESSAGE };
 
 const PRIVATE_HEADERS = { "cache-control": "private, no-store" };
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -111,6 +112,14 @@ function cleanField(value: string | undefined, maxLength: number): string | unde
   return cleaned ? cleaned : undefined;
 }
 
+function submittedValues(data: Record<string, string>): { email: string; name: string; note: string } {
+  return {
+    email: (data.email ?? "").trim().slice(0, 254),
+    name: (data.name ?? "").slice(0, MAX_NAME_LENGTH),
+    note: (data.note ?? "").slice(0, MAX_NOTE_LENGTH),
+  };
+}
+
 export async function handleWaitlist(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return new Response(null, { status: 405, headers: { ...PRIVATE_HEADERS, allow: "POST" } });
@@ -141,7 +150,7 @@ export async function handleWaitlist(request: Request): Promise<Response> {
     const retryHeader = { "retry-after": String(ipLimit.retryAfterSeconds) };
     return payload.isJson
       ? jsonResponse({ error: message }, 429, retryHeader)
-      : landingPageResponse(request, landingPage({ waitlistError: message }), 429, retryHeader);
+      : landingPageResponse(request, landingPage({ waitlistError: message, waitlistValues: submittedValues(payload.data) }), 429, retryHeader);
   }
 
   // A filled honeypot means a bot: answer with the uniform success response
@@ -151,9 +160,12 @@ export async function handleWaitlist(request: Request): Promise<Response> {
     const email = normalizeEmail(payload.data.email);
     if (!email) {
       const message = "Please enter a valid email address.";
+      // Direct re-render (no redirect) with what the visitor typed, like the
+      // branded-login verify page; the form's #access action fragment keeps
+      // the error banner in view.
       return payload.isJson
         ? jsonResponse({ error: message }, 400)
-        : landingPageResponse(request, landingPage({ waitlistError: message }), 400);
+        : landingPageResponse(request, landingPage({ waitlistError: message, waitlistValues: submittedValues(payload.data) }), 400);
     }
 
     const name = cleanField(payload.data.name, MAX_NAME_LENGTH);
@@ -194,5 +206,7 @@ export async function handleWaitlist(request: Request): Promise<Response> {
   if (payload.isJson) {
     return jsonResponse({ ok: true, message: UNIFORM_WAITLIST_MESSAGE }, 200);
   }
-  return landingPageResponse(request, landingPage({ waitlistNotice: UNIFORM_WAITLIST_MESSAGE }), 200);
+  // Same redirect for every accepted form post (new, duplicate, approved,
+  // honeypot): the target and banner carry no waitlist state.
+  return new Response(null, { status: 303, headers: { ...PRIVATE_HEADERS, location: WAITLIST_THANKS_HREF } });
 }
