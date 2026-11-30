@@ -109,9 +109,10 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     assert.match(anonymousHtml, /Use with your AI agent/);
     assert.match(anonymousHtml, /https:\/\/app\.example\.test\/mcp/);
     assert.doesNotMatch(anonymousHtml, /SecretNickname|owner@example\.test|ios_[a-f0-9]{64}/);
-    // The public tool lists must match the live MCP tools/list (10 tools,
-    // get_calendar_export is read scope; set_action_completed is write scope).
-    const toolNames = ["list_profiles", "get_profile", "get_action_plan", "get_calendar_export", "get_extension_helper", "list_documents", "list_cases", "update_profile_dates", "set_action_completed", "add_case"];
+    // The public tool lists must match the live MCP tools/list (12 tools:
+    // 7 read + 5 write; update_case_status and delete_case arrived with
+    // slice 1 of the first-principles redesign, 2026-11-29).
+    const toolNames = ["list_profiles", "get_profile", "get_action_plan", "get_calendar_export", "get_extension_helper", "list_documents", "list_cases", "update_profile_dates", "set_action_completed", "add_case", "update_case_status", "delete_case"];
     for (const name of toolNames) assert.ok(anonymousHtml.includes(name), `/agents missing ${name}`);
     for (const phrase of [/Invite-only beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
     // The access-request mailto was retired 2026-11-28: Request access
@@ -121,6 +122,13 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     assert.match(anonymousHtml, /class="agent-links"/);
     const llms = await (await call("/llms.txt")).text();
     for (const name of toolNames) assert.ok(llms.includes(name), `/llms.txt missing ${name}`);
+    // Token copy must not contradict the one-paste connect flow (daily
+    // journey W4, 2026-11-30): the blanket bans retired with slice 2 must
+    // stay retired, and Manage access must name the case write powers.
+    assert.doesNotMatch(llms, /Never put tokens in URLs or prompts/);
+    assert.doesNotMatch(anonymousHtml, /Do not expose my token or paste it into a conversation/);
+    assert.doesNotMatch(anonymousHtml, /Never commit it or paste it into chat/);
+    assert.match(anonymousHtml, /update a case\u2019s recorded status, and delete a case/);
     assert.equal(await (await call("/agents", signedIn)).text(), anonymousHtml);
   });
 
