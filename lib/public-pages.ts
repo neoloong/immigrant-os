@@ -108,6 +108,7 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .notice{background:var(--green-soft);border:1px solid #c3dbce;color:var(--ink);border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .alert-error{background:#fdf1ed;border:1px solid #eabfb0;color:#7a2e14;border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .login-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:16px;font-size:.92rem;color:var(--muted)}
+.code-hint{color:var(--muted);font-size:.92rem;margin:14px 0 0}
 .waitlist-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:0 18px 55px rgba(26,43,35,.06);max-width:640px;margin:0 0 18px}
 .waitlist-zh{color:var(--muted);font-size:.98rem;margin:-4px 0 18px}
 .field .optional{color:var(--muted);font-weight:400}
@@ -250,6 +251,7 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 <div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus></div>
 <button class="btn-submit" type="submit">Verify and sign in</button>
 </form>${googleHtml}
+<p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>
 <div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Need an invite?</a></div>`
     : `<form method="post" action="/auth/login/code">
 <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required autofocus></div>

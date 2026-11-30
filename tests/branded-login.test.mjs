@@ -157,6 +157,8 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     const html2 = await step2.text();
     assert.match(html2, /Immigrant OS/);
     assert.match(html2, /action="\/auth\/login\/verify"/);
+    assert.match(html2, /spam or junk folder/);
+    assert.match(html2, /垃圾邮件/);
     assert.doesNotMatch(html2, /cloudflare/i);
   });
 
