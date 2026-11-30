@@ -613,3 +613,14 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
   .event-date{min-width:110px}
   .document-list .document-row{grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:8px;padding:12px}
 }
+
+/* ---- One-click connect (first-principles redesign, slice 2) ---- */
+.connect-oneclick{background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm);padding:20px;margin:16px 0}
+.connect-oneclick h3{margin:0 0 4px}
+.scope-toggle{display:grid;gap:8px;margin:12px 0}
+.scope-toggle label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;cursor:pointer;font-size:var(--fs-sm);font-weight:500}
+.scope-toggle input{margin-top:3px;flex:none}
+.scope-toggle b{display:block;font-size:var(--fs-base)}
+.connect-prompt{width:100%;box-sizing:border-box;margin-top:12px;padding:14px;border:1px solid var(--line-strong);border-radius:var(--r);font:12.5px/1.55 ui-monospace,monospace;background:#fbfcfb;color:var(--ink)}
+.agent-advanced{margin:18px 0}
+.agent-advanced summary{cursor:pointer;font-weight:700;padding:6px 0}
