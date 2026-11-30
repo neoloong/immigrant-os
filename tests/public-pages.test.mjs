@@ -54,6 +54,10 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.match(html, /name="name"/);
       assert.match(html, /name="note"/);
       assert.match(html, /href="\/auth\/login"[^>]*>Sign in/);
+      // Mobile tap targets: footer/secondary link rows get >=44px targets
+      // in the <=600px media query (E2E 2026-11-28 measured 18-24px).
+      assert.match(html, /footer nav a\{[^}]*min-height:44px/);
+      assert.match(html, /class="access-links"/);
       for (const phrase of [/Invite-only beta/, /Not a law firm/, /No legal advice/, /does not decide whether you are eligible/, /not affiliated with USCIS/]) assert.match(html, phrase);
       assert.doesNotMatch(html, /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
     }
@@ -113,6 +117,8 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     // The access-request mailto was retired 2026-11-28: Request access
     // goes to the waitlist form on the landing page, like every other page.
     assert.doesNotMatch(anonymousHtml, /Immigrant%20OS%20access%20request/);
+    assert.match(anonymousHtml, /min-height:44px/);
+    assert.match(anonymousHtml, /class="agent-links"/);
     const llms = await (await call("/llms.txt")).text();
     for (const name of toolNames) assert.ok(llms.includes(name), `/llms.txt missing ${name}`);
     assert.equal(await (await call("/agents", signedIn)).text(), anonymousHtml);
