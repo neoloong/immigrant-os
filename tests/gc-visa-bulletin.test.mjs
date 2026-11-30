@@ -24,7 +24,7 @@ test("gc-visa-bulletin with a saved priority date is a dateless general review",
   assert.equal(action.id, "gc-visa-bulletin:review");
   assert.equal(action.dueDate, null);
   assert.equal(action.title, "Review the current Visa Bulletin");
-  assert.equal(action.description, "Your saved priority date is Mar 15, 2020. Open the official Visa Bulletin for a general review. This tracker does not collect preference category or chargeability country and does not check visa availability or filing eligibility.");
+  assert.equal(action.description, "Open the current month's official Visa Bulletin and compare it with your saved priority date.");
   assert.deepEqual(action.basis, ["Priority date: Mar 15, 2020"]);
   assert.deepEqual(action.source, SOURCE);
 });
@@ -36,7 +36,7 @@ test("gc-visa-bulletin without a priority date is a dateless general review", ()
   assert.equal(action.id, "gc-visa-bulletin:review");
   assert.equal(action.dueDate, null);
   assert.equal(action.title, "Review the current Visa Bulletin");
-  assert.equal(action.description, "Open the official Visa Bulletin for a general review. You can save a priority date in your profile, but this tracker does not collect preference category or chargeability country and does not check visa availability or filing eligibility.");
+  assert.equal(action.description, "Open the official Visa Bulletin for a general review; save a priority date in your profile to compare against it.");
   assert.deepEqual(action.basis, ["Priority date missing"]);
   assert.deepEqual(action.source, SOURCE);
   assert.ok(plan.missingFields.includes("Priority date"));

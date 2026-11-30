@@ -12,8 +12,8 @@ test("gc-case-receipts is an organization suggestion citing official case-status
   const action = plan.items.find((item) => item.id.startsWith("gc-case-receipts:"));
   assert.ok(action);
   assert.equal(action.id, "gc-case-receipts:review");
-  assert.equal(action.title, "Track the USCIS receipts you already have");
-  assert.equal(action.description, "Add each receipt you want to track as a separate case in this app. This is an organization suggestion, not a list of forms to file. Use the official case-status guidance to check a receipt with USCIS.");
+  assert.equal(action.title, "Track your USCIS receipts in Cases");
+  assert.equal(action.description, "Add each USCIS receipt number under Cases, so every status check starts from one place.");
   assert.equal(action.dueDate, null);
   assert.deepEqual(action.basis, ["Green-card journey selected"]);
   assert.deepEqual(action.source, {

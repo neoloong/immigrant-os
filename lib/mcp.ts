@@ -77,12 +77,14 @@ const actionRecord = (item: PlanItem & { summary?: string }) => ({
   title: item.title,
   description: item.description,
   dueDate: item.dueDate,
+  opensAt: item.opensAt,
   severity: item.severity,
   basis: item.basis,
   ...(item.summary !== undefined ? { summary: item.summary } : {}),
   status: item.completed ? "completed" : "open",
   source: item.source,
   ...(item.sources ? { sources: item.sources } : {}),
+  ...(item.sourceNote ? { sourceNote: item.sourceNote } : {}),
 });
 async function planRecord(owner: string, profileId?: string | null) {
   const plan = profileId ? await loadPlan(owner, profileId) : null;

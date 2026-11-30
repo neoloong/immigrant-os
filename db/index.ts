@@ -105,7 +105,8 @@ export function ensureDatabase() {
         status text DEFAULT 'pending' NOT NULL CHECK (status IN ('pending', 'approved', 'declined')),
         created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
         updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL,
-        decided_at text
+        decided_at text,
+        approval_email_sent_at text
       )`),
       d1.prepare("CREATE UNIQUE INDEX IF NOT EXISTS waitlist_email_idx ON waitlist (email)"),
       d1.prepare("CREATE INDEX IF NOT EXISTS waitlist_status_idx ON waitlist (status)"),

@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ImmigrationProfile, LifecycleStage } from "../lib/profile";
 import type { PlanItem, PlanResult, Source } from "../lib/rules";
-import { itemSources } from "../lib/rules";
+import { itemSources, segmentPlan } from "../lib/rules";
 import AgentConnect from "./agent-settings";
 import Icon from "./icon";
 import ExtensionView from "./extension-view";
@@ -13,7 +13,7 @@ import { calendarFile } from "../lib/calendar";
 type View = "plan" | "profiles" | "documents" | "cases" | "assistant" | "settings" | "extension";
 type SavedDocument = { id: string; kind: string; filename: string; mimeType: string; sizeBytes: number; uploadedAt: string };
 type TrackedCase = { id: string; receiptNumber: string; formType: string; nickname: string; statusText: string; lastCheckedAt: string | null; createdAt: string };
-type ChatMessage = { role: "user" | "assistant"; text: string; sources?: Source[]; limitations?: string };
+type ChatMessage = { role: "user" | "assistant"; text: string; sources?: Source[]; limitations?: string; suggestions?: string[] };
 
 const EMPTY_PROFILE: ImmigrationProfile = {
   displayName: "",
@@ -392,10 +392,20 @@ function SettingsPage({ profile, person, onEdit, onManageProfiles }: { profile: 
 
 function PlanView({ profile, person, plan, documents, cases, onEdit, onNavigate, onRefresh, notify }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; onEdit: () => void; onNavigate: (view: View) => void; onRefresh: () => Promise<void>; notify: Notify }) {
   const [busy, setBusy] = useState("");
-  const openItems = plan?.items.filter((item) => !item.completed) ?? [];
-  const next = openItems[0];
+  const items = plan?.items ?? [];
+  const missing = plan?.missingFields ?? [];
+  // Urgency segmentation (UX audit spec A): the hero is gated on the
+  // "attention" segment, far-future items collapse to one-line Later rows,
+  // and dateless ongoing reviews are folded away and never counted as open.
+  const groups = segmentPlan(items, localToday());
+  const hero = groups.attention[0] ?? null;
+  const inViewCount = groups.attention.length + groups.coming.length;
+  const doneCount = groups.done.length;
+  const nextFuture = [...groups.coming, ...groups.later]
+    .filter((item) => item.opensAt)
+    .sort((a, b) => (a.opensAt as string).localeCompare(b.opensAt as string))[0];
   const extensionEvents = extensionCalendarEvents(profile);
-  const canExport = openItems.some((item) => item.dueDate) || extensionEvents.length > 0;
+  const canExport = items.some((item) => item.dueDate && !item.completed) || extensionEvents.length > 0;
   const exportCalendar = () => {
     if (!plan) return;
     const url = URL.createObjectURL(new Blob([calendarFile(plan, extensionEvents)], { type: "text/calendar;charset=utf-8" }));
@@ -421,31 +431,52 @@ function PlanView({ profile, person, plan, documents, cases, onEdit, onNavigate,
     }
   };
 
-  const items = plan?.items ?? [];
-  const missing = plan?.missingFields ?? [];
-  const doneCount = items.length - openItems.length;
   const whose = person.isSelf ? "your" : person.possessive;
   const addDatesTitle = person.isSelf ? "Add your dates to see your plan" : `Add ${person.possessive} dates to see the plan`;
   const s = (count: number) => count === 1 ? "" : "s";
-  const subtitle = openItems.length
-    ? `${openItems.length} open action${s(openItems.length)}, built from ${whose} saved dates.${missing.length ? ` Add ${missing.length} more date${s(missing.length)} to complete the plan.` : ""}`
-    : missing.length ? `The plan is built from the dates you save. ${missing.length} date${s(missing.length)} still missing.` : items.length ? "Everything in this plan is marked complete." : "Add more dates to get reminders.";
+  const subtitle = inViewCount
+    ? `${inViewCount} action${s(inViewCount)} to keep in view, built from ${whose} saved dates.${missing.length ? ` Add ${missing.length} more date${s(missing.length)} to complete the plan.` : ""}`
+    : missing.length ? `The plan is built from the dates you save. ${missing.length} date${s(missing.length)} still missing.` : items.length && doneCount === items.length ? "Everything in this plan is marked complete." : items.length ? "Your dates are tracked. Nothing is inside its action window yet." : "Add more dates to get reminders.";
+  const monthYear = (value: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
+
+  const sourceLinks = (item: PlanItem) => itemSources(item).length
+    ? itemSources(item).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)
+    : item.sourceNote ? <p className="source-note">{item.sourceNote}</p> : null;
+
+  const details = (item: PlanItem) => <details><summary>Why this date?</summary><ul>{item.basis.map((basis) => <li key={basis}>{basis}</li>)}</ul>{itemSources(item).map((source) => <p className="source-version" key={source.url}>{source.label} · {source.ruleVersion}</p>)}{item.sourceNote ? <p className="source-note">{item.sourceNote}</p> : null}<p className="action-limits">General administrative information only; not legal advice and not an eligibility determination.</p></details>;
+
+  const row = (item: PlanItem) => <article className={`action-row ${item.completed ? "done" : ""}`} key={item.id}><button className="check-button" disabled={busy === item.id} onClick={() => toggle(item)} aria-label={item.completed ? `Mark “${item.title}” not done` : `Mark “${item.title}” done`} aria-pressed={item.completed}>{item.completed && <Icon name="check" size={14} />}</button><div className="action-date">{item.dueDate ? <><b>{month(item.dueDate)} {day(item.dueDate)}</b><span>{year(item.dueDate)}</span></> : <><b>Ongoing</b><span>No fixed date</span></>}</div><div className="action-copy"><TagRow item={item} /><h3>{item.title}</h3><p>{item.description}</p>{sourceLinks(item)}{details(item)}</div></article>;
+
+  const laterRow = (item: PlanItem) => <article className="action-row later" key={item.id}><span className="check-placeholder" aria-hidden="true" /><div className="action-date">{item.dueDate ? <><b>{month(item.dueDate)} {day(item.dueDate)}</b><span>{year(item.dueDate)}</span></> : null}</div><div className="action-copy"><h3>{item.title}</h3><p className="later-starts">Starts {item.opensAt ? monthYear(item.opensAt) : ""} — nothing to do yet.</p>{details(item)}</div></article>;
+
+  const missingCard = missing.length ? <section className="missing-card"><div className="missing-icon"><Icon name="alert" /></div><div><h2>{missing.length} date{s(missing.length)} missing from {whose} plan</h2><p>Some actions can’t be shown until these are saved.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button onClick={onEdit}>Add missing dates <Icon name="arrow" /></button></div></section> : null;
 
   return <div className="page plan-page">
     <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `Viewing ${person.possessive} plan`}</h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
-    {next ? <>
-      {missing.length ? <section className="missing-card"><div className="missing-icon"><Icon name="alert" /></div><div><h2>{missing.length} date{s(missing.length)} missing from {whose} plan</h2><p>Some actions can’t be shown until these are saved.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button onClick={onEdit}>Add missing dates <Icon name="arrow" /></button></div></section> : null}
-      <section className={`next-action ${timing(next).tone}`} aria-labelledby="next-action-title"><div className="next-date">{next.dueDate ? <><span>{month(next.dueDate)}</span><strong>{day(next.dueDate)}</strong><small>{year(next.dueDate)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">Next up</p><TagRow item={next} /><h2 id="next-action-title">{next.title}</h2><p>{next.description}</p><div className="basis"><span>Based on</span>{next.basis.map((value) => <b key={value}>{value}</b>)}</div>{itemSources(next).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}</div><button className="secondary complete-button" disabled={busy === next.id} onClick={() => toggle(next)}><Icon name="check" /> Mark done</button></section>
+    {hero ? <>
+      {missingCard}
+      <section className={`next-action ${timing(hero).tone}`} aria-labelledby="next-action-title"><div className="next-date">{hero.dueDate ? <><span>{month(hero.dueDate)}</span><strong>{day(hero.dueDate)}</strong><small>{year(hero.dueDate)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">Next up</p><TagRow item={hero} /><h2 id="next-action-title">{hero.title}</h2><p>{hero.description}</p><div className="basis"><span>Based on</span>{hero.basis.map((value) => <b key={value}>{value}</b>)}</div>{sourceLinks(hero)}</div><button className="secondary complete-button" disabled={busy === hero.id} onClick={() => toggle(hero)}><Icon name="check" /> Mark done</button></section>
+    </> : nextFuture || groups.ongoing.length ? <>
+      {missingCard}
+      <section className="next-action calm" aria-labelledby="next-action-title"><div className="next-date">{nextFuture?.opensAt ? <><span>{month(nextFuture.opensAt)}</span><strong>{day(nextFuture.opensAt)}</strong><small>{year(nextFuture.opensAt)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">All quiet</p><h2 id="next-action-title">Nothing needs attention right now</h2><p>{nextFuture ? <>Next: {nextFuture.title} — starts {monthYear(nextFuture.opensAt as string)}. {nextFuture.description}</> : "Ongoing reviews are listed below — open one whenever you want to check in."}</p></div></section>
     </> : missing.length ? <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>{addDatesTitle}</h2><p>Actions and reminders appear once these dates are saved. Each one shows where to find it.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button className="primary" onClick={onEdit}><Icon name="plus" /> Add dates</button></section>
       : items.length ? <section className="all-done"><Icon name="check" /><h2>All caught up</h2><p>Every action in {whose} plan is marked done. New actions appear when {person.isSelf ? "you update your" : `you update ${person.possessive}`} dates.</p></section>
       : <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>Nothing to schedule yet</h2><p>Add more dates, such as a passport or work-permit expiration, to get reminders here.</p><button className="primary" onClick={onEdit}><Icon name="edit" /> Edit details</button></section>}
 
     {profile.lifecycleStage === "VISITOR" && <ExtensionEntryCard profile={profile} onOpen={() => onNavigate("extension")} />}
 
-    {items.length ? <section className="section-block"><div className="section-heading"><div><h2>Everything in {whose} plan</h2></div><span>{openItems.length} open{doneCount ? ` · ${doneCount} done` : ""}</span></div>
-      <p className="review-note"><Icon name="info" size={18} /><span>Dates come from what you entered. Before acting on one, check it against the official source under “Why this date?”.</span></p>
-      <div className="action-list">{items.map((item) => <article className={`action-row ${item.completed ? "done" : ""}`} key={item.id}><button className="check-button" disabled={busy === item.id} onClick={() => toggle(item)} aria-label={item.completed ? `Mark “${item.title}” not done` : `Mark “${item.title}” done`} aria-pressed={item.completed}>{item.completed && <Icon name="check" size={14} />}</button><div className="action-date">{item.dueDate ? <><b>{month(item.dueDate)} {day(item.dueDate)}</b><span>{year(item.dueDate)}</span></> : <><b>Ongoing</b><span>No fixed date</span></>}</div><div className="action-copy"><TagRow item={item} /><h3>{item.title}</h3><p>{item.description}</p><details><summary>Why this date?</summary><ul>{item.basis.map((basis) => <li key={basis}>{basis}</li>)}</ul>{itemSources(item).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} · {source.ruleVersion} <Icon name="external" /></a>)}</details></div></article>)}</div></section> : null}
+    {items.length ? <p className="review-note"><Icon name="info" size={18} /><span>Dates come from what you entered. Before acting on one, check it against the official source under “Why this date?”.</span></p> : null}
+
+    {groups.attention.length > 1 ? <section className="section-block"><div className="section-heading"><div><h2>Needs attention</h2></div><span>{groups.attention.length - 1} more</span></div><div className="action-list">{groups.attention.slice(1).map(row)}</div></section> : null}
+
+    {groups.coming.length ? <section className="section-block"><div className="section-heading"><div><h2>Coming up</h2></div><span>{groups.coming.length} in window</span></div><div className="action-list">{groups.coming.map(row)}</div></section> : null}
+
+    {groups.later.length ? <section className="section-block"><div className="section-heading"><div><h2>Later</h2></div><span>{groups.later.length} tracked</span></div><div className="action-list">{groups.later.map(laterRow)}</div></section> : null}
+
+    {groups.ongoing.length ? <section className="section-block"><details className="ongoing-details"><summary>Ongoing reviews · {groups.ongoing.length}</summary><div className="action-list">{groups.ongoing.map(row)}</div></details></section> : null}
+
+    {groups.done.length ? <section className="section-block"><div className="section-heading"><div><h2>Completed</h2></div><span>{groups.done.length} done</span></div><div className="action-list">{groups.done.map(row)}</div></section> : null}
 
     <section className="quick-grid"><button className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add your first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("cases")}><span className="quick-icon"><Icon name="case" /></span><div><small>USCIS receipts</small><strong>{cases.length ? `${cases.length} receipt${s(cases.length)} saved` : "Add a receipt number"}</strong><p>One entry for each filing</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button></section>
 
@@ -657,7 +688,15 @@ function AssistantView({ profileId, person, plan }: { profileId?: string; person
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [asking, setAsking] = useState(false);
-  const suggestions = ["What should I do next?", "When does my status expire?", "What information is missing?", "What dates have I saved?"];
+  const openPlanItems = (plan?.items ?? []).filter((item) => !item.completed);
+  const dynamicSuggestions = [
+    openPlanItems.some((item) => item.id.startsWith("universal-passport-expiry:")) ? "When does my passport expire?" : "",
+    openPlanItems.some((item) => item.id.includes("i94")) ? "When does my I-94 admission end?" : "",
+    openPlanItems.some((item) => item.id.startsWith("lpr-card-expiry:")) ? "When does my Green Card expire?" : "",
+    openPlanItems.some((item) => item.id.startsWith("f1-program-end:")) ? "When does my I-20 program end?" : "",
+    openPlanItems.some((item) => item.id.startsWith("ead-expiry:")) ? "When does my work permit expire?" : "",
+  ].filter(Boolean);
+  const suggestions = dynamicSuggestions.length >= 2 ? [...dynamicSuggestions.slice(0, 3), "What information is missing?"] : ["What should I do next?", "When does my status expire?", "What information is missing?", "What dates have I saved?"];
 
   const ask = async (value?: string) => {
     const text = (value ?? question).trim();
@@ -665,14 +704,15 @@ function AssistantView({ profileId, person, plan }: { profileId?: string; person
     setMessages((current) => [...current, { role: "user", text }]);
     setQuestion(""); setAsking(true);
     try {
-      const response = await api<{ answer: string; sources: Source[]; limitations: string }>("/api/assistant", { method: "POST", body: JSON.stringify({ question: text, profileId }) });
-      setMessages((current) => [...current, { role: "assistant", text: response.answer, sources: response.sources, limitations: response.limitations }]);
+      const historyCount = messages.filter((message) => message.role === "assistant").length;
+      const response = await api<{ answer: string; sources: Source[]; limitations?: string; suggestions?: string[] }>("/api/assistant", { method: "POST", body: JSON.stringify({ question: text, profileId, historyCount }) });
+      setMessages((current) => [...current, { role: "assistant", text: response.answer, sources: response.sources, limitations: response.limitations, suggestions: response.suggestions }]);
     } catch (error) {
       setMessages((current) => [...current, { role: "assistant", text: error instanceof Error ? error.message : "Unable to answer." }]);
     } finally { setAsking(false); }
   };
 
-  return <div className="page assistant-page"><section className="assistant-intro"><span className="assistant-mark"><Icon name="spark" /></span><p className="eyebrow">Assistant</p><h1>Ask about {person.possessive} action plan</h1><p>Quick answers use {person.possessive} saved dates and checklist. This is a simple guide, not an AI chat or a legal eligibility assessment.</p>{plan?.stageLabel && <div className="assistant-status"><span className="coverage-dot" /><b>{plan.stageLabel}</b><em>Beta</em></div>}</section><section className="chat-card"><div className="chat-log" aria-live="polite">{!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? <Icon name="spark" /> : "You"}</span><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}</div></div>)}</div><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about dates, next steps, or missing information…" aria-label="Ask ImmigrantOS" /><button disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section><AgentConnect /></div>;
+  return <div className="page assistant-page"><section className="assistant-intro"><span className="assistant-mark"><Icon name="spark" /></span><p className="eyebrow">Assistant</p><h1>Ask about {person.possessive} action plan</h1><p>Quick answers use {person.possessive} saved dates and checklist. This is a simple guide, not an AI chat or a legal eligibility assessment.</p>{plan?.stageLabel && <div className="assistant-status"><span className="coverage-dot" /><b>{plan.stageLabel}</b><em>Beta</em></div>}</section><section className="chat-card"><div className="chat-log" aria-live="polite">{!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? <Icon name="spark" /> : "You"}</span><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.suggestions?.length ? <span className="message-suggestions">{message.suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}</button>)}</span> : null}</div></div>)}</div><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about dates, next steps, or missing information…" aria-label="Ask ImmigrantOS" /><button disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section><AgentConnect /></div>;
 }
 
 function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" | "add"; onCancel?: () => void; onSaved: (createdProfileId?: string) => void }) {
@@ -739,7 +779,7 @@ function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or 
     {draft.lifecycleStage === "H1B" && <>{statusSelect("Status", HINTS.h1bStatus)}<DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
     {draft.lifecycleStage === "VISITOR" && <><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
     {draft.lifecycleStage === "GREEN_CARD" && <>{statusSelect("Current step", HINTS.gcStep)}<DateField label="Priority date" hint={HINTS.priority} value={draft.priorityDate} onChange={(value) => field("priorityDate", value)} /></>}
-    {(draft.lifecycleStage === "LPR" || draft.lifecycleStage === "CITIZENSHIP") && <><DateField label="Resident since" hint={HINTS.residentSince} value={draft.greenCardSince} onChange={(value) => field("greenCardSince", value)} />{draft.lifecycleStage === "LPR" && <DateField label="Green Card expires" hint={HINTS.gcExpires} value={draft.greenCardExpirationDate} onChange={(value) => field("greenCardExpirationDate", value)} />}<label className="field"><span>Naturalization rule to review</span><select aria-describedby="naturalization-basis-hint" value={draft.naturalizationBasis} onChange={(event) => field("naturalizationBasis", event.target.value)}><option value="five_year">General 5-year rule</option><option value="three_year">3-year rule for spouses of U.S. citizens</option></select><small id="naturalization-basis-hint">Conditions apply; this selection does not determine eligibility. Review <a href="https://www.uscis.gov/n-400" target="_blank" rel="noreferrer">USCIS Form N-400 requirements</a>.</small></label></>}
+    {(draft.lifecycleStage === "LPR" || draft.lifecycleStage === "CITIZENSHIP") && <><DateField label="Resident since" hint={HINTS.residentSince} value={draft.greenCardSince} onChange={(value) => field("greenCardSince", value)} />{draft.lifecycleStage === "LPR" && <DateField label="Green Card expires" hint={HINTS.gcExpires} value={draft.greenCardExpirationDate} onChange={(value) => field("greenCardExpirationDate", value)} />}{draft.lifecycleStage === "LPR" && <SelectField label="Card validity" hint="Conditional cards are valid for 2 years; most others for 10. This chooses which official form reference your plan shows." value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={[["", "Use my dates (automatic)"], ["CARD_10_YEAR", "10-year card"], ["CARD_2_YEAR", "2-year conditional card"]]} />}<label className="field"><span>Naturalization rule to review</span><select aria-describedby="naturalization-basis-hint" value={draft.naturalizationBasis} onChange={(event) => field("naturalizationBasis", event.target.value)}><option value="five_year">General 5-year rule</option><option value="three_year">3-year rule for spouses of U.S. citizens</option></select><small id="naturalization-basis-hint">Conditions apply; this selection does not determine eligibility. Review <a href="https://www.uscis.gov/n-400" target="_blank" rel="noreferrer">USCIS Form N-400 requirements</a>.</small></label></>}
     {draft.lifecycleStage !== "F1" && draft.lifecycleStage !== "VISITOR" && <DateField label="Work permit (EAD) expires, if you have one" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}
     <DateField label="Passport expires" hint={HINTS.passport} value={draft.passportExpirationDate} onChange={(value) => field("passportExpirationDate", value)} />
   </div>;

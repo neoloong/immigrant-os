@@ -1,5 +1,6 @@
 export interface Mailer {
   sendLoginCode(email: string, code: string): Promise<void>;
+  sendWaitlistApproval(email: string): Promise<void>;
 }
 
 export type MailerEnv = {
@@ -19,8 +20,56 @@ export function isMailerConfigured(env: MailerEnv, isDevOverride?: boolean): boo
   return Boolean(env.RESEND_API_KEY?.trim()) || isDevRuntime(isDevOverride);
 }
 
+const APPROVAL_SUBJECT = "Your Immigrant OS access is open · 你的 Immigrant OS 访问已开通";
+const LOGIN_URL = "https://immigrantos.com/auth/login";
+
+function approvalText(): string {
+  return [
+    "Good news — your Immigrant OS waitlist request has been approved. You can now sign in with this email address:",
+    "好消息——你的 Immigrant OS 等候名单申请已获批准，现在可以用这个邮箱地址登录：",
+    "",
+    LOGIN_URL,
+    "",
+    "Sign-in uses a one-time code we email you; no password is needed.",
+    "登录时我们会把一次性验证码发到你的邮箱，不需要密码。",
+    "",
+    "Immigrant OS · Invite-only beta · Not a law firm · No legal advice",
+  ].join("\n");
+}
+
+function approvalHtml(): string {
+  return [
+    `<div style="font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#17231f;line-height:1.6;max-width:480px;margin:0 auto;padding:24px">`,
+    `<p style="font-weight:700;font-size:18px;margin:0 0 16px">Immigrant OS</p>`,
+    `<p style="margin:0 0 8px">Good news — your Immigrant OS waitlist request has been approved. You can now sign in with this email address:</p>`,
+    `<p style="margin:0 0 16px">好消息——你的 Immigrant OS 等候名单申请已获批准，现在可以用这个邮箱地址登录：</p>`,
+    `<p style="margin:0 0 16px"><a href="${LOGIN_URL}" style="display:inline-block;background:#1d5c46;color:#ffffff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px 20px">Sign in · 登录</a></p>`,
+    `<p style="color:#5d6b65;font-size:14px;margin:0 0 8px">Sign-in uses a one-time code we email you; no password is needed.</p>`,
+    `<p style="color:#5d6b65;font-size:14px;margin:0 0 20px">登录时我们会把一次性验证码发到你的邮箱，不需要密码。</p>`,
+    `<p style="color:#5d6b65;font-size:12px;border-top:1px solid #e2e7e2;padding-top:12px;margin:0">Immigrant OS · Invite-only beta · Not a law firm · No legal advice</p>`,
+    `</div>`,
+  ].join("");
+}
+
 export function createResendMailer(apiKey: string, from = DEFAULT_FROM): Mailer {
+  const deliver = async (payload: Record<string, unknown>): Promise<void> => {
+    const response = await fetch(RESEND_ENDPOINT, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ from, ...payload }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      throw new Error(`Resend delivery failed with status ${response.status}`);
+    }
+  };
   return {
+    async sendWaitlistApproval(email: string): Promise<void> {
+      await deliver({ to: [email], subject: APPROVAL_SUBJECT, text: approvalText(), html: approvalHtml() });
+    },
     async sendLoginCode(email: string, code: string): Promise<void> {
       const response = await fetch(RESEND_ENDPOINT, {
         method: "POST",
@@ -63,6 +112,12 @@ export function createResendMailer(apiKey: string, from = DEFAULT_FROM): Mailer 
 export function createDevMailer(isDevOverride?: boolean): Mailer {
   const dev = isDevRuntime(isDevOverride);
   return {
+    async sendWaitlistApproval(email: string): Promise<void> {
+      if (!dev) {
+        throw new Error("Email delivery is not configured.");
+      }
+      console.info(`[dev-mailer] Immigrant OS waitlist approval for ${email}`);
+    },
     async sendLoginCode(email: string, code: string): Promise<void> {
       if (!dev) {
         throw new Error("Email delivery is not configured.");
@@ -82,4 +137,8 @@ export function createMailer(env: MailerEnv, options?: { isDev?: boolean }): Mai
 
 export async function sendLoginCode(email: string, code: string, env: MailerEnv = {}): Promise<void> {
   await createMailer(env).sendLoginCode(email, code);
+}
+
+export async function sendWaitlistApproval(email: string, env: MailerEnv = {}): Promise<void> {
+  await createMailer(env).sendWaitlistApproval(email);
 }

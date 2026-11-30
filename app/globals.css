@@ -544,3 +544,16 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .stage-change-note svg{flex:none;margin-top:2px}
 .agent-form-hint{font-size:var(--fs-sm);color:var(--muted);margin:6px 0 0;max-width:720px}
 .error-screen a.primary{padding:0 18px;color:#fff}
+
+/* UX audit batch 1 (2026-11-29): calm hero, later rows, ongoing fold, source notes */
+.next-action.calm::before{background:var(--line-strong)}
+.source-note{color:var(--muted);font-size:var(--fs-sm);line-height:1.5;margin:6px 0 0}
+.source-version{color:var(--muted);font-size:var(--fs-sm);margin:6px 0 0}
+.action-limits{color:var(--faint);font-size:var(--fs-xs);line-height:1.55;margin:10px 0 0}
+.action-row.later{opacity:.88}
+.action-row .check-placeholder{width:34px;flex:none}
+.later-starts{color:var(--muted)}
+.ongoing-details>summary{cursor:pointer;font-weight:650;font-size:var(--fs-lg);padding:4px 0 12px}
+.ongoing-details .action-list{margin-top:4px}
+.message-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.message-suggestions button{border:1px solid var(--line-strong);background:#fff;color:var(--ink);border-radius:var(--r-pill);padding:8px 12px;font-size:var(--fs-sm);cursor:pointer;min-height:44px}

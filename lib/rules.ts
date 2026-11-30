@@ -11,21 +11,33 @@ export type PlanItem = {
   title: string;
   description: string;
   dueDate: string | null;
+  // The day this item's action window opens (dueDate minus the rule's lead
+  // time). Null for dateless ongoing reviews. Drives segmentation: an item
+  // whose window has not opened yet is presented as a one-line "Later" entry,
+  // never as the hero, no matter how its due date sorts (UX audit 2026-11-29,
+  // spec A).
+  opensAt: string | null;
   severity: "critical" | "important" | "planning" | "info";
   confidence: "needs-review" | "preliminary";
   basis: string[];
-  // Primary reference. Always present; for multi-reference items it equals sources[0].
-  source: Source;
+  // Primary reference. May be null when no official page covers the action
+  // (foreign passport renewal): never substitute an unrelated official link —
+  // use sourceNote text guidance instead (UX audit spec C).
+  source: Source | null;
   // Optional full reference list for items with more than one official reference.
   // Absent on single-reference items; use itemSources() to read all references.
   sources?: Source[];
+  // Text guidance shown when there is no direct official link (source null).
+  sourceNote?: string;
   completed: boolean;
 };
 
 // All official references of an item, in display order. Single-reference items
-// return [item.source]; multi-reference items return their sources array.
+// return [item.source]; multi-reference items return their sources array;
+// items without an official reference return [].
 export function itemSources(item: Pick<PlanItem, "source" | "sources">): Source[] {
-  return item.sources?.length ? item.sources : [item.source];
+  if (item.sources?.length) return item.sources;
+  return item.source ? [item.source] : [];
 }
 
 export type PlanResult = {
@@ -36,6 +48,32 @@ export type PlanResult = {
   items: PlanItem[];
   missingFields: string[];
 };
+
+// Urgency segmentation (UX audit spec A2). "attention": due within 90 days or
+// overdue. "coming": window open, due more than 90 days out. "later": window
+// not open yet. "ongoing": dateless standing reviews (never counted as open
+// actions). Completed items are grouped separately by segmentPlan.
+export type PlanSegment = "attention" | "coming" | "later" | "ongoing";
+
+export function daysUntil(value: string, today: string): number {
+  return Math.round((date(value).getTime() - date(today).getTime()) / 86_400_000);
+}
+
+export function segmentOf(item: Pick<PlanItem, "dueDate" | "opensAt">, today: string): PlanSegment {
+  if (!item.dueDate) return "ongoing";
+  if (daysUntil(item.dueDate, today) <= 90) return "attention";
+  if (item.opensAt && item.opensAt <= today) return "coming";
+  return "later";
+}
+
+export function segmentPlan(items: PlanItem[], today: string): Record<PlanSegment | "done", PlanItem[]> {
+  const groups: Record<PlanSegment | "done", PlanItem[]> = { attention: [], coming: [], later: [], ongoing: [], done: [] };
+  for (const item of items) {
+    if (item.completed) groups.done.push(item);
+    else groups[segmentOf(item, today)].push(item);
+  }
+  return groups;
+}
 
 const SOURCES = {
   opt: {
@@ -48,10 +86,10 @@ const SOURCES = {
     url: "https://www.uscis.gov/i-765",
     ruleVersion: "Official reference · check current instructions",
   },
-  visaExpiration: {
-    label: "Department of State: Visa expiration and admission records",
-    url: "https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/visa-expiration-date.html",
-    ruleVersion: "Background reference; reminder timing is an app preference",
+  i94: {
+    label: "CBP: I-94 arrival/departure record",
+    url: "https://i94.cbp.dhs.gov",
+    ruleVersion: "Official reference · check current instructions",
   },
   visaBulletin: {
     label: "Department of State: Visa Bulletin",
@@ -88,21 +126,34 @@ const SOURCES = {
     url: "https://www.uscis.gov/visit-the-united-states/extend-your-stay",
     ruleVersion: "Official reference · check current instructions",
   },
-  passport: {
-    label: "Department of State: U.S. visitor visas (background only)",
-    url: "https://travel.state.gov/content/travel/en/us-visas/tourism-visit/visitor.html",
-    ruleVersion: "Not passport-renewal guidance",
-  },
 };
+
+// Whether the saved Green Card looks like a 2-year conditional card. An
+// explicit form answer (statusSubtype CARD_2_YEAR / CARD_10_YEAR) wins;
+// otherwise the span between "resident since" and the card expiration date is
+// the estimate the audit spec allows (a first conditional card spans ~2
+// years, a regular card ~10).
+function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" {
+  if (profile.statusSubtype === "CARD_2_YEAR") return "conditional";
+  if (profile.statusSubtype === "CARD_10_YEAR") return "regular";
+  if (profile.greenCardSince && profile.greenCardExpirationDate) {
+    const spanYears =
+      (date(profile.greenCardExpirationDate).getTime() - date(profile.greenCardSince).getTime()) / (365.25 * 86_400_000);
+    return spanYears <= 3.5 ? "conditional" : "regular";
+  }
+  return "regular";
+}
 
 export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = []): PlanResult {
   const completed = new Set(completedKeys);
   const items: PlanItem[] = [];
   const missingFields: string[] = [];
 
-  const add = (item: Omit<PlanItem, "completed">) => {
+  const add = (item: Omit<PlanItem, "completed" | "opensAt"> & { leadMonths?: number }) => {
+    const { leadMonths, ...rest } = item;
     const id = `${item.id}:${item.dueDate ?? "review"}`;
-    items.push({ ...item, id, completed: completed.has(id) });
+    const opensAt = item.dueDate ? addMonths(item.dueDate, -(leadMonths ?? 0)) : null;
+    items.push({ ...rest, id, opensAt, completed: completed.has(id) });
   };
 
   if (profile.lifecycleStage === "F1") {
@@ -116,22 +167,24 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     if (profile.admissionBasis === "FIXED_DATE" && profile.i94ExpirationDate) {
       add({
         id: "f1-i94-end",
-        title: "I-94 authorized admission period ends",
-        description: "Treat this as a controlling date. Review any need for an extension of stay with your DSO or qualified counsel well before it arrives.",
+        title: "I-94 admission period ends",
+        description: "Last day of the admission period on your I-94. If you need more time, talk to your DSO well before this date.",
         dueDate: profile.i94ExpirationDate,
         severity: "critical",
         confidence: "needs-review",
         basis: [`I-94 admit-until date: ${formatDate(profile.i94ExpirationDate)}`],
-        source: SOURCES.opt,
+        source: SOURCES.i94,
+        leadMonths: 0,
       });
     }
 
     if (profile.programEndDate) {
       add({
-        id: "f1-program-end", title: "I-20 program end date",
-        description: "Date you entered from your I-20. Ask your DSO to confirm any OPT application window and recommendation deadline; this tracker does not determine filing eligibility.",
+        id: "f1-program-end", title: "I-20 program ends",
+        description: "Confirm this end date with your DSO, and ask about OPT application windows and recommendation deadlines.",
         dueDate: profile.programEndDate, severity: "important", confidence: "needs-review",
         basis: [`Your I-20 date: ${formatDate(profile.programEndDate)}`], source: SOURCES.opt,
+        leadMonths: 12,
       });
     }
   }
@@ -141,23 +194,25 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     if (profile.i94ExpirationDate) {
       add({
         id: "h1b-extension-planning",
-        title: "Review your saved I-94 date",
-        description: "Immigrant OS sets this planning reminder six months before the I-94 date you entered. This is an app preference, not a USCIS filing window or deadline. Discuss next steps with qualified counsel; involve your employer for employment-related questions.",
+        title: "Start planning for your I-94 date",
+        description: "Immigrant OS sets this reminder six months before your saved I-94 date. Start the extension conversation with your employer and counsel now.",
         dueDate: addMonths(profile.i94ExpirationDate, -6),
         severity: "important",
         confidence: "preliminary",
         basis: [`Saved I-94 date: ${formatDate(profile.i94ExpirationDate)}`, "App planning preference: six months before the saved date"],
-        source: SOURCES.visaExpiration,
+        source: SOURCES.i94,
+        leadMonths: 0,
       });
       add({
         id: "h1b-i94-end",
-        title: "Saved I-94 admit-until date",
-        description: "This is the I-94 date you entered. Review your latest I-94 and any USCIS notices with qualified counsel. This tracker does not determine your authorized stay.",
+        title: "Check your I-94 admit-until date",
+        description: "Check your latest I-94 record against this date, and review any USCIS notices with qualified counsel.",
         dueDate: profile.i94ExpirationDate,
         severity: "critical",
         confidence: "needs-review",
         basis: [`I-94 admit-until date: ${formatDate(profile.i94ExpirationDate)}`],
-        source: SOURCES.visaExpiration,
+        source: SOURCES.i94,
+        leadMonths: 0,
       });
     }
   }
@@ -167,13 +222,14 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     if (profile.i94ExpirationDate) {
       add({
         id: "visitor-i94-end",
-        title: "I-94 admit-until date (Form I-539 extension scheduling)",
-        description: "Scheduling information only: USCIS guidance states that a visitor who needs to stay beyond the CBP admit-until date on Form I-94 files Form I-539 before the current authorized stay expires. The visa expiration date is an entry-document date, not the authorized stay period.",
+        title: "Check your I-94 date and Form I-539 options",
+        description: "To stay beyond this date, USCIS guidance points visitors to Form I-539, filed before the current authorized stay expires.",
         dueDate: profile.i94ExpirationDate,
         severity: "critical",
         confidence: "needs-review",
         basis: [`I-94 admit-until date: ${formatDate(profile.i94ExpirationDate)}`],
         source: SOURCES.i539,
+        leadMonths: 0,
       });
     }
   }
@@ -184,8 +240,8 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       id: "gc-visa-bulletin",
       title: "Review the current Visa Bulletin",
       description: profile.priorityDate
-        ? `Your saved priority date is ${formatDate(profile.priorityDate)}. Open the official Visa Bulletin for a general review. This tracker does not collect preference category or chargeability country and does not check visa availability or filing eligibility.`
-        : "Open the official Visa Bulletin for a general review. You can save a priority date in your profile, but this tracker does not collect preference category or chargeability country and does not check visa availability or filing eligibility.",
+        ? "Open the current month's official Visa Bulletin and compare it with your saved priority date."
+        : "Open the official Visa Bulletin for a general review; save a priority date in your profile to compare against it.",
       dueDate: null,
       severity: "important",
       confidence: "needs-review",
@@ -194,8 +250,8 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     });
     add({
       id: "gc-case-receipts",
-      title: "Track the USCIS receipts you already have",
-      description: "Add each receipt you want to track as a separate case in this app. This is an organization suggestion, not a list of forms to file. Use the official case-status guidance to check a receipt with USCIS.",
+      title: "Track your USCIS receipts in Cases",
+      description: "Add each USCIS receipt number under Cases, so every status check starts from one place.",
       dueDate: null,
       severity: "planning",
       confidence: "needs-review",
@@ -209,18 +265,36 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     if (profile.lifecycleStage === "LPR" && !profile.greenCardExpirationDate) missingFields.push("Green Card expiration date");
 
     if (profile.greenCardExpirationDate) {
-      add({
-        id: "lpr-card-expiry", title: "Saved Green Card expiration date",
-        description: "This is the card-expiration date you entered. Review the separate official form references with qualified counsel to identify the relevant process. This tracker does not select a form, calculate a filing window, or determine immigration status.",
-        dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
-        basis: [`Your card date: ${formatDate(profile.greenCardExpirationDate)}`], source: SOURCES.i90,
-        sources: [SOURCES.i90, SOURCES.i751, SOURCES.i829],
-      });
+      const kind = greenCardKind(profile);
+      if (kind === "conditional") {
+        add({
+          id: "lpr-card-expiry", title: "Green Card expires",
+          description: "Conditional cards use Form I-751 (marriage-based) or Form I-829 (investor-based). Open the form that matches how you received the card.",
+          dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
+          basis: [
+            `Your card date: ${formatDate(profile.greenCardExpirationDate)}`,
+            profile.statusSubtype === "CARD_2_YEAR"
+              ? "You marked this as a 2-year conditional card"
+              : "Your saved dates suggest a 2-year conditional card — check the card and update Edit details if that is wrong",
+          ],
+          source: SOURCES.i751,
+          sources: [SOURCES.i751, SOURCES.i829],
+          leadMonths: 6,
+        });
+      } else {
+        add({
+          id: "lpr-card-expiry", title: "Green Card expires",
+          description: "As this date approaches, check the current Form I-90 instructions on the USCIS site and review questions with qualified counsel.",
+          dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
+          basis: [`Your card date: ${formatDate(profile.greenCardExpirationDate)}`], source: SOURCES.i90,
+          leadMonths: 6,
+        });
+      }
     }
     if (profile.greenCardSince) {
       add({
         id: "lpr-n400-review", title: "Review naturalization eligibility with official guidance",
-        description: "Residence dates alone are not enough to determine eligibility or an earliest filing date. Review residence, travel and any spouse-based requirements before applying.",
+        description: "Open the official Form N-400 guidance and review the residence and travel requirements against your own history.",
         dueDate: null, severity: "planning", confidence: "needs-review",
         basis: [`Resident since: ${formatDate(profile.greenCardSince)}`], source: SOURCES.n400,
       });
@@ -229,31 +303,42 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
 
   if (profile.eadEndDate && profile.lifecycleStage !== "VISITOR") {
     add({
-      id: "ead-expiry", title: "EAD expiration date",
-      description: "Date printed on your EAD. Any extension of work authorization depends on your category and circumstances; verify it separately.",
+      id: "ead-expiry", title: "Work permit (EAD) expires",
+      description: "Check the current Form I-765 instructions for your category on the USCIS site before this date arrives.",
       dueDate: profile.eadEndDate, severity: "important", confidence: "needs-review",
       basis: [`Your EAD date: ${formatDate(profile.eadEndDate)}`], source: SOURCES.ead,
+      leadMonths: 6,
     });
   }
 
   if (profile.passportExpirationDate) {
     add({
       id: "universal-passport-expiry",
-      title: "Saved passport expiration date",
-      description: "This is the passport-expiration date you entered. Review renewal information from your passport's issuing authority and check your travel documents before a trip. This tracker does not check renewal or admission requirements. The linked Department of State page is background information for U.S. visitor visas only.",
+      title: "Passport expires",
+      description: "Renewal is handled by your passport's issuing authority, not USCIS. Start by checking that authority's current renewal instructions.",
       dueDate: profile.passportExpirationDate,
       severity: "important",
       confidence: "needs-review",
       basis: [`Passport expiration: ${formatDate(profile.passportExpirationDate)}`],
-      source: SOURCES.passport,
+      source: null,
+      sourceNote: "Renewal guidance comes from your passport's issuing authority (its official website); no U.S. government page covers foreign passport renewal.",
+      leadMonths: 12,
     });
   }
 
+  // Sort by urgency segment first (attention, then window-open, then later,
+  // then dateless ongoing), by due date inside each segment; completed last.
+  // A far-future item can no longer outrank a near one just because its due
+  // date is earlier than another item's window (UX audit spec A).
+  const today = new Date().toISOString().slice(0, 10);
+  const rank: Record<PlanSegment, number> = { attention: 0, coming: 1, later: 2, ongoing: 3 };
   items.sort((a, b) => {
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
-    if (!a.dueDate && !b.dueDate) return 0;
-    if (!a.dueDate) return 1;
-    if (!b.dueDate) return -1;
+    if (a.completed) return 0;
+    const ra = rank[segmentOf(a, today)];
+    const rb = rank[segmentOf(b, today)];
+    if (ra !== rb) return ra - rb;
+    if (!a.dueDate || !b.dueDate) return 0;
     return a.dueDate.localeCompare(b.dueDate);
   });
 

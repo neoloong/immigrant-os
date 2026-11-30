@@ -147,6 +147,7 @@ export const waitlist = sqliteTable(
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     decidedAt: text("decided_at"),
+    approvalEmailSentAt: text("approval_email_sent_at"),
   },
   (table) => [
     check("waitlist_status_check", sql`${table.status} IN ('pending', 'approved', 'declined')`),

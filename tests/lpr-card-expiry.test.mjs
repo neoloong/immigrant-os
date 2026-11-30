@@ -1,5 +1,8 @@
-// Regression tests for broad-source audit item 4: lpr-card-expiry carries three
-// separate official form references (I-90, I-751, I-829) end to end.
+// UX audit 2026-11-29 (spec C): lpr-card-expiry used to attach I-90 + I-751 +
+// I-829 to every card holder. A regular 10-year card now carries Form I-90
+// only; the conditional-removal forms (I-751 / I-829) appear only for a
+// 2-year conditional card — chosen in the profile form, or estimated from
+// the saved resident-since and card-expiration dates.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readdir, readFile } from "node:fs/promises";
@@ -12,46 +15,61 @@ const load = async (file) => {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 };
-const { buildPlan } = await load("../lib/rules.ts");
+const { buildPlan, itemSources } = await load("../lib/rules.ts");
 const { calendarFile } = await load("../lib/calendar.ts");
 
 const VERSION = "Official form reference; review current instructions";
-const REFERENCES = [
-  { label: "USCIS: Form I-90", url: "https://www.uscis.gov/i-90", ruleVersion: VERSION },
-  { label: "USCIS: Form I-751", url: "https://www.uscis.gov/i-751", ruleVersion: VERSION },
-  { label: "USCIS: Form I-829", url: "https://www.uscis.gov/i-829", ruleVersion: VERSION },
-];
-const TITLE = "Saved Green Card expiration date";
-const DESCRIPTION = "This is the card-expiration date you entered. Review the separate official form references with qualified counsel to identify the relevant process. This tracker does not select a form, calculate a filing window, or determine immigration status.";
+const I90 = { label: "USCIS: Form I-90", url: "https://www.uscis.gov/i-90", ruleVersion: VERSION };
+const I751 = { label: "USCIS: Form I-751", url: "https://www.uscis.gov/i-751", ruleVersion: VERSION };
+const I829 = { label: "USCIS: Form I-829", url: "https://www.uscis.gov/i-829", ruleVersion: VERSION };
 const cardAction = (plan) => plan.items.find((item) => item.id.startsWith("lpr-card-expiry:"));
 
-test("lpr-card-expiry uses audited wording and three separate form references", () => {
+test("10-year card carries Form I-90 only", () => {
   for (const lifecycleStage of ["LPR", "CITIZENSHIP"]) {
     const action = cardAction(buildPlan({ displayName: "Test", lifecycleStage, greenCardSince: "2020-01-01", greenCardExpirationDate: "2030-01-01" }));
     assert.ok(action, lifecycleStage);
     assert.equal(action.id, "lpr-card-expiry:2030-01-01");
     assert.equal(action.dueDate, "2030-01-01");
-    assert.equal(action.title, TITLE);
-    assert.equal(action.description, DESCRIPTION);
+    assert.equal(action.opensAt, "2029-07-01", "window opens 6 months before expiry");
+    assert.equal(action.title, "Green Card expires");
+    assert.equal(action.description, "As this date approaches, check the current Form I-90 instructions on the USCIS site and review questions with qualified counsel.");
     assert.deepEqual(action.basis, ["Your card date: Jan 1, 2030"]);
     assert.equal(action.severity, "important");
     assert.equal(action.confidence, "needs-review");
-    assert.deepEqual(action.sources, REFERENCES);
-    assert.deepEqual(action.source, REFERENCES[0], "primary source stays the I-90 reference");
+    assert.deepEqual(action.source, I90);
+    assert.equal(action.sources, undefined, "no conditional-removal forms on a regular card");
+    assert.deepEqual(itemSources(action), [I90]);
   }
 });
 
-test("calendar export description for lpr-card-expiry contains all three URLs", () => {
+test("2-year conditional card (from saved dates) carries I-751 and I-829, not I-90", () => {
+  const action = cardAction(buildPlan({ displayName: "Test", lifecycleStage: "LPR", greenCardSince: "2025-06-01", greenCardExpirationDate: "2027-06-01" }));
+  assert.ok(action);
+  assert.deepEqual(action.source, I751);
+  assert.deepEqual(action.sources, [I751, I829]);
+  assert.match(action.basis[1] ?? "", /2-year conditional/);
+  assert.match(action.description, /I-751/);
+});
+
+test("explicit card-validity answer overrides the date estimate", () => {
+  const conditional = cardAction(buildPlan({ displayName: "Test", lifecycleStage: "LPR", statusSubtype: "CARD_2_YEAR", greenCardSince: "2020-01-01", greenCardExpirationDate: "2030-01-01" }));
+  assert.deepEqual(itemSources(conditional), [I751, I829]);
+  const regular = cardAction(buildPlan({ displayName: "Test", lifecycleStage: "LPR", statusSubtype: "CARD_10_YEAR", greenCardSince: "2025-06-01", greenCardExpirationDate: "2027-06-01" }));
+  assert.deepEqual(itemSources(regular), [I90]);
+});
+
+test("calendar export for a 10-year card contains the I-90 URL only", () => {
   const plan = buildPlan({ displayName: "Test", lifecycleStage: "LPR", greenCardSince: "2020-01-01", greenCardExpirationDate: "2030-01-01" });
   const ics = calendarFile(plan).replace(/\r\n /g, "");
   const event = ics.split("BEGIN:VEVENT").find((block) => block.includes("UID:lpr-card-expiry"));
   assert.ok(event, ics);
   const description = event.split("\r\n").find((line) => line.startsWith("DESCRIPTION:"));
   assert.ok(description, event);
-  for (const { url } of REFERENCES) assert.ok(description.includes(url), `${url} missing from ${description}`);
+  assert.ok(description.includes(I90.url));
+  assert.ok(!description.includes(I751.url) && !description.includes(I829.url), description);
 });
 
-test("assistant green-card renewal answer returns all three form references", async () => {
+test("assistant green-card renewal answer returns only the references for this card", async () => {
   const DB = sqliteD1();
   try {
     const migrations = (await readdir(new URL("../drizzle/", import.meta.url))).filter((f) => f.endsWith(".sql")).sort();
@@ -69,11 +87,9 @@ test("assistant green-card renewal answer returns all three form references", as
     };
     const { profile } = await web("/api/profile", "PUT", { displayName: "Resident", lifecycleStage: "LPR", greenCardSince: "2020-01-01", greenCardExpirationDate: "2030-01-01" });
     const item = cardAction((await web(`/api/plan?profileId=${profile.id}`)).plan);
-    assert.deepEqual(item.sources, REFERENCES, "web plan API carries all references");
+    assert.deepEqual(itemSources(item), [I90], "web plan API carries only the I-90 reference for a 10-year card");
     const reply = await web(`/api/assistant?profileId=${profile.id}`, "POST", { question: "green card renewal" });
-    const urls = reply.sources.map((source) => source.url);
-    for (const { url } of REFERENCES) assert.ok(urls.includes(url), urls.join(","));
-    assert.equal(new Set(urls).size, urls.length, "sources are deduplicated by URL");
+    assert.deepEqual(reply.sources.map((source) => source.url), [I90.url]);
   } finally {
     DB.close();
   }

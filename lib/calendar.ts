@@ -22,7 +22,7 @@ export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: Calen
     lines.push("BEGIN:VEVENT", `UID:${encodeURIComponent(item.id)}@immigrantos`, `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${item.dueDate!.replace(/-/g, "")}`,
       `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, "")}`,
-      `SUMMARY:${escape(item.title)}`, `DESCRIPTION:${escape([item.description, ...(("sources" in item && item.sources?.length) ? item.sources : [item.source]).map((source) => source.url)].join("\n"))}`,
+      `SUMMARY:${escape(item.title)}`, `DESCRIPTION:${escape([item.description, ...(("sources" in item && item.sources?.length) ? item.sources : item.source ? [item.source] : []).map((source) => source.url)].join("\n"))}`,
       "TRANSP:TRANSPARENT", "END:VEVENT");
   }
   lines.push("END:VCALENDAR");

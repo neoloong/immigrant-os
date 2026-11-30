@@ -11,8 +11,9 @@ import type { BrandedLoginEnv } from "../lib/branded-login";
 import type { GoogleLoginEnv } from "../lib/google-login";
 import { privacyPage, publicPageResponse } from "../lib/public-pages";
 import { handleWaitlist } from "../lib/waitlist";
+import { handleWaitlistApprovals, type WaitlistApprovalEnv } from "../lib/waitlist-approvals";
 
-interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv {
+interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv, WaitlistApprovalEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB: D1BindingLike;
   BUCKET: R2BindingLike;
@@ -79,6 +80,7 @@ const worker = {
     }
     if (url.pathname === "/privacy") return publicPageResponse(request, privacyPage());
     if (url.pathname === "/waitlist") return handleWaitlist(request);
+    if (url.pathname === "/api/waitlist-approvals") return handleWaitlistApprovals(request, env);
     const authResponse = await handleAccessAuth(request, env);
     if (authResponse) return authResponse;
     if (url.pathname === "/api/agent-tokens") {

@@ -178,6 +178,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
         title: item.title,
         description: item.description,
         dueDate: item.dueDate,
+        opensAt: item.opensAt,
         severity: item.severity,
         basis: item.basis,
         status: item.completed ? "completed" : "open",
@@ -229,13 +230,15 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
         assert.deepEqual(mcpPlan.missingFields, []);
         for (const action of actions) {
           const webItem = plan.items.find((item) => item.id === action.id);
-          const expectedKeys = ["basis", "description", "dueDate", "id", "severity", "source", "status", "title"];
+          const expectedKeys = ["basis", "description", "dueDate", "id", "opensAt", "severity", "source", "status", "title"];
           if (webItem.sources) expectedKeys.push("sources");
+          if (webItem.sourceNote) expectedKeys.push("sourceNote");
           assert.deepEqual(Object.keys(action).sort(), expectedKeys.sort());
           if (webItem.sources) assert.deepEqual(action.sources, webItem.sources);
           if (action.id.startsWith("lpr-card-expiry")) {
-            assert.deepEqual(action.sources.map((s) => s.url), ["https://www.uscis.gov/i-90", "https://www.uscis.gov/i-751", "https://www.uscis.gov/i-829"]);
-            assert.deepEqual(action.source, action.sources[0]);
+            // 10-year card (resident since 2020, expires 2030): Form I-90 only (UX audit spec C).
+            assert.equal(action.source.url, "https://www.uscis.gov/i-90");
+            assert.equal(action.sources, undefined);
             lprCardActionsSeen.push(lifecycleStage);
           }
           assert.equal(action.title, webItem.title);
@@ -246,9 +249,12 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
           assert.equal(action.status, webItem.completed ? "completed" : "open");
           assert.deepEqual(action.source, webItem.source);
           if (action.id.startsWith("universal-passport-expiry:")) {
-            assert.equal(action.source.url, "https://travel.state.gov/content/travel/en/us-visas/tourism-visit/visitor.html");
+            assert.equal(action.source, null, "passport renewal has no U.S. official link (UX audit spec C)");
+            assert.match(action.sourceNote ?? "", /issuing authority/);
           }
-          assert.match(new URL(action.source.url).hostname, /^(www\.uscis\.gov|travel\.state\.gov|www\.usa\.gov)$/);
+          if (action.source) {
+            assert.match(new URL(action.source.url).hostname, /^(www\.uscis\.gov|travel\.state\.gov|www\.usa\.gov|i94\.cbp\.dhs\.gov)$/);
+          }
           assert.doesNotMatch(JSON.stringify(action), /you (are eligible|qualify|should file)|your earliest filing date is|legal advice is/i);
         }
       }

@@ -102,7 +102,8 @@ test("saved workspace survives requests and stays isolated between accounts", as
       assert.ok(passportAction);
       assert.equal(passportAction.id, "universal-passport-expiry:2029-10-01");
       assert.equal(passportAction.dueDate, "2029-10-01");
-      assert.match(new URL(passportAction.source.url).hostname, /^(www\.uscis\.gov|travel\.state\.gov)$/);
+      assert.equal(passportAction.source, null, "passport renewal has no U.S. official link (UX audit spec C)");
+      assert.match(passportAction.sourceNote ?? "", /issuing authority/);
 
       // Completing visitor1's I-94 extension action does not affect visitor2 or primary profile
       await json(a, "/api/actions", "POST", { profileId: visitor1.id, actionKey: i94Action.id, completed: true });
