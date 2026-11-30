@@ -11,8 +11,9 @@ import { buildExtensionTimeline, extensionCalendarEvents } from "../lib/extensio
 import { calendarFile } from "../lib/calendar";
 
 type View = "plan" | "profiles" | "documents" | "cases" | "assistant" | "settings" | "extension";
-type SavedDocument = { id: string; kind: string; filename: string; mimeType: string; sizeBytes: number; uploadedAt: string };
-type TrackedCase = { id: string; receiptNumber: string; formType: string; nickname: string; statusText: string; lastCheckedAt: string | null; createdAt: string };
+type SavedDocument = { id: string; profileId?: string; kind: string; caseId?: string | null; filename: string; mimeType: string; sizeBytes: number; uploadedAt: string };
+type TrackedCase = { id: string; profileId?: string; receiptNumber: string; formType: string; nickname: string; category?: string; filedDate?: string | null; statusText: string; statusSource?: string; lastCheckedAt: string | null; createdAt: string };
+type CaseEvent = { id: string; statusText: string; source: string; createdAt: string };
 type ChatMessage = { role: "user" | "assistant"; text: string; sources?: Source[]; limitations?: string; suggestions?: string[] };
 
 const EMPTY_PROFILE: ImmigrationProfile = {
@@ -66,17 +67,19 @@ function describeProfile(item: ImmigrationProfile) {
   return showStatus ? `${stage} · ${statusLabel(item.statusSubtype)}` : stage;
 }
 
-type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[] };
+type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; familyDocuments: SavedDocument[] };
 type ToastState = { message: string; tone: "success" | "error" };
 type Notify = (message: string, tone?: ToastState["tone"]) => void;
 
 async function loadWorkspace(targetId: string | null): Promise<Workspace> {
   const query = targetId ? `?profileId=${encodeURIComponent(targetId)}` : "";
-  const [profileData, planData, documentData, caseData] = await Promise.all([
+  const [profileData, planData, documentData, caseData, allCaseData, allDocData] = await Promise.all([
     api<{ profile: ImmigrationProfile | null; profiles?: ImmigrationProfile[] }>(`/api/profile${query}`),
     api<{ plan: PlanResult | null }>(`/api/plan${query}`),
     api<{ documents: SavedDocument[] }>(`/api/documents${query}`),
     api<{ cases: TrackedCase[] }>(`/api/cases${query}`),
+    api<{ cases: TrackedCase[] }>("/api/cases?scope=all"),
+    api<{ documents: SavedDocument[] }>("/api/documents?scope=all"),
   ]);
   return {
     profile: profileData.profile,
@@ -84,6 +87,8 @@ async function loadWorkspace(targetId: string | null): Promise<Workspace> {
     plan: planData.plan,
     documents: documentData.documents,
     cases: caseData.cases,
+    familyCases: allCaseData.cases,
+    familyDocuments: allDocData.documents,
   };
 }
 
@@ -95,6 +100,9 @@ export default function Home() {
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [documents, setDocuments] = useState<SavedDocument[]>([]);
   const [cases, setCases] = useState<TrackedCase[]>([]);
+  const [familyCases, setFamilyCases] = useState<TrackedCase[]>([]);
+  const [familyDocuments, setFamilyDocuments] = useState<SavedDocument[]>([]);
+  const [docCaseFilter, setDocCaseFilter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [addingProfile, setAddingProfile] = useState(false);
@@ -117,6 +125,8 @@ export default function Home() {
     setPlan(data.plan);
     setDocuments(data.documents);
     setCases(data.cases);
+    setFamilyCases(data.familyCases);
+    setFamilyDocuments(data.familyDocuments);
     return data.profile?.id ?? null;
   };
 
@@ -180,6 +190,16 @@ export default function Home() {
     } finally {
       setSwitchingTo(null);
     }
+  };
+
+  const openCase = async (targetProfileId: string) => {
+    if (targetProfileId && targetProfileId !== profile?.id) await selectProfile(targetProfileId);
+    go("cases");
+  };
+
+  const openDocumentsForCase = (caseId: string) => {
+    setDocCaseFilter(caseId);
+    go("documents");
   };
 
   const handleRenameProfile = async (id: string, displayName: string) => {
@@ -264,7 +284,7 @@ export default function Home() {
       </header>
 
       <section className="workspace" aria-busy={switchingTo ? true : undefined}>
-        {view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
+        {view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} familyCases={familyCases} profiles={profiles} onOpenCase={(id) => void openCase(id)} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
         {view === "profiles" && (
           <ProfilesView
             profiles={profileList}
@@ -273,12 +293,15 @@ export default function Home() {
             switchingTo={switchingTo}
             onSelectProfile={(id) => void selectProfile(id)}
             onAddProfile={() => setAddingProfile(true)}
+            familyCases={familyCases}
+            familyDocuments={familyDocuments}
+            onOpenCase={(id) => void openCase(id)}
             onRenameProfile={handleRenameProfile}
             onDeleteProfile={handleDeleteProfile}
           />
         )}
-        {view === "documents" && <DocumentsView key={profile.id ?? "primary"} profileId={profile.id} person={person} documents={documents} onChanged={async () => { await refresh(); }} notify={notify} />}
-        {view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} onChanged={async () => { await refresh(); }} notify={notify} />}
+        {view === "documents" && <DocumentsView key={profile.id ?? "primary"} profileId={profile.id} profile={profile} person={person} documents={documents} cases={cases} caseFilter={docCaseFilter} onFilterConsumed={() => setDocCaseFilter(null)} onChanged={async () => { await refresh(); }} notify={notify} />}
+        {view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
         {view === "assistant" && <AssistantView key={profile.id ?? "primary"} profileId={profile.id} person={person} plan={plan} />}
         {view === "extension" && <ExtensionView key={profile.id ?? "primary"} profile={profile} person={person} onBack={() => go("plan")} onEdit={() => setProfileOpen(true)} notify={notify} />}
         {view === "settings" && <SettingsPage profile={profile} person={person} onEdit={() => setProfileOpen(true)} onManageProfiles={() => go("profiles")} />}
@@ -390,7 +413,7 @@ function SettingsPage({ profile, person, onEdit, onManageProfiles }: { profile: 
   </div>;
 }
 
-function PlanView({ profile, person, plan, documents, cases, onEdit, onNavigate, onRefresh, notify }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; onEdit: () => void; onNavigate: (view: View) => void; onRefresh: () => Promise<void>; notify: Notify }) {
+function PlanView({ profile, person, plan, documents, cases, familyCases, profiles, onOpenCase, onEdit, onNavigate, onRefresh, notify }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; profiles: ImmigrationProfile[]; onOpenCase: (profileId: string) => void; onEdit: () => void; onNavigate: (view: View) => void; onRefresh: () => Promise<void>; notify: Notify }) {
   const [busy, setBusy] = useState("");
   const items = plan?.items ?? [];
   const missing = plan?.missingFields ?? [];
@@ -454,6 +477,22 @@ function PlanView({ profile, person, plan, documents, cases, onEdit, onNavigate,
   return <div className="page plan-page">
     <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `Viewing ${person.possessive} plan`}</h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
+    {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
+      <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} tracked with USCIS</span></div>
+      <div className="family-case-rows">
+        {familyCases.map((item) => {
+          const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
+          return <button type="button" className="family-case-row" key={item.id} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
+            <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
+            {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
+            <span className="fc-receipt">···{item.receiptNumber.slice(-4)}</span>
+            <span className="fc-status">{item.statusText}</span>
+            <span className={isStale(item) ? "fc-age stale" : "fc-age"}>{statusAge(item)}</span>
+          </button>;
+        })}
+      </div>
+    </section> : null}
+
     {hero ? <>
       {missingCard}
       <section className={`next-action ${timing(hero).tone}`} aria-labelledby="next-action-title"><div className="next-date">{hero.dueDate ? <><span>{month(hero.dueDate)}</span><strong>{day(hero.dueDate)}</strong><small>{year(hero.dueDate)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">Next up</p><TagRow item={hero} /><h2 id="next-action-title">{hero.title}</h2><p>{hero.description}</p><div className="basis"><span>Based on</span>{hero.basis.map((value) => <b key={value}>{value}</b>)}</div>{sourceLinks(hero)}</div><button className="secondary complete-button" disabled={busy === hero.id} onClick={() => toggle(hero)}><Icon name="check" /> Mark done</button></section>
@@ -508,13 +547,16 @@ function TagRow({ item }: { item: PlanItem }) {
   return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{item.confidence === "preliminary" && !item.completed ? <span className="tag estimate" title="A suggested reminder date worked out from your dates, not a date shown on any document.">Suggested reminder</span> : null}</div>;
 }
 
-function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelectProfile, onAddProfile, onRenameProfile, onDeleteProfile }: {
+function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelectProfile, onAddProfile, familyCases, familyDocuments, onOpenCase, onRenameProfile, onDeleteProfile }: {
   profiles: ImmigrationProfile[];
   activeProfileId?: string;
   person: Person;
   switchingTo: string | null;
   onSelectProfile: (id: string) => void;
   onAddProfile: () => void;
+  familyCases: TrackedCase[];
+  familyDocuments: SavedDocument[];
+  onOpenCase: (profileId: string) => void;
   onRenameProfile: (id: string, displayName: string) => Promise<void>;
   onDeleteProfile: (profile: ImmigrationProfile) => Promise<void>;
 }) {
@@ -545,11 +587,15 @@ function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelect
           const isActive = activeProfileId === itemId;
           const isRenaming = renamingId === itemId;
           const canDelete = !item.isPrimary && profiles.length > 1;
+          const myCases = familyCases.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary));
+          const myKeyDocs = keyDocuments(familyDocuments.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary)));
           return <article className={`profile-card ${isActive ? "current" : ""}`} key={itemId || `${item.displayName}-${idx}`}>
             <span className="avatar">{initials(item.displayName)}</span>
             <div className="profile-card-body">
               <h3>{profileLabel(item, idx)} {item.isPrimary ? <span className="tag neutral">You</span> : null} {isActive ? <span className="tag accent">Viewing now</span> : null}</h3>
               <p>{describeProfile(item)}</p>
+              {myCases.length ? <ul className="profile-cases">{myCases.slice(0, 3).map((entry) => <li key={entry.id}><button type="button" className="mini-link" onClick={() => onOpenCase(itemId)}>{caseCategoryLabel(entry.category) || (entry.formType ? `Form ${entry.formType}` : "Case")} · {entry.statusText}</button></li>)}</ul> : null}
+              {myKeyDocs.length ? <p className="profile-keydocs">Key files: {myKeyDocs.map((entry) => entry.label).join(" · ")}</p> : null}
               {item.isPrimary && profiles.length > 1 ? <p className="profile-card-note">This is your own profile, so it can’t be deleted. You can rename it or edit its details.</p> : null}
               {isRenaming && <form className="inline-rename-form" onSubmit={(event) => void submitRename(event, itemId)}>
                 <input value={renameDraft} maxLength={100} onChange={(event) => setRenameDraft(event.target.value)} placeholder="Name (e.g. spouse, child)" required aria-label="New profile name" />
@@ -569,15 +615,29 @@ function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelect
   </div>;
 }
 
-function DocumentsView({ profileId, person, documents, onChanged, notify }: { profileId?: string; person: Person; documents: SavedDocument[]; onChanged: () => Promise<void>; notify: Notify }) {
+function DocumentsView({ profileId, profile, person, documents, cases, caseFilter, onFilterConsumed, onChanged, notify }: { profileId?: string; profile: ImmigrationProfile; person: Person; documents: SavedDocument[]; cases: TrackedCase[]; caseFilter: string | null; onFilterConsumed: () => void; onChanged: () => Promise<void>; notify: Notify }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const typeRef = useRef<HTMLSelectElement>(null);
   // The file is picked first; the type is chosen afterwards on a pending card, so the user
   // sees which file they are labelling. Upload still happens in one POST with both values.
   const [pending, setPending] = useState<File | null>(null);
   const [kind, setKind] = useState("");
+  const [linkCaseId, setLinkCaseId] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [preview, setPreview] = useState<SavedDocument | null>(null);
   const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
+  const keyDocs = keyDocuments(documents);
+  const filterCase = filter ? cases.find((entry) => entry.id === filter) : undefined;
+  const visibleDocuments = filter ? documents.filter((entry) => entry.caseId === filter) : documents;
+
+  useEffect(() => {
+    if (caseFilter) {
+      setFilter(caseFilter);
+      onFilterConsumed();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pick = (file?: File) => {
     if (fileRef.current) fileRef.current.value = "";
@@ -588,9 +648,10 @@ function DocumentsView({ profileId, person, documents, onChanged, notify }: { pr
     }
     setPending(file);
     setKind(guessDocumentKind(file.name));
+    setLinkCaseId(filter ?? "");
     window.setTimeout(() => typeRef.current?.focus(), 0);
   };
-  const cancel = () => { setPending(null); setKind(""); };
+  const cancel = () => { setPending(null); setKind(""); setLinkCaseId(""); };
 
   const upload = async (event: FormEvent) => {
     event.preventDefault();
@@ -600,6 +661,7 @@ function DocumentsView({ profileId, person, documents, onChanged, notify }: { pr
       const form = new FormData();
       form.set("file", pending);
       form.set("kind", kind);
+      if (linkCaseId) form.set("caseId", linkCaseId);
       if (profileId) form.set("profileId", profileId);
       await api("/api/documents", { method: "POST", body: form });
       const name = pending.name;
@@ -626,20 +688,36 @@ function DocumentsView({ profileId, person, documents, onChanged, notify }: { pr
 
   const picker = <input ref={fileRef} className="visually-hidden" type="file" accept="application/pdf,image/jpeg,image/png" tabIndex={-1} aria-hidden="true" onChange={(event) => pick(event.target.files?.[0])} />;
 
-  return <div className="page"><section className="page-intro"><div><p className="eyebrow">Documents</p><h1>{person.possessiveCap} documents</h1><p>Files are private to your signed-in account. Only you can download or delete them.</p></div></section>
+  return <div className="page"><section className="page-intro"><div><p className="eyebrow">Documents</p><h1>{person.possessiveCap} documents</h1><p>Key documents are pinned at the top. Files are private to your signed-in account. Only you can download or delete them.</p></div></section>
+    {!filter && keyDocs.length ? <section className="key-docs" aria-label="Key documents"><h2>Key documents</h2><div className="key-doc-grid">
+      {keyDocs.map(({ kind: slotKind, label, document }) => <article className="key-doc-card" key={slotKind}>
+        <FileBadge mimeType={document.mimeType} filename={document.filename} />
+        <div><h3>{label}</h3><p>{document.filename}</p><p>Uploaded {formatDateTime(document.uploadedAt)}</p>{slotKind === "I-94" && profile.i94ExpirationDate ? <p>Admit until {fmtDate(profile.i94ExpirationDate)} — from your saved dates</p> : null}</div>
+        <div className="key-doc-actions">{document.mimeType.startsWith("image/") ? <button type="button" className="secondary" onClick={() => setPreview(document)}>View</button> : null}<a className="secondary" href={`/api/documents?download=${encodeURIComponent(document.id)}${profileParam}`} download>Download</a></div>
+      </article>)}
+    </div></section> : null}
+    {filter ? <div className="doc-filter-chip"><span>Showing documents linked to {filterCase ? `receipt ${filterCase.receiptNumber}` : "that case"}</span><button type="button" className="secondary" onClick={() => setFilter(null)}>Show all files</button></div> : null}
     {pending
       ? <form className="upload-panel pending" onSubmit={(event) => void upload(event)} aria-labelledby="pending-title">
           <FileBadge mimeType={pending.type} filename={pending.name} />
           <div className="pending-file"><h2 id="pending-title">What is this document?</h2><p><b>{pending.name}</b> · {formatBytes(pending.size)}</p></div>
           <label><span>Document type</span><select ref={typeRef} value={kind} required onChange={(event) => setKind(event.target.value)}><option value="" disabled>Choose a type…</option>{DOCUMENT_KIND_OPTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+          {cases.length ? <label><span>Link to a case (optional)</span><select value={linkCaseId} onChange={(event) => setLinkCaseId(event.target.value)}><option value="">No case</option>{cases.map((entry) => <option key={entry.id} value={entry.id}>{entry.receiptNumber}{entry.formType ? ` · ${entry.formType}` : ""}</option>)}</select></label> : null}
           <div className="pending-actions"><button type="button" className="secondary" disabled={uploading} onClick={cancel}>Cancel</button><button type="button" className="secondary" disabled={uploading} onClick={() => fileRef.current?.click()}>Pick another file</button><button className="primary" disabled={uploading || !kind}><Icon name="upload" /> {uploading ? "Saving…" : "Save document"}</button></div>
           {picker}
         </form>
       : <section className="upload-panel"><div className="upload-mark"><Icon name="upload" /></div><div><h2>Add a document</h2><p>Pick a PDF, JPEG, or PNG (up to 10 MB), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div>{picker}<button className="primary" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Choose file</button></section>}
 
-    <div className="section-heading document-heading"><div><h2>{documents.length ? `${documents.length} saved document${documents.length === 1 ? "" : "s"}` : "Saved documents"}</h2></div></div>
-    {documents.length ? <div className="document-list">{documents.map((document) => <article className="document-row" key={document.id}><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name" title={document.filename}>{document.filename}</p><p>{formatBytes(document.sizeBytes)} · Uploaded {formatDateTime(document.uploadedAt)}</p></div><a className="icon-action" href={`/api/documents?download=${encodeURIComponent(document.id)}${profileParam}`} aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button className="icon-action danger" onClick={() => void remove(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>)}</div> : <EmptyState icon="file" title={`No documents saved for ${person.isSelf ? "you" : person.name} yet`} copy="Choose a file above, then say what it is. A passport photo page or the latest USCIS notice is a good place to start." />}
+    <div className="section-heading document-heading"><div><h2>{visibleDocuments.length ? `${visibleDocuments.length} saved document${visibleDocuments.length === 1 ? "" : "s"}` : "Saved documents"}</h2></div></div>
+    {visibleDocuments.length ? <div className="document-list">{visibleDocuments.map((document) => { const linkedCase = document.caseId ? cases.find((entry) => entry.id === document.caseId) : undefined; return <article className="document-row" key={document.id}><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name" title={document.filename}>{document.filename}</p><p>{formatBytes(document.sizeBytes)} · Uploaded {formatDateTime(document.uploadedAt)}{linkedCase ? ` · Case ${linkedCase.receiptNumber}` : ""}</p></div>{document.mimeType.startsWith("image/") ? <button className="icon-action" onClick={() => setPreview(document)} aria-label={`Preview ${document.filename}`}><Icon name="image" /></button> : <span />}<a className="icon-action" href={`/api/documents?download=${encodeURIComponent(document.id)}${profileParam}`} aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button className="icon-action danger" onClick={() => void remove(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>; })}</div> : <EmptyState icon="file" title={filter ? "No documents linked to this case yet" : `No documents saved for ${person.isSelf ? "you" : person.name} yet`} copy={filter ? "Upload the receipt notice or approval letter for this case and link it while saving." : "Choose a file above, then say what it is. A passport photo page or the latest USCIS notice is a good place to start."} />}
     <section className="security-strip"><Icon name="shield" /><div><strong>Use the minimum data needed.</strong><p>Do not upload Social Security cards, payment cards, or unrelated financial records. You can download or permanently delete each file.</p></div></section>
+    {preview ? <div className="doc-preview" role="dialog" aria-modal="true" aria-label={preview.filename} onClick={() => setPreview(null)}>
+      <div className="doc-preview-box" onClick={(event) => event.stopPropagation()}>
+        <img src={`/api/documents?download=${encodeURIComponent(preview.id)}&inline=1${profileParam}`} alt={preview.filename} />
+        <p>{preview.filename}</p>
+        <button type="button" className="secondary" onClick={() => setPreview(null)}>Close</button>
+      </div>
+    </div> : null}
   </div>;
 }
 
@@ -649,19 +727,20 @@ function FileBadge({ mimeType, filename }: { mimeType: string; filename: string 
   return <span className={`document-icon ${ext === "PDF" ? "pdf" : "image"}`} aria-hidden="true"><Icon name={ext === "PDF" ? "file" : "image"} size={18} /><small>{ext}</small></span>;
 }
 
-function CasesView({ profileId, person, cases, onChanged, notify }: { profileId?: string; person: Person; cases: TrackedCase[]; onChanged: () => Promise<void>; notify: Notify }) {
+function CasesView({ profileId, person, cases, documents, onChanged, onOpenDocuments, notify }: { profileId?: string; person: Person; cases: TrackedCase[]; documents: SavedDocument[]; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
   const [receiptNumber, setReceiptNumber] = useState("");
   const [formType, setFormType] = useState("");
   const [nickname, setNickname] = useState("");
+  const [category, setCategory] = useState("");
+  const [filedDate, setFiledDate] = useState("");
   const [saving, setSaving] = useState(false);
-  const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
     try {
-      await api("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, profileId }) });
-      setReceiptNumber(""); setFormType(""); setNickname("");
+      await api("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, category: category || undefined, filedDate: filedDate || undefined, profileId }) });
+      setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate("");
       await onChanged();
       notify(`USCIS receipt saved to ${person.possessive} cases.`);
     } catch (error) {
@@ -669,19 +748,116 @@ function CasesView({ profileId, person, cases, onChanged, notify }: { profileId?
     } finally { setSaving(false); }
   };
 
-  const remove = async (item: TrackedCase) => {
+  return <div className="page"><section className="page-intro"><div><p className="eyebrow">Cases</p><h1>{person.possessiveCap} USCIS cases</h1><p>Save the receipt number from each USCIS notice, check its status on the official USCIS site, then record the status here — every case and its history stays in one place.</p></div></section>
+    <form className="case-form" onSubmit={submit}>
+      <div><label htmlFor="case-receipt">Receipt number</label><input id="case-receipt" aria-describedby="case-receipt-hint" value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value.toUpperCase())} placeholder="IOE1234567890" maxLength={15} required /><small id="case-receipt-hint">3 letters + 10 digits, printed as “Receipt Number” near the top of the notice</small></div>
+      <div><label htmlFor="case-form-type">Form <em>(optional)</em></label><input id="case-form-type" aria-describedby="case-form-hint" list="case-form-options" value={formType} onChange={(event) => setFormType(event.target.value)} placeholder="I-765" /><datalist id="case-form-options">{COMMON_FORMS.map((form) => <option key={form} value={form} />)}</datalist><small id="case-form-hint">Shown on the notice as “Form Type”, e.g. I-765</small></div>
+      <div><label htmlFor="case-nickname">Nickname <em>(optional)</em></label><input id="case-nickname" aria-describedby="case-nickname-hint" value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="Work permit renewal" /><small id="case-nickname-hint">Only you see this. Saving a receipt number again updates its form and nickname.</small></div>
+      <div><label htmlFor="case-category">Case type <em>(optional)</em></label><select id="case-category" aria-describedby="case-category-hint" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Auto — from the form</option>{CASE_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small id="case-category-hint">What this filing is for. Auto guesses from the form.</small></div>
+      <div><label htmlFor="case-filed">Filed on <em>(optional)</em></label><input id="case-filed" aria-describedby="case-filed-hint" type="date" value={filedDate} onChange={(event) => setFiledDate(event.target.value)} /><small id="case-filed-hint">The “Received Date” on the notice, if shown.</small></div>
+      <button className="primary" disabled={saving}><Icon name="plus" /> {saving ? "Saving…" : "Save case"}</button>
+    </form>
+
+    <div className="case-list">{cases.map((item) => <CaseCard key={item.id} item={item} profileId={profileId} person={person} docCount={documents.filter((entry) => entry.caseId === item.id).length} onChanged={onChanged} onOpenDocuments={onOpenDocuments} notify={notify} />)}</div>
+
+    {!cases.length && <EmptyState icon="case" title="No USCIS cases saved yet" copy={`Add the receipt number from ${person.possessive} USCIS receipt notice. Immigrant OS keeps the number with the case; status checks always happen on the official USCIS site.`} />}
+
+    <section className="info-strip"><Icon name="shield" /><p><strong>How status checking works.</strong> Use “Check on USCIS” to open the official case-status page with this receipt number. Read the status there, then use “Record status” to save it here — your status history builds up in one place, and every case shows how long it has been since its last check. Immigrant OS never asks for your USCIS account password.</p></section>
+  </div>;
+}
+
+function CaseCard({ item, profileId, person, docCount, onChanged, onOpenDocuments, notify }: { item: TrackedCase; profileId?: string; person: Person; docCount: number; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
+  const [editingStatus, setEditingStatus] = useState(false);
+  const [statusDraft, setStatusDraft] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [events, setEvents] = useState<CaseEvent[] | null>(null);
+  const [loadingEvents, setLoadingEvents] = useState(false);
+  const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
+  const statusUrl = `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${encodeURIComponent(item.receiptNumber)}`;
+
+  const remove = async () => {
     const label = item.nickname ? `“${item.nickname}” (${item.receiptNumber})` : item.receiptNumber;
     if (!window.confirm(`Remove receipt ${label} from ${person.possessive} cases? This only removes it from Immigrant OS; nothing changes at USCIS.`)) return;
-    try { await api(`/api/cases?id=${encodeURIComponent(item.id)}${profileParam}`, { method: "DELETE" }); await onChanged(); notify(`Receipt ${item.receiptNumber} removed.`); }
-    catch (error) { notify(error instanceof Error ? error.message : "Unable to remove case.", "error"); }
+    try {
+      await api(`/api/cases?id=${encodeURIComponent(item.id)}${profileParam}`, { method: "DELETE" });
+      await onChanged();
+      notify(`Receipt ${item.receiptNumber} removed.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to remove case.", "error");
+    }
   };
 
-  return <div className="page"><section className="page-intro"><div><p className="eyebrow">Cases</p><h1>{person.possessiveCap} USCIS receipts</h1><p>Save the receipt number from each USCIS notice, then open the official USCIS status page for it in one tap.</p></div></section><form className="case-form" onSubmit={submit}><div><label htmlFor="case-receipt">Receipt number</label><input id="case-receipt" aria-describedby="case-receipt-hint" value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value.toUpperCase())} placeholder="IOE1234567890" maxLength={15} required /><small id="case-receipt-hint">3 letters + 10 digits, printed as “Receipt Number” near the top of the notice</small></div><div><label htmlFor="case-form-type">Form <em>(optional)</em></label><input id="case-form-type" aria-describedby="case-form-hint" list="case-form-options" value={formType} onChange={(event) => setFormType(event.target.value)} placeholder="I-765" /><datalist id="case-form-options">{COMMON_FORMS.map((form) => <option key={form} value={form} />)}</datalist><small id="case-form-hint">Shown on the notice as “Form Type”, e.g. I-765</small></div><div><label htmlFor="case-nickname">Nickname <em>(optional)</em></label><input id="case-nickname" aria-describedby="case-nickname-hint" value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="Work permit renewal" /><small id="case-nickname-hint">Only you see this. Saving a receipt number again updates its form and nickname.</small></div><button className="primary" disabled={saving}><Icon name="plus" /> {saving ? "Saving…" : "Save receipt"}</button></form>
+  const saveStatus = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!statusDraft.trim()) return;
+    setSavingStatus(true);
+    try {
+      await api("/api/cases", { method: "PATCH", body: JSON.stringify({ id: item.id, statusText: statusDraft.trim(), profileId }) });
+      setEditingStatus(false);
+      setStatusDraft("");
+      setEvents(null);
+      await onChanged();
+      notify(`Status recorded for ${item.receiptNumber}.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Unable to record status.", "error");
+    } finally {
+      setSavingStatus(false);
+    }
+  };
 
-    <div className="case-list">{cases.map((item) => <article className="case-card" key={item.id}><div className="case-form-badge">{item.formType || <Icon name="case" />}</div><div><span>{item.nickname || (item.formType ? `Form ${item.formType}` : "USCIS filing")}</span><h2>{item.receiptNumber}</h2><p>Saved {formatDateTime(item.createdAt)}</p></div><a className="secondary" href={`https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${encodeURIComponent(item.receiptNumber)}`} target="_blank" rel="noreferrer">Open official status <Icon name="external" /></a><button className="icon-action danger" onClick={() => void remove(item)} aria-label={`Remove receipt ${item.receiptNumber}`}><Icon name="trash" /></button></article>)}</div>
-    {!cases.length && <EmptyState icon="case" title={`No receipts saved for ${person.isSelf ? "you" : person.name} yet`} copy="When USCIS accepts a filing, it mails a receipt notice (Form I-797C). Enter its receipt number above to keep it here." />}
-    <section className="info-strip"><Icon name="info" /><div><strong>Status is checked on the USCIS website</strong><p>Immigrant OS doesn’t fetch case status automatically. Use “Open official status” to see the latest update.</p></div></section>
-  </div>;
+  const toggleHistory = async () => {
+    if (showHistory) { setShowHistory(false); return; }
+    setShowHistory(true);
+    if (events === null && !loadingEvents) {
+      setLoadingEvents(true);
+      try {
+        const data = await api<{ events: CaseEvent[] }>(`/api/cases?history=${encodeURIComponent(item.id)}${profileParam}`);
+        setEvents(data.events);
+      } catch {
+        setEvents([]);
+      } finally {
+        setLoadingEvents(false);
+      }
+    }
+  };
+
+  const copyReceipt = async () => {
+    try {
+      await navigator.clipboard.writeText(item.receiptNumber);
+      notify("Receipt number copied.");
+    } catch {
+      notify(item.receiptNumber);
+    }
+  };
+
+  return <article className="case-card case-detail">
+    <div className="case-top">
+      <div className="case-form-badge">{item.formType || <Icon name="case" />}</div>
+      <div className="case-head">
+        <span>{item.nickname || (item.formType ? `Form ${item.formType}` : "USCIS filing")}{item.category ? ` · ${caseCategoryLabel(item.category)}` : ""}</span>
+        <h2>{item.receiptNumber}</h2>
+        <p>Saved {formatDateTime(item.createdAt)}{item.filedDate ? ` · Filed ${fmtDate(item.filedDate)}` : ""}</p>
+      </div>
+      <button className="icon-action danger" onClick={() => void remove()} aria-label={`Remove receipt ${item.receiptNumber}`}><Icon name="trash" /></button>
+    </div>
+    <div className="case-status-box">
+      <p className="case-status-label">Latest status {item.statusSource === "uscis_api" ? <span className="tag accent">From USCIS</span> : <span className="tag neutral">Entered by you</span>} <span className={isStale(item) ? "status-age stale" : "status-age"}>{statusAge(item)}</span></p>
+      <p className="case-status-text">{item.statusText}</p>
+      {editingStatus ? <form className="status-form" onSubmit={(event) => void saveStatus(event)}>
+        <label><span>Status shown on the official USCIS page</span><input value={statusDraft} onChange={(event) => setStatusDraft(event.target.value)} placeholder="e.g. Case Was Received" maxLength={300} required /></label>
+        <div className="pending-actions"><button type="button" className="secondary" disabled={savingStatus} onClick={() => setEditingStatus(false)}>Cancel</button><button className="primary" disabled={savingStatus || !statusDraft.trim()}>{savingStatus ? "Saving…" : "Save status"}</button></div>
+      </form> : null}
+    </div>
+    <div className="case-actions">
+      <a className="secondary" href={statusUrl} target="_blank" rel="noreferrer">Check on USCIS <Icon name="external" /></a>
+      {!editingStatus && <button type="button" className="secondary" onClick={() => { setStatusDraft(item.statusText === "Not checked" ? "" : item.statusText); setEditingStatus(true); }}>Record status</button>}
+      <button type="button" className="secondary" onClick={() => void toggleHistory()}>{showHistory ? "Hide history" : "History"}</button>
+      <button type="button" className="secondary" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button>
+      <button type="button" className="secondary" onClick={() => void copyReceipt()}>Copy receipt</button>
+    </div>
+    {showHistory ? <div className="case-history">{loadingEvents ? <p>Loading…</p> : events && events.length ? <ol className="event-list">{events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "USCIS" : "You"}</span></li>)}</ol> : <p>No status history yet.</p>}</div> : null}
+  </article>;
 }
 
 function AssistantView({ profileId, person, plan }: { profileId?: string; person: Person; plan: PlanResult | null }) {
@@ -870,6 +1046,46 @@ const COMMON_FORMS = ["I-765", "I-485", "I-131", "I-140", "I-130", "I-539", "I-1
 const DOCUMENT_KIND_OPTIONS: [string, string][] = [["Passport", "Passport"], ["Visa", "Visa (in passport)"], ["Form I-20", "Form I-20"], ["I-94", "I-94 arrival record"], ["EAD", "Work permit (EAD card)"], ["USCIS notice", "USCIS notice (I-797)"], ["Green Card", "Green Card"], ["Other", "Other"]];
 const DOCUMENT_KINDS: Record<string, string> = Object.fromEntries(DOCUMENT_KIND_OPTIONS);
 function documentKindLabel(kind: string) { return DOCUMENT_KINDS[kind] ?? kind; }
+
+const CASE_CATEGORY_OPTIONS: [string, string][] = [["H1B", "H-1B case"], ["GREEN_CARD", "Green card case"], ["OPT", "OPT case"], ["CPT", "CPT case"], ["F1", "Student (F-1) case"], ["VISITOR_EXT", "Visitor extension"], ["NATURALIZATION", "Naturalization"], ["EAD", "Work permit (EAD) case"], ["OTHER", "Other case"]];
+const CASE_CATEGORY_LABELS: Record<string, string> = Object.fromEntries(CASE_CATEGORY_OPTIONS);
+function caseCategoryLabel(category?: string) { return category ? (CASE_CATEGORY_LABELS[category] ?? category) : ""; }
+const fmtDate = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
+function daysSince(iso?: string | null): number | null {
+  if (!iso) return null;
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return null;
+  return Math.max(0, Math.floor((Date.now() - then) / 86400000));
+}
+function statusAge(item: TrackedCase): string {
+  const d = daysSince(item.lastCheckedAt);
+  if (!item.lastCheckedAt || d === null) return "Not checked yet";
+  if (d === 0) return "Checked today";
+  if (d === 1) return "Checked yesterday";
+  return `Checked ${d} days ago`;
+}
+function isStale(item: TrackedCase): boolean {
+  const d = daysSince(item.lastCheckedAt);
+  return d === null || d > 30;
+}
+// Key-document slots for the file hub and person pages: the most recent file of
+// each kind that matters at a glance, in a fixed order. Lists arrive newest
+// first, so find() returns the latest upload of that kind.
+const KEY_DOCUMENT_SLOTS: { kind: string; label: string }[] = [
+  { kind: "I-94", label: "Most recent I-94" },
+  { kind: "Passport", label: "Passport" },
+  { kind: "Green Card", label: "Green Card" },
+  { kind: "EAD", label: "Work permit (EAD)" },
+  { kind: "USCIS notice", label: "Latest USCIS notice" },
+];
+function keyDocuments(documents: SavedDocument[]): { kind: string; label: string; document: SavedDocument }[] {
+  const out: { kind: string; label: string; document: SavedDocument }[] = [];
+  for (const slot of KEY_DOCUMENT_SLOTS) {
+    const document = documents.find((entry) => entry.kind === slot.kind);
+    if (document) out.push({ kind: slot.kind, label: slot.label, document });
+  }
+  return out;
+}
 // Pre-selects a type from obvious file names ("passport.pdf", "I-797C.png"); the user can change it.
 function guessDocumentKind(filename: string) {
   const name = filename.toLowerCase().replace(/[\s_.]+/g, "-");

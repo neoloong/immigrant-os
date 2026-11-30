@@ -4,8 +4,7 @@ import { calendarFile } from "./calendar";
 import { extensionCalendarEvents } from "./extension";
 import { normalizeProfile, LIFECYCLE_STAGES } from "./profile";
 import type { PlanItem, PlanResult } from "./rules";
-import {
-  listCases,
+import { listCases,
   listDocuments,
   listProfiles,
   loadExtensionHelper,
@@ -13,8 +12,7 @@ import {
   resolveProfile,
   saveCase,
   saveProfile,
-  setActionCompleted,
-} from "./workspace";
+  setActionCompleted, updateCaseStatus, removeCase, } from "./workspace";
 
 const VERSIONS = ["2025-03-26", "2025-06-18", "2025-11-25"];
 const LIMITATION = "Saved records, dates, tasks and official sources only. No eligibility determinations, legal advice, or filing-date calculations beyond the web app.";
@@ -42,12 +40,16 @@ export const AGENT_TOOLS = [
   tool("get_calendar_export", "Export open dated tasks for the selected or primary profile as an iCalendar (.ics) snapshot matching the web calendar download.", false, { profile: profileProperty }),
   tool("get_extension_helper", "Read the Extension of stay (Form I-539) workspace for a visitor (B-1/B-2) profile: dates computed from the saved I-94 date (suggested window, recommended 45-day file-by date, I-94 date, requested-until date), checklist items with done/not-done state, and official USCIS sources. Checklist ids can be passed to set_action_completed. The statement letter draft stays on the user's device and is not returned. The filing fee is not stated; check the USCIS I-539 page.", false, { profile: profileProperty }),
   tool("list_documents", "List document type, name and upload date only. Does not read file contents.", false, { profile: profileProperty }),
-  tool("list_cases", "List your saved USCIS receipts and official status-page links. Does not fetch live statuses.", false, { profile: profileProperty }),
+  tool("list_cases", "List your saved USCIS cases: receipt, category, filed date, the latest saved status text, who entered it (user or uscis_api) and when. Does not fetch live statuses.", false, { profile: profileProperty }),
   tool("update_profile_dates", "Update only your saved date/status fields using web validation and task recalculation. Requires write scope; changed task dates reopen completion. Requires an existing profile.", true, updateProperties),
   tool("set_action_completed", "Mark an action completed or reopen it for the selected or primary profile using web completion rules. Requires write scope.", true,
     { profile: profileProperty, actionId: { type: "string", maxLength: 140, description: "Action id from get_action_plan." }, completed: { type: "boolean", description: "True to mark completed; false to reopen." } }, ["actionId", "completed"]),
   tool("add_case", "Save a USCIS receipt to your account; optional labels follow the web flow. Requires write scope.", true,
-    { profile: profileProperty, receiptNumber: { type: "string", description: "USCIS receipt: 3 letters and 10 digits (spaces/hyphens accepted, e.g. IOE0912345678)." }, formType: { type: "string", maxLength: 30 }, nickname: { type: "string", maxLength: 80 } }, ["receiptNumber"]),
+    { profile: profileProperty, receiptNumber: { type: "string", description: "USCIS receipt: 3 letters and 10 digits (spaces/hyphens accepted, e.g. IOE0912345678)." }, formType: { type: "string", maxLength: 30 }, nickname: { type: "string", maxLength: 80 }, category: { type: "string", enum: ["H1B", "GREEN_CARD", "OPT", "CPT", "F1", "VISITOR_EXT", "NATURALIZATION", "EAD", "OTHER"], description: "Case category for grouping; inferred from the form type when omitted." }, filedDate: { type: "string", description: "Date the filing was received, YYYY-MM-DD, copied from the receipt notice. Records only; never used to compute deadlines." } }, ["receiptNumber"]),
+  tool("update_case_status", "Record the current status of a saved case, exactly as shown on the official USCIS case page. Appends to the case's status history. Never invent a status; only record one the user read on the official site. Requires write scope.", true,
+    { profile: profileProperty, receiptNumber: { type: "string", description: "USCIS receipt of the saved case." }, statusText: { type: "string", maxLength: 300, description: "The status text shown on the official USCIS case status page." } }, ["receiptNumber", "statusText"]),
+  tool("delete_case", "Remove a saved USCIS receipt (and its status history) from the account. Only removes it from Immigrant OS; nothing changes at USCIS. Requires write scope.", true,
+    { profile: profileProperty, receiptNumber: { type: "string", description: "USCIS receipt of the saved case to remove." } }, ["receiptNumber"]),
 ];
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -62,13 +64,19 @@ const caseRecord = (row: {
   receiptNumber: string;
   formType: string;
   nickname: string;
+  category?: string;
+  filedDate?: string | null;
   statusText: string;
+  statusSource?: string;
   lastCheckedAt: string | null;
 }) => ({
   receiptNumber: row.receiptNumber,
   formType: row.formType,
   nickname: row.nickname,
+  category: row.category ?? "",
+  filedDate: row.filedDate ?? null,
   statusText: row.statusText,
+  statusSource: row.statusSource ?? "user",
   lastCheckedAt: row.lastCheckedAt,
   statusUrl: `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${encodeURIComponent(row.receiptNumber)}`,
 });
@@ -246,8 +254,29 @@ async function executeTool(name: string, owner: string, args: Record<string, unk
       ...plan,
     };
   }
+  if (name === "update_case_status" || name === "delete_case") {
+    if (typeof args.receiptNumber !== "string" || !/^[A-Z]{3}\d{10}$/.test(args.receiptNumber.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())) {
+      throw new ToolInputError("Enter a USCIS receipt (3 letters and 10 digits, e.g. IOE0912345678).");
+    }
+    const receipt = args.receiptNumber.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    const target = await resolveTargetProfile(owner, args);
+    const rows = await listCases(owner, target?.id ?? null);
+    const found = rows.find((row) => row.receiptNumber === receipt);
+    if (!found) throw new ToolInputError("That receipt is not saved for this profile. Use list_cases to see saved receipts.");
+    if (name === "delete_case") {
+      await removeCase(owner, found.id, target?.id ?? null);
+      return { ok: true, receiptNumber: receipt, removed: true };
+    }
+    if (typeof args.statusText !== "string" || !args.statusText.trim()) {
+      throw new ToolInputError("Provide the status text exactly as shown on the official USCIS case page.");
+    }
+    const saved = await updateCaseStatus(owner, found.id, args.statusText, target?.id ?? null);
+    if (!saved) throw new ToolInputError("That case could not be updated.");
+    return { case: caseRecord(saved) };
+  }
   if (typeof args.receiptNumber !== "string" || !/^[A-Z]{3}\d{10}$/.test(args.receiptNumber.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()) ||
-    ["formType", "nickname"].some((key) => key in args && typeof args[key] !== "string")) {
+    ["formType", "nickname", "category"].some((key) => key in args && typeof args[key] !== "string") ||
+    ("filedDate" in args && args.filedDate !== null && (typeof args.filedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(args.filedDate)))) {
     throw new ToolInputError("Enter a USCIS receipt (3 letters and 10 digits, e.g. IOE0912345678) and optional text labels.");
   }
   const target = await resolveTargetProfile(owner, args);

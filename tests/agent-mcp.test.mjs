@@ -11,7 +11,7 @@ import { accessFixture } from "./helpers/access.mjs";
 test("agent token lifecycle, MCP protocol, account isolation and compliance", async (t) => {
   const DB = sqliteD1();
   const env = { DB, BUCKET: {}, ASSETS: { fetch: () => new Response("Not found", { status: 404 }) }, AGENT_MCP_ENABLED: "true" };
-  for (const name of ["0000_new_maria_hill", "0001_round_ted_forrester", "0002_agent_tokens", "0003_family_profiles", "0004_extension_requested_until"]) DB.exec(await readFile(new URL(`../drizzle/${name}.sql`, import.meta.url), "utf8"));
+  for (const name of ["0000_new_maria_hill", "0001_round_ted_forrester", "0002_agent_tokens", "0003_family_profiles", "0004_extension_requested_until", "0008_giant_magneto"]) DB.exec(await readFile(new URL(`../drizzle/${name}.sql`, import.meta.url), "utf8"));
   const ctx = { waitUntil() {}, passThroughOnException() {} };
   const a = "agent-a@example.test", b = "agent-b@example.test";
   const web = (owner, path, method = "GET", body, headers = {}, overrides = {}) => worker.fetch(new Request(`https://test.local${path}`, {
@@ -88,8 +88,10 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       const readerTools = (await good(rpc(read.token, "tools/list"))).result.tools;
       assert.equal(readerTools.length, 7);
       assert.ok(readerTools.some((tool) => tool.name === "get_calendar_export"));
-      const writerTools = (await good(rpc(write.token, "tools/list"))).result.tools; assert.equal(writerTools.length, 10);
+      const writerTools = (await good(rpc(write.token, "tools/list"))).result.tools; assert.equal(writerTools.length, 12);
       assert.ok(writerTools.some((tool) => tool.name === "set_action_completed"));
+      assert.ok(writerTools.some((tool) => tool.name === "update_case_status"));
+      assert.ok(writerTools.some((tool) => tool.name === "delete_case"));
       for (const tool of writerTools) { assert.match(tool.description, /No eligibility determinations, legal advice/); assert.equal(tool.inputSchema.additionalProperties, false); }
       assert.ok((await DB.prepare("SELECT last_used_at FROM agent_tokens WHERE id = ?").bind(read.agentToken.id).first()).last_used_at);
       for (const name of ["update_profile_dates", "set_action_completed", "add_case"]) assert.equal((await good(rpc(read.token, "tools/call", { name, arguments: {} }))).error.code, -32003);

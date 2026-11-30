@@ -42,6 +42,7 @@ export function ensureDatabase() {
         owner text NOT NULL,
         profile_id text DEFAULT '' NOT NULL,
         kind text DEFAULT 'Other' NOT NULL,
+        case_id text,
         filename text NOT NULL,
         mime_type text NOT NULL,
         size_bytes integer NOT NULL,
@@ -58,6 +59,9 @@ export function ensureDatabase() {
         form_type text DEFAULT '' NOT NULL,
         nickname text DEFAULT '' NOT NULL,
         status_text text DEFAULT 'Not checked' NOT NULL,
+        status_source text DEFAULT 'user' NOT NULL,
+        category text DEFAULT '' NOT NULL,
+        filed_date text,
         last_checked_at text,
         created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
       )`),
@@ -108,6 +112,16 @@ export function ensureDatabase() {
         decided_at text,
         approval_email_sent_at text
       )`),
+      d1.prepare(`CREATE TABLE IF NOT EXISTS case_status_events (
+        id text PRIMARY KEY NOT NULL,
+        owner text NOT NULL,
+        profile_id text DEFAULT '' NOT NULL,
+        case_id text NOT NULL,
+        status_text text NOT NULL,
+        source text DEFAULT 'user' NOT NULL,
+        created_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
+      )`),
+      d1.prepare("CREATE INDEX IF NOT EXISTS case_status_events_case_idx ON case_status_events (owner, case_id, created_at)"),
       d1.prepare("CREATE UNIQUE INDEX IF NOT EXISTS waitlist_email_idx ON waitlist (email)"),
       d1.prepare("CREATE INDEX IF NOT EXISTS waitlist_status_idx ON waitlist (status)"),
     ]).then(() => undefined).catch((error: unknown) => {

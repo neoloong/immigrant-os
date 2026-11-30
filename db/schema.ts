@@ -40,6 +40,7 @@ export const documents = sqliteTable(
     owner: text("owner").notNull(),
     profileId: text("profile_id").notNull().default(""),
     kind: text("kind").notNull().default("Other"),
+    caseId: text("case_id"),
     filename: text("filename").notNull(),
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
@@ -62,6 +63,9 @@ export const trackedCases = sqliteTable(
     formType: text("form_type").notNull().default(""),
     nickname: text("nickname").notNull().default(""),
     statusText: text("status_text").notNull().default("Not checked"),
+    statusSource: text("status_source").notNull().default("user"),
+    category: text("category").notNull().default(""),
+    filedDate: text("filed_date"),
     lastCheckedAt: text("last_checked_at"),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
@@ -72,6 +76,22 @@ export const trackedCases = sqliteTable(
       table.receiptNumber,
     ),
     index("tracked_cases_owner_profile_idx").on(table.owner, table.profileId),
+  ],
+);
+
+export const caseStatusEvents = sqliteTable(
+  "case_status_events",
+  {
+    id: text("id").primaryKey(),
+    owner: text("owner").notNull(),
+    profileId: text("profile_id").notNull().default(""),
+    caseId: text("case_id").notNull(),
+    statusText: text("status_text").notNull(),
+    source: text("source").notNull().default("user"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index("case_status_events_case_idx").on(table.owner, table.caseId, table.createdAt),
   ],
 );
 

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
-import { completedActions, documents, profiles, trackedCases } from "../db/schema";
+import { caseStatusEvents, completedActions, documents, profiles, trackedCases } from "../db/schema";
 import { normalizeProfile, type ImmigrationProfile } from "./profile";
 import { buildPlan } from "./rules";
 import { buildExtensionHelper, extensionChecklistKeys, isIsoDate, validateRequestedUntil } from "./extension";
@@ -19,6 +19,51 @@ export class ProfileDeleteForbidden extends Error {
 }
 
 export class InvalidReceipt extends Error {}
+
+export class InvalidCaseInput extends Error {}
+
+// Case categories are display groupings for a person's filings (H-1B case,
+// green-card case, OPT case...). They never feed eligibility or date logic.
+export const CASE_CATEGORIES = [
+  "H1B", "GREEN_CARD", "OPT", "CPT", "F1", "VISITOR_EXT", "NATURALIZATION", "EAD", "OTHER",
+] as const;
+
+const CATEGORY_BY_FORM: [RegExp, string][] = [
+  [/^I-129/, "H1B"],
+  [/^I-485/, "GREEN_CARD"],
+  [/^I-130/, "GREEN_CARD"],
+  [/^I-140/, "GREEN_CARD"],
+  [/^I-90/, "GREEN_CARD"],
+  [/^I-751/, "GREEN_CARD"],
+  [/^I-829/, "GREEN_CARD"],
+  [/^I-539/, "VISITOR_EXT"],
+  [/^I-765/, "OPT"],
+  [/^N-400/, "NATURALIZATION"],
+];
+
+export function inferCaseCategory(formType: string): string {
+  const form = String(formType ?? "").trim().toUpperCase();
+  for (const [pattern, category] of CATEGORY_BY_FORM) if (pattern.test(form)) return category;
+  return "";
+}
+
+export function cleanCaseCategory(value: unknown): string {
+  const candidate = String(value ?? "").trim().toUpperCase();
+  if (!candidate) return "";
+  if (!(CASE_CATEGORIES as readonly string[]).includes(candidate)) {
+    throw new InvalidCaseInput(`Unknown case category: ${candidate}`);
+  }
+  return candidate;
+}
+
+export function cleanCaseDate(value: unknown): string | null {
+  const candidate = String(value ?? "").trim();
+  if (!candidate) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate) || Number.isNaN(Date.parse(`${candidate}T00:00:00Z`)) || new Date(`${candidate}T00:00:00Z`).toISOString().slice(0, 10) !== candidate) {
+    throw new InvalidCaseInput(`Invalid date: ${candidate}`);
+  }
+  return candidate;
+}
 
 export async function listProfiles(owner: string) {
   await ensureDatabase();
@@ -309,34 +354,62 @@ export async function listCases(owner: string, profileId?: string | null) {
 
 export async function saveCase(
   owner: string,
-  payload: { receiptNumber?: unknown; formType?: unknown; nickname?: unknown },
+  payload: { receiptNumber?: unknown; formType?: unknown; nickname?: unknown; category?: unknown; filedDate?: unknown },
   profileId?: string | null,
 ) {
   const receiptNumber = String(payload.receiptNumber ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
   if (!/^[A-Z]{3}\d{10}$/.test(receiptNumber)) {
     throw new InvalidReceipt("Enter a 13-character USCIS receipt number (3 letters and 10 digits).");
   }
+  const formType = String(payload.formType ?? "").trim().slice(0, 30);
+  const nickname = String(payload.nickname ?? "").trim().slice(0, 80);
+  const category = cleanCaseCategory(payload.category) || inferCaseCategory(formType);
+  const filedDate = cleanCaseDate(payload.filedDate);
   await ensureDatabase();
   const profile = await loadProfile(owner, profileId);
   if (!profile && profileId && profileId.trim()) {
     throw new ProfileNotFound();
   }
   const targetProfileId = profile?.id ?? "";
+  const [existing] = await getDb()
+    .select({ id: trackedCases.id })
+    .from(trackedCases)
+    .where(
+      and(
+        eq(trackedCases.owner, owner),
+        eq(trackedCases.profileId, targetProfileId),
+        eq(trackedCases.receiptNumber, receiptNumber),
+      ),
+    )
+    .limit(1);
   const item = {
-    id: crypto.randomUUID(),
+    id: existing?.id ?? crypto.randomUUID(),
     owner,
     profileId: targetProfileId,
     receiptNumber,
-    formType: String(payload.formType ?? "").trim().slice(0, 30),
-    nickname: String(payload.nickname ?? "").trim().slice(0, 80),
+    formType,
+    nickname,
+    category,
+    filedDate,
   };
   await getDb()
     .insert(trackedCases)
     .values(item)
     .onConflictDoUpdate({
       target: [trackedCases.owner, trackedCases.profileId, trackedCases.receiptNumber],
-      set: { formType: item.formType, nickname: item.nickname },
+      set: { formType: item.formType, nickname: item.nickname, category: item.category, filedDate: item.filedDate },
     });
+  if (!existing) {
+    // Seed the status timeline so every case has a history from day one.
+    await getDb().insert(caseStatusEvents).values({
+      id: crypto.randomUUID(),
+      owner,
+      profileId: targetProfileId,
+      caseId: item.id,
+      statusText: "Not checked",
+      source: "user",
+    });
+  }
   const [saved] = await getDb()
     .select()
     .from(trackedCases)
@@ -348,6 +421,83 @@ export async function saveCase(
       ),
     )
     .limit(1);
+  return saved;
+}
+
+export async function listAllCases(owner: string) {
+  await ensureDatabase();
+  return getDb()
+    .select()
+    .from(trackedCases)
+    .where(eq(trackedCases.owner, owner))
+    .orderBy(desc(trackedCases.createdAt));
+}
+
+async function findCase(owner: string, caseId: string, profileId?: string | null) {
+  await ensureDatabase();
+  const profile = await loadProfile(owner, profileId);
+  if (!profile && profileId && profileId.trim()) {
+    throw new ProfileNotFound();
+  }
+  const allowedProfileIds = profile
+    ? profile.isPrimary
+      ? [profile.id, ""]
+      : [profile.id]
+    : [""];
+  const [found] = await getDb()
+    .select()
+    .from(trackedCases)
+    .where(
+      and(
+        eq(trackedCases.owner, owner),
+        inArray(trackedCases.profileId, allowedProfileIds),
+        eq(trackedCases.id, caseId),
+      ),
+    )
+    .limit(1);
+  return found ?? null;
+}
+
+export async function listCaseEvents(owner: string, caseId: string, profileId?: string | null) {
+  const found = await findCase(owner, caseId, profileId);
+  if (!found) return null;
+  return getDb()
+    .select()
+    .from(caseStatusEvents)
+    .where(and(eq(caseStatusEvents.owner, owner), eq(caseStatusEvents.caseId, caseId)))
+    .orderBy(desc(caseStatusEvents.createdAt));
+}
+
+// The single write path for case status: updates the case row's cached latest
+// status and appends to the event timeline. Web, MCP and (later) the official
+// USCIS sync all go through here so the two can never drift apart.
+export async function updateCaseStatus(
+  owner: string,
+  caseId: string,
+  statusTextRaw: unknown,
+  profileId?: string | null,
+  source: string = "user",
+) {
+  const statusText = String(statusTextRaw ?? "").trim().slice(0, 300);
+  if (!statusText) {
+    throw new InvalidCaseInput("Enter the status text shown on the official USCIS case page.");
+  }
+  const found = await findCase(owner, caseId, profileId);
+  if (!found) return null;
+  const now = new Date().toISOString();
+  await getDb()
+    .update(trackedCases)
+    .set({ statusText, statusSource: source === "uscis_api" ? "uscis_api" : "user", lastCheckedAt: now })
+    .where(eq(trackedCases.id, caseId));
+  await getDb().insert(caseStatusEvents).values({
+    id: crypto.randomUUID(),
+    owner,
+    profileId: found.profileId,
+    caseId,
+    statusText,
+    source: source === "uscis_api" ? "uscis_api" : "user",
+  });
+  const [saved] = await getDb().select().from(trackedCases).where(eq(trackedCases.id, caseId)).limit(1);
   return saved;
 }
 
@@ -371,6 +521,13 @@ export async function removeCase(owner: string, caseId: string, profileId?: stri
         eq(trackedCases.id, caseId),
       ),
     );
+  await getDb()
+    .delete(caseStatusEvents)
+    .where(and(eq(caseStatusEvents.owner, owner), eq(caseStatusEvents.caseId, caseId)));
+  await getDb()
+    .update(documents)
+    .set({ caseId: null })
+    .where(and(eq(documents.owner, owner), eq(documents.caseId, caseId)));
 }
 
 export async function listDocuments(owner: string, profileId?: string | null) {
@@ -383,6 +540,7 @@ export async function listDocuments(owner: string, profileId?: string | null) {
         id: documents.id,
         profileId: documents.profileId,
         kind: documents.kind,
+        caseId: documents.caseId,
         filename: documents.filename,
         mimeType: documents.mimeType,
         sizeBytes: documents.sizeBytes,
@@ -397,6 +555,7 @@ export async function listDocuments(owner: string, profileId?: string | null) {
       id: documents.id,
       profileId: documents.profileId,
       kind: documents.kind,
+      caseId: documents.caseId,
       filename: documents.filename,
       mimeType: documents.mimeType,
       sizeBytes: documents.sizeBytes,
@@ -411,6 +570,7 @@ export async function listDocuments(owner: string, profileId?: string | null) {
         id: documents.id,
         profileId: documents.profileId,
         kind: documents.kind,
+        caseId: documents.caseId,
         filename: documents.filename,
         mimeType: documents.mimeType,
         sizeBytes: documents.sizeBytes,
@@ -422,6 +582,24 @@ export async function listDocuments(owner: string, profileId?: string | null) {
     return [...rows, ...legacy];
   }
   return rows;
+}
+
+export async function listAllDocuments(owner: string) {
+  await ensureDatabase();
+  return getDb()
+    .select({
+      id: documents.id,
+      profileId: documents.profileId,
+      kind: documents.kind,
+      caseId: documents.caseId,
+      filename: documents.filename,
+      mimeType: documents.mimeType,
+      sizeBytes: documents.sizeBytes,
+      uploadedAt: documents.uploadedAt,
+    })
+    .from(documents)
+    .where(eq(documents.owner, owner))
+    .orderBy(desc(documents.uploadedAt));
 }
 
 export async function getDocument(owner: string, documentId: string, profileId?: string | null) {

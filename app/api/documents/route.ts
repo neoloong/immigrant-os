@@ -5,6 +5,8 @@ import { ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { getRuntimeBindings } from "../../../lib/runtime-env";
 import {
   getDocument,
+  listAllDocuments,
+  listCases,
   listDocuments,
   loadProfile,
   ProfileNotFound,
@@ -27,15 +29,19 @@ export async function GET(request: Request) {
 
   try {
     await ensureDatabase();
+    if (url.searchParams.get("scope") === "all" && !downloadId) {
+      return Response.json({ documents: await listAllDocuments(owner) });
+    }
     if (downloadId) {
       const document = await getDocument(owner, downloadId, profileId);
       if (!document) return Response.json({ error: "Document not found." }, { status: 404 });
       const object = await bucket().get(document.objectKey);
       if (!object) return Response.json({ error: "Stored file is unavailable." }, { status: 404 });
+      const disposition = url.searchParams.get("inline") === "1" ? "inline" : "attachment";
       return new Response(object.body, {
         headers: {
           "content-type": document.mimeType,
-          "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(document.filename).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`,
+          "content-disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(document.filename).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`,
           "cache-control": "private, no-store",
         },
       });
@@ -83,6 +89,15 @@ export async function POST(request: Request) {
     const targetProfileId = profile?.id ?? "";
 
     const kind = String(formData.get("kind") ?? "Other").trim().slice(0, 40) || "Other";
+    const caseIdRaw = String(formData.get("caseId") ?? "").trim();
+    let caseId: string | null = null;
+    if (caseIdRaw) {
+      const profileCases = await listCases(owner, targetProfileId || null);
+      if (!profileCases.some((row) => row.id === caseIdRaw)) {
+        return Response.json({ error: "That case does not belong to this profile." }, { status: 400 });
+      }
+      caseId = caseIdRaw;
+    }
     const id = crypto.randomUUID();
     const ownerDigest = await sha256(owner);
     const safeName = value.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "document";
@@ -98,6 +113,7 @@ export async function POST(request: Request) {
         owner,
         profileId: targetProfileId,
         kind,
+        caseId,
         filename: value.name.slice(0, 180),
         mimeType: value.type,
         sizeBytes: value.size,
@@ -113,6 +129,7 @@ export async function POST(request: Request) {
         id: documents.id,
         profileId: documents.profileId,
         kind: documents.kind,
+        caseId: documents.caseId,
         filename: documents.filename,
         mimeType: documents.mimeType,
         sizeBytes: documents.sizeBytes,
