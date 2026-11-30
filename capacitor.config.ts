@@ -6,21 +6,17 @@ const config = {
   appName: 'Immigrant OS',
   webDir: 'mobile/www',
   server: {
-    url: 'https://immigrant-os.neoloong.workers.dev',
+    url: 'https://immigrantos.com',
     cleartext: false,
-    // The Worker sits behind Cloudflare Access, which 302-redirects to the team
-    // login domain. Capacitor hands any navigation to a host outside server.url
-    // or allowNavigation to the system browser and cancels it in the WebView,
-    // leaving the shell blank and the Access session cookie in Chrome instead
-    // of the app. Keep the Access login flow inside the WebView:
-    // - neoloong.cloudflareaccess.com: team login page + one-time PIN verify
-    // - oauth-callbacks.cloudflareaccess.com / dash.cloudflare.com: the
-    //   "Cloudflare account" identity provider round trip offered on that page
+    // The site lives on the public immigrantos.com domain with its own
+    // branded email-code sign-in on the same origin. (The old workers.dev
+    // host sat behind Cloudflare Access, which is why the app used to open
+    // on a Cloudflare login page.) Sign-in is same-origin navigation, so
+    // only the site's own host needs to stay inside the WebView:
+    // - immigrantos.com: landing, branded sign-in, and the app itself
     // Exact hosts only (no wildcards): allowed hosts also get bridge access.
     allowNavigation: [
-      'neoloong.cloudflareaccess.com',
-      'oauth-callbacks.cloudflareaccess.com',
-      'dash.cloudflare.com',
+      'immigrantos.com',
     ],
   },
   backgroundColor: '#f8f9f6',

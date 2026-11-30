@@ -3,12 +3,10 @@
 	"appName": "Immigrant OS",
 	"webDir": "mobile/www",
 	"server": {
-		"url": "https://immigrant-os.neoloong.workers.dev",
+		"url": "https://immigrantos.com",
 		"cleartext": false,
 		"allowNavigation": [
-			"neoloong.cloudflareaccess.com",
-			"oauth-callbacks.cloudflareaccess.com",
-			"dash.cloudflare.com"
+			"immigrantos.com"
 		]
 	},
 	"backgroundColor": "#f8f9f6",
