@@ -110,7 +110,7 @@ export async function handleAccessAuth(request: Request, env: AccessEnv & Brande
     // Server-side log carries only the fixed reason code; the response
     // body never exposes diagnostic details.
     console.error(identity.reason);
-    return error("A valid Cloudflare Access identity is required.", 401);
+    return error("Sign in to access your immigration workspace.", 401);
   }
   const email = identity.email;
 
