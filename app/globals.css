@@ -200,6 +200,10 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .profile-card-body h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--fs-md);font-weight:650;margin:0;overflow-wrap:anywhere}
 .profile-card-body p{font-size:var(--fs-sm);color:var(--muted);margin:4px 0 0}
 .profile-card-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.profile-card.clickable{cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease}
+.profile-card.clickable:hover{border-color:#b8d6c6;box-shadow:0 4px 16px rgba(23,35,31,.10)}
+.profile-card.clickable:focus-visible{outline:2px solid var(--green-2);outline-offset:2px}
+.profile-card-go{display:inline-flex;align-items:center;color:var(--muted);padding:6px 2px}
 .inline-rename-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .inline-rename-form input{flex:1 1 200px;width:auto}
 

@@ -43,7 +43,7 @@ const STAGES: { id: LifecycleStage; label: string; short: string }[] = [
 
 const NAV: { id: View; label: string; short: string; icon: string }[] = [
   { id: "plan", label: "Action plan", short: "Plan", icon: "plan" },
-  { id: "profiles", label: "Profiles", short: "Profiles", icon: "users" },
+  { id: "profiles", label: "Family", short: "Family", icon: "users" },
   { id: "documents", label: "Documents", short: "Docs", icon: "file" },
   { id: "cases", label: "Cases", short: "Cases", icon: "case" },
   { id: "assistant", label: "Connect assistant", short: "Assistant", icon: "spark" },
@@ -185,7 +185,7 @@ export default function Home() {
       notify(`Now viewing ${chosenLabel}.`);
     } catch (error) {
       const reason = error instanceof Error ? ` (${error.message})` : "";
-      notify(`Couldn’t open ${chosenLabel}${reason}. You are still viewing ${currentLabel}.`, "error");
+      notify(`Couldn’t switch to ${chosenLabel}${reason}. You are still viewing ${currentLabel}.`, "error");
       if (error instanceof ApiError && error.status === 404) void refresh(profile?.id ?? null);
     } finally {
       setSwitchingTo(null);
@@ -292,6 +292,7 @@ export default function Home() {
             person={person}
             switchingTo={switchingTo}
             onSelectProfile={(id) => void selectProfile(id)}
+            onShowPlan={() => go("plan")}
             onAddProfile={() => setAddingProfile(true)}
             familyCases={familyCases}
             familyDocuments={familyDocuments}
@@ -373,13 +374,13 @@ function ProfileSwitcher({ profiles, active, switchingTo, onSelect, onAdd, onMan
   const close = (then: () => void) => () => { setOpen(false); then(); };
 
   return <div className="switcher" ref={rootRef}>
-    <button ref={triggerRef} type="button" className={`switcher-trigger ${open ? "open" : ""}`} aria-haspopup="menu" aria-expanded={open} aria-label={`Viewing ${activeName}. Switch profile`} onClick={() => setOpen((value) => !value)}>
+    <button ref={triggerRef} type="button" className={`switcher-trigger ${open ? "open" : ""}`} aria-haspopup="menu" aria-expanded={open} aria-label={`Viewing ${activeName}. Switch family member`} onClick={() => setOpen((value) => !value)}>
       <span className="avatar">{initials(active.displayName)}</span>
       <span className="switcher-text"><small>{pending ? "Switching…" : "Viewing"}</small><strong>{pending ? profileLabel(pending, profiles.indexOf(pending)) : activeName}</strong></span>
       <Icon name="chevronDown" size={16} />
     </button>
-    {open && <div className="switcher-menu" role="menu" aria-label="Switch profile" onKeyDown={moveFocus}>
-      <p className="switcher-menu-label">Switch profile</p>
+    {open && <div className="switcher-menu" role="menu" aria-label="Family" onKeyDown={moveFocus}>
+      <p className="switcher-menu-label">Family</p>
       {profiles.map((item, idx) => {
         const isActive = item.id === active.id;
         return <button type="button" role="menuitemradio" aria-checked={isActive} key={item.id ?? idx} className={isActive ? "current" : ""} disabled={!!switchingTo} onClick={close(() => { if (item.id && !isActive) onSelect(item.id); })}>
@@ -391,7 +392,7 @@ function ProfileSwitcher({ profiles, active, switchingTo, onSelect, onAdd, onMan
       <div className="switcher-divider" role="separator" />
       <button type="button" role="menuitem" onClick={close(onEdit)}><Icon name="edit" size={18} /><span>Edit {activePerson.possessive} details</span></button>
       <button type="button" role="menuitem" onClick={close(onAdd)}><Icon name="plus" size={18} /><span>Add a family member</span></button>
-      <button type="button" role="menuitem" onClick={close(onManage)}><Icon name="users" size={18} /><span>Manage profiles</span></button>
+      <button type="button" role="menuitem" onClick={close(onManage)}><Icon name="users" size={18} /><span>Manage family</span></button>
       <div className="switcher-divider" role="separator" />
       <form action="/auth/logout" method="post"><button type="submit" role="menuitem"><Icon name="logout" size={18} /><span>Sign out</span></button></form>
     </div>}
@@ -537,7 +538,7 @@ function ExtensionEntryCard({ profile, onOpen }: { profile: ImmigrationProfile; 
       tone = t.phase === "after-i94-date" || t.phase === "after-recommended-date" ? "warn" : "";
     } catch { /* invalid stored date: keep the generic summary */ }
   }
-  return <button type="button" className={`quick-card ext-entry ${tone}`} onClick={onOpen}><span className="quick-icon"><Icon name="calendar" /></span><div><small>Extension of stay · Form I-539</small><strong>Need to stay longer?</strong><p>{summary}</p></div><span className="ext-entry-cta">Open <Icon name="arrow" /></span></button>;
+  return <button type="button" className={`quick-card ext-entry ${tone}`} onClick={onOpen}><span className="quick-icon"><Icon name="calendar" /></span><div><small>Extension of stay · Form I-539</small><strong>Need to stay longer?</strong><p>{summary}</p></div><span className="ext-entry-cta">Start <Icon name="arrow" /></span></button>;
 }
 function longDay(value: string) { return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`)); }
 
@@ -547,12 +548,13 @@ function TagRow({ item }: { item: PlanItem }) {
   return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{item.confidence === "preliminary" && !item.completed ? <span className="tag estimate" title="A suggested reminder date worked out from your dates, not a date shown on any document.">Suggested reminder</span> : null}</div>;
 }
 
-function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelectProfile, onAddProfile, familyCases, familyDocuments, onOpenCase, onRenameProfile, onDeleteProfile }: {
+function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelectProfile, onShowPlan, onAddProfile, familyCases, familyDocuments, onOpenCase, onRenameProfile, onDeleteProfile }: {
   profiles: ImmigrationProfile[];
   activeProfileId?: string;
   person: Person;
   switchingTo: string | null;
   onSelectProfile: (id: string) => void;
+  onShowPlan: () => void;
   onAddProfile: () => void;
   familyCases: TrackedCase[];
   familyDocuments: SavedDocument[];
@@ -578,7 +580,7 @@ function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelect
   };
 
   return <div className="page">
-    <section className="page-intro"><div><p className="eyebrow">Profiles</p><h1>Family profiles</h1><p>You are viewing <strong>{person.name}</strong>. Each profile keeps its own dates, documents, and receipts. Open, rename, or add a family member.</p></div><div className="intro-actions"><button type="button" className="primary" onClick={onAddProfile}><Icon name="plus" /> Add a family member</button></div></section>
+    <section className="page-intro"><div><p className="eyebrow">Family</p><h1>Family profiles</h1><p>You are viewing <strong>{person.name}</strong>. Each person keeps their own dates, documents, and receipts. Tap a person to view their plan, or rename a profile or add a family member.</p></div><div className="intro-actions"><button type="button" className="primary" onClick={onAddProfile}><Icon name="plus" /> Add a family member</button></div></section>
 
     <div className="section-block">
       <div className="profile-list">
@@ -587,9 +589,32 @@ function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelect
           const isActive = activeProfileId === itemId;
           const isRenaming = renamingId === itemId;
           const canDelete = !item.isPrimary && profiles.length > 1;
+          // The whole card is the switch control (the pattern family apps use):
+          // tap a person to view their plan; the person already on screen goes
+          // to their action plan. Clicks on real controls inside the card
+          // (rename, delete, case links, the rename form) never trigger it.
+          const activate = () => {
+            if (!itemId || switchingTo || isRenaming) return;
+            if (isActive) onShowPlan();
+            else onSelectProfile(itemId);
+          };
           const myCases = familyCases.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary));
           const myKeyDocs = keyDocuments(familyDocuments.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary)));
-          return <article className={`profile-card ${isActive ? "current" : ""}`} key={itemId || `${item.displayName}-${idx}`}>
+          return <article
+            className={`profile-card ${isActive ? "current" : ""}${itemId ? " clickable" : ""}`}
+            key={itemId || `${item.displayName}-${idx}`}
+            role={itemId ? "button" : undefined}
+            tabIndex={itemId ? 0 : undefined}
+            aria-label={itemId ? (isActive ? `${profileLabel(item, idx)} — you are viewing this person. Go to their action plan` : `View ${profileLabel(item, idx)}’s action plan`) : undefined}
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("button, a, input, textarea, select, form")) return;
+              activate();
+            }}
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); }
+            }}
+          >
             <span className="avatar">{initials(item.displayName)}</span>
             <div className="profile-card-body">
               <h3>{profileLabel(item, idx)} {item.isPrimary ? <span className="tag neutral">You</span> : null} {isActive ? <span className="tag accent">Viewing now</span> : null}</h3>
@@ -604,7 +629,7 @@ function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelect
               </form>}
             </div>
             <div className="profile-card-actions">
-              {!isActive && itemId && <button type="button" className="secondary" disabled={!!switchingTo} onClick={() => onSelectProfile(itemId)}>{switchingTo === itemId ? "Opening…" : "Open"}</button>}
+              {itemId && switchingTo === itemId ? <span className="tag accent">Switching…</span> : !isActive && itemId ? <span className="profile-card-go" aria-hidden="true"><Icon name="arrow" /></span> : null}
               {itemId && !isRenaming && <button type="button" className="secondary" onClick={() => { setRenamingId(itemId); setRenameDraft(item.displayName || ""); }}>Rename</button>}
               {itemId && canDelete && <button type="button" className="secondary danger-text" disabled={busy} onClick={() => void onDeleteProfile(item)}>Delete</button>}
             </div>
