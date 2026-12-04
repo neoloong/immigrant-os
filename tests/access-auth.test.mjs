@@ -25,7 +25,7 @@ test("Access validates JWTs before touching storage", async (t) => {
     assert.equal(response.headers.get("set-cookie"), null);
     const body = await response.json();
     if (status === 401) {
-      assert.deepEqual(body, { error: "A valid Cloudflare Access identity is required." });
+      assert.deepEqual(body, { error: "Sign in to access your immigration workspace." });
       assert.equal(errors.mock.callCount(), loggedBefore + 1);
       assert.deepEqual(errors.mock.calls.at(-1).arguments, [reason]);
     } else {
@@ -74,7 +74,7 @@ test("Access validates JWTs before touching storage", async (t) => {
       const response = await call(env, path);
       assert.equal(response.status, 401);
       assert.equal(response.headers.get("cache-control"), "private, no-store");
-      assert.deepEqual(await response.json(), { error: "A valid Cloudflare Access identity is required." });
+      assert.deepEqual(await response.json(), { error: "Sign in to access your immigration workspace." });
       assert.deepEqual(errors.mock.calls.at(-1).arguments, ["no_token"]);
     }
   });
@@ -94,7 +94,7 @@ test("Access validates JWTs before touching storage", async (t) => {
     for (const cookie of ["CF_Authorization_extra=invalid", "cf_authorization=invalid", "CF_Authorization", "CF_Authorization="]) {
       const response = await call(env, "/auth/access", { cookie });
       assert.equal(response.status, 401);
-      assert.deepEqual(await response.json(), { error: "A valid Cloudflare Access identity is required." });
+      assert.deepEqual(await response.json(), { error: "Sign in to access your immigration workspace." });
     }
   });
   await t.test("assertion header wins over the cookie, including invalid or empty headers", async () => {
@@ -105,7 +105,7 @@ test("Access validates JWTs before touching storage", async (t) => {
     for (const [header, reason] of [["invalid", "bad_structure"], ["", "no_token"], [access.jwt({ aud: "wrong-app" }), "bad_claims"]]) {
       const rejected = await call(env, "/auth/access", { "Cf-Access-Jwt-Assertion": header, cookie: `CF_Authorization=${valid}` });
       assert.equal(rejected.status, 401);
-      assert.deepEqual(await rejected.json(), { error: "A valid Cloudflare Access identity is required." });
+      assert.deepEqual(await rejected.json(), { error: "Sign in to access your immigration workspace." });
       assert.deepEqual(errors.mock.calls.at(-1).arguments, [reason]);
     }
   });
