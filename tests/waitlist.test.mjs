@@ -99,16 +99,26 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
 
   let uniformBody;
 
-  await t.test("JSON submission stores a pending row and returns the uniform message", async () => {
+  // Instant access (2026-11-29 spec): a new row is inserted approved, with
+  // decided_at set at insert time (lock a).
+  const assertInstantApproved = async (email, fields) => {
+    const row = await waitlistRow(email);
+    assert.ok(row, `${email} row exists`);
+    const { decided_at, ...rest } = row;
+    assert.deepEqual(rest, { email, ...fields, status: "approved" });
+    assert.ok(decided_at, "decided_at is set on insert");
+    assert.ok(!Number.isNaN(Date.parse(decided_at)), "decided_at is an ISO timestamp");
+  };
+
+  await t.test("JSON submission stores an approved row (instant access) and returns the uniform message", async () => {
     const response = await postJson("/waitlist", { email: "First@Example.Test", name: "First Person", note: "H-1B" }, { ip: "198.51.100.11" });
     assert.equal(response.status, 200);
     uniformBody = await response.text();
     const body = JSON.parse(uniformBody);
     assert.equal(body.ok, true);
-    assert.match(body.message, /invite-only/);
-    assert.deepEqual(await waitlistRow("first@example.test"), {
-      email: "first@example.test", name: "First Person", note: "H-1B", status: "pending", decided_at: null,
-    });
+    assert.match(body.message, /access is open/);
+    assert.doesNotMatch(body.message, /pending|approved|already|duplicate/i);
+    await assertInstantApproved("first@example.test", { name: "First Person", note: "H-1B" });
   });
 
   // Every accepted form post (new, duplicate, already-approved, honeypot)
@@ -124,24 +134,22 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
   let uniformFormOutcome;
   let thanksHtml;
 
-  await t.test("form submission redirects (303) to the marked landing URL", async () => {
+  await t.test("form submission stores an approved row and redirects (303) to the marked landing URL", async () => {
     const response = await postForm("/waitlist", { email: "form@example.test", name: "", note: "" }, { ip: "198.51.100.12" });
     uniformFormOutcome = await formOutcome(response);
     assert.deepEqual(uniformFormOutcome, {
       status: 303, location: THANKS_LOCATION, cacheControl: "private, no-store", contentType: null, body: "",
     });
-    assert.deepEqual(await waitlistRow("form@example.test"), {
-      email: "form@example.test", name: "", note: "", status: "pending", decided_at: null,
-    });
+    await assertInstantApproved("form@example.test", { name: "", note: "" });
   });
 
-  await t.test("following the redirect renders the standard thank-you banner inside #access", async () => {
+  await t.test("following the redirect renders the access-open banner with a Sign in link inside #access", async () => {
     const response = await call("/?wl=1");
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     thanksHtml = await response.text();
-    const banner = '<div class="notice" role="status">Thanks — your request has been received. Immigrant OS is invite-only during beta, and we will email you if a spot opens for your address.</div>';
+    const banner = '<div class="notice" role="status">You&#39;re in — access is open for the email address you just used. Sign in with that address to get started.<br><a class="notice-signin" href="/auth/login">Sign in</a></div>';
     assert.equal(thanksHtml.split(banner).length, 2, "exactly one thank-you banner");
     const accessAt = thanksHtml.indexOf('id="access"');
     const bannerAt = thanksHtml.indexOf(banner);
@@ -149,9 +157,15 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.ok(accessAt > 0 && accessAt < bannerAt && bannerAt < formAt, "banner sits inside #access, before the form");
     assert.match(thanksHtml, /<form[^>]*action="\/waitlist#access"/);
     assert.doesNotMatch(thanksHtml, /role="alert"/);
-    assert.doesNotMatch(banner, /pending|approved|already|duplicate/i, "banner reveals no waitlist state");
+    assert.doesNotMatch(banner, /pending|approved|already|duplicate|declined/i, "banner reveals no waitlist state");
+    // Lock f: the banner itself holds the Sign in entry to /auth/login.
+    assert.match(banner, /<a class="notice-signin" href="\/auth\/login">Sign in<\/a>/);
+    assert.doesNotMatch(thanksHtml, /spot opens|获批/, "no review-then-invite wording remains on the landing page");
+    assert.match(thanksHtml, /提交即开通/);
     for (const path of ["/", "/?wl=0", "/?wl=approved"]) {
-      assert.doesNotMatch(await (await call(path)).text(), /your request has been received/, `${path} shows no banner`);
+      const html = await (await call(path)).text();
+      assert.doesNotMatch(html, /access is open for the email address/, `${path} shows no banner`);
+      assert.doesNotMatch(html, /class="notice-signin"/, `${path} shows no banner Sign in link`);
     }
   });
 
@@ -172,7 +186,7 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.match(html, /id="waitlist-name"[^>]*value="Ana &amp; &quot;Bo&quot; &lt;b&gt;"/);
     assert.match(html, /id="waitlist-note"[^>]*value="F-1 &lt;script&gt;alert\(1\)&lt;\/script&gt;"/);
     assert.doesNotMatch(html, /<script|<b>/);
-    assert.doesNotMatch(html, /your request has been received/);
+    assert.doesNotMatch(html, /access is open for the email address/);
     assert.doesNotMatch(html, /name="website"[^>]*value=/, "the honeypot is never refilled");
     assert.equal(await waitlistCount('bad"<x>@'), 0);
   });
@@ -263,13 +277,12 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.equal(await response.text(), uniformBody, "an already-approved email gets the identical response");
     const approvedForm = await postForm("/waitlist", { email: "first@example.test", name: "Renamed", note: "Updated note" }, { ip: "198.51.100.16" });
     assert.deepEqual(await formOutcome(approvedForm), uniformFormOutcome, "an already-approved form post gets the identical redirect");
+    const formBefore = await waitlistRow("form@example.test");
     const duplicateForm = await postForm("/waitlist", { email: "FORM@example.test" }, { ip: "198.51.100.16" });
-    assert.deepEqual(await formOutcome(duplicateForm), uniformFormOutcome, "a duplicate pending form post gets the identical redirect");
+    assert.deepEqual(await formOutcome(duplicateForm), uniformFormOutcome, "a duplicate form post gets the identical redirect");
     assert.equal(await (await call("/?wl=1")).text(), thanksHtml, "the banner page is byte-identical for every case");
     assert.equal(await waitlistCount("form@example.test"), 1);
-    assert.deepEqual(await waitlistRow("form@example.test"), {
-      email: "form@example.test", name: "", note: "", status: "pending", decided_at: null,
-    });
+    assert.deepEqual(await waitlistRow("form@example.test"), formBefore, "a duplicate post never rewrites decided_at");
     assert.equal(await waitlistCount("first@example.test"), 1);
     assert.deepEqual(await waitlistRow("first@example.test"), {
       email: "first@example.test", name: "Renamed", note: "Updated note", status: "approved", decided_at: "2026-01-01T00:00:00.000Z",
@@ -293,17 +306,48 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.equal((await call("/waitlist", { method: "PUT" })).status, 405);
   });
 
-  await t.test("only an approved waitlist email becomes eligible for a sign-in code", async () => {
-    // first@example.test was approved in the dedupe subtest; form@example.test is still pending.
-    const pending = await postJson("/auth/login/code", { email: "form@example.test" }, { ip: "198.51.100.18" });
-    assert.equal(pending.status, 200, "ineligible emails still get the uniform code response");
-    assert.equal(sent.length, 0, "no code email is sent for a pending waitlist email");
-    assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM login_codes WHERE email = ?").bind("form@example.test").first()).n, 0);
+  const loginCodeCount = async (email) =>
+    (await DB.prepare("SELECT COUNT(*) AS n FROM login_codes WHERE email = ?").bind(email).first()).n;
 
-    const approved = await postJson("/auth/login/code", { email: "first@example.test" }, { ip: "198.51.100.19" });
-    assert.equal(approved.status, 200);
-    assert.equal(sent.length, 1, "the approved waitlist email receives a sign-in code");
-    assert.equal(sent[0].to, "first@example.test");
-    assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM login_codes WHERE email = ?").bind("first@example.test").first()).n, 1);
+  await t.test("a declined row stays declined on re-submission and still gets no sign-in code", async () => {
+    // Lock d: the dedupe path never touches status/decided_at.
+    const declinedAt = "2026-02-02T00:00:00.000Z";
+    await DB.prepare("INSERT INTO waitlist (id, email, name, note, status, created_at, updated_at, decided_at) VALUES (?, ?, '', '', 'declined', ?, ?, ?)")
+      .bind(randomUUID(), "declined@example.test", declinedAt, declinedAt, declinedAt).run();
+    const json = await postJson("/waitlist", { email: "declined@example.test", name: "Again" }, { ip: "198.51.100.20" });
+    assert.equal(json.status, 200);
+    assert.equal(await json.text(), uniformBody, "a declined email gets the identical JSON response");
+    const form = await postForm("/waitlist", { email: "Declined@Example.Test" }, { ip: "198.51.100.20" });
+    assert.deepEqual(await formOutcome(form), uniformFormOutcome, "a declined form post gets the identical redirect");
+    assert.equal(await waitlistCount("declined@example.test"), 1);
+    assert.deepEqual(await waitlistRow("declined@example.test"), {
+      email: "declined@example.test", name: "Again", note: "", status: "declined", decided_at: declinedAt,
+    });
+    const before = sent.length;
+    const code = await postJson("/auth/login/code", { email: "declined@example.test" }, { ip: "198.51.100.21" });
+    assert.equal(code.status, 200, "ineligible emails still get the uniform code response");
+    assert.equal(sent.length, before, "no code email is sent for a declined waitlist email");
+    assert.equal(await loginCodeCount("declined@example.test"), 0);
+  });
+
+  await t.test("a fresh submission is immediately eligible for a sign-in code", async () => {
+    // Lock c (swapped from the old "pending gets no code" case).
+    const email = "instant@example.test";
+    const join = await postForm("/waitlist", { email }, { ip: "198.51.100.22" });
+    assert.deepEqual(await formOutcome(join), uniformFormOutcome);
+    const before = sent.length;
+    const code = await postJson("/auth/login/code", { email }, { ip: "198.51.100.23" });
+    assert.equal(code.status, 200);
+    assert.equal(sent.length, before + 1, "the just-joined email receives a sign-in code");
+    assert.equal(sent.at(-1).to, email);
+    assert.equal(await loginCodeCount(email), 1);
+  });
+
+  await t.test("an email that never joined still gets no sign-in code", async () => {
+    const before = sent.length;
+    const code = await postJson("/auth/login/code", { email: "stranger@example.test" }, { ip: "198.51.100.24" });
+    assert.equal(code.status, 200);
+    assert.equal(sent.length, before);
+    assert.equal(await loginCodeCount("stranger@example.test"), 0);
   });
 });

@@ -4,11 +4,14 @@ import { waitlist } from "../db/schema";
 import { normalizeEmail } from "./branded-login";
 import { landingPage, landingPageResponse, UNIFORM_WAITLIST_MESSAGE, WAITLIST_THANKS_HREF } from "./public-pages";
 
-// Public waitlist intake for the invite-only beta. The landing page form
-// posts here; entries land as status "pending" and are approved in batches
-// by the operator (an "approved" row makes the email eligible to sign in —
-// see isEmailEligible in ./branded-login). The success response is uniform:
-// it never reveals whether the email was already on the list or approved.
+// Public waitlist intake (instant access, 2026-11-29 spec). The landing page
+// form posts here; a new entry is inserted as status "approved" with
+// decided_at set, so the email is immediately eligible to sign in (see
+// isEmailEligible in ./branded-login). Re-submitting an existing email never
+// touches status/decided_at, so a declined row stays declined. Rollback:
+// restore the "pending" / null insert defaults. The success response is
+// uniform: it never reveals whether the email was already on the list or
+// what its status is.
 // Form posts get a 303 to the generic WAITLIST_THANKS_HREF (POST/Redirect/
 // GET), so the browser lands on the thank-you banner inside #access.
 export const WAITLIST_PATH = "/waitlist";
@@ -195,10 +198,10 @@ export async function handleWaitlist(request: Request): Promise<Response> {
         email,
         name: name ?? "",
         note: note ?? "",
-        status: "pending",
+        status: "approved",
         createdAt: now,
         updatedAt: now,
-        decidedAt: null,
+        decidedAt: now,
       });
     }
   }
