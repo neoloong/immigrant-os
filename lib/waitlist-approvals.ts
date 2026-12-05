@@ -1,16 +1,22 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { waitlist } from "../db/schema";
 import { createMailer, isMailerConfigured, type MailerEnv } from "./mailer";
 
 // Waitlist approval notifications (UX audit 2026-11-29, P1-5). Approving a
-// waitlist row is an operator action in D1 (status flipped to "approved");
+// waitlist row was an operator action in D1 (status flipped to "approved");
 // this endpoint is the repeatable send step the operator runs afterwards.
-// It emails every approved row that has not been emailed yet and stamps
-// approval_email_sent_at, so re-running it never sends a duplicate. The
-// landing page promises "we will email you if a spot opens" — this is what
-// keeps that promise. Auth is a shared secret header (the route is wired in
-// the Worker entry, outside the session/Access flow, like /waitlist itself).
+// It emails approved rows that have not been emailed yet and stamps
+// approval_email_sent_at, so re-running it never sends a duplicate.
+//
+// Instant access (2026-12-05): new waitlist submissions are inserted
+// already approved, with decided_at == created_at. Those users are told
+// on the spot that access is open and sign in themselves, so this
+// endpoint must NEVER email them. The query below only selects rows an
+// operator approved after the fact (decided_at set and different from
+// created_at) — the only population this notification exists for.
+// Auth is a shared secret header (the route is wired in the Worker
+// entry, outside the session/Access flow, like /waitlist itself).
 
 export type WaitlistApprovalEnv = MailerEnv & {
   WAITLIST_APPROVAL_SECRET?: string;
@@ -49,7 +55,17 @@ export async function handleWaitlistApprovals(request: Request, env: WaitlistApp
   const rows = await db
     .select()
     .from(waitlist)
-    .where(and(eq(waitlist.status, "approved"), isNull(waitlist.approvalEmailSentAt)))
+    .where(
+      and(
+        eq(waitlist.status, "approved"),
+        isNull(waitlist.approvalEmailSentAt),
+        // Instant-access gate: rows approved at insert carry
+        // decided_at == created_at and must never be emailed here;
+        // only operator-approved-later rows are selected.
+        isNotNull(waitlist.decidedAt),
+        sql`${waitlist.decidedAt} <> ${waitlist.createdAt}`,
+      ),
+    )
     .limit(MAX_BATCH);
 
   const mailer = createMailer(env);

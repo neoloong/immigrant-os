@@ -146,7 +146,8 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     const text1 = html1.replace(/<[^>]+>/g, "");
     assert.match(html1, /Immigrant OS/);
     assert.match(html1, /action="\/auth\/login\/code"/);
-    assert.match(text1, /Invite-only beta\./);
+    assert.match(text1, /Open beta\./);
+    assert.doesNotMatch(text1, /invite-only|invitation/i);
     assert.match(text1, /Not a law firm\. Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency\./);
     assert.match(text1, /No legal advice\. Nothing in the app is legal advice\. For questions about your case, talk to a qualified immigration attorney\./);
     assert.doesNotMatch(html1, /cloudflare/i);

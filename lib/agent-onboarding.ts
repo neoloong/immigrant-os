@@ -67,7 +67,7 @@ export function agentGuide(origin: string, enabled: boolean) {
   <h2>Manage access</h2><p>Read tokens access saved records. Read + write tokens can also change date/status fields, mark tasks done, add receipts, update a case’s recorded status, and delete a case. Revoke tokens on the Connect assistant page; create a replacement when a token expires. Weekly checks need a schedule in your agent; Immigrant OS does not run them automatically.</p>
   <details><summary>Advanced: generic MCP client configuration</summary><p>For other clients that support HTTP servers and request headers; adapt the config keys to your client. Store the token in the client’s private credential settings; never commit it to a repository or post it anywhere public. The connect prompt at the top of this page is the one deliberate exception: Immigrant OS generates it for you alone with a fresh token inside, so pasting it into your own agent is exactly what it is for; keep it out of public places.</p><pre>${escapeHtml(config)}</pre></details>
   <h2>What it is not</h2><ul>
-  <li><strong>Invite-only beta.</strong> Access is by invitation while the product is being tested.</li>
+  <li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
   <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
   <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li></ul>
   <p class="agent-links"><a href="/auth/login">Sign in</a> · <a href="/privacy">Privacy</a> · <a href="${requestAccessHref}">Request access</a></p>

@@ -33,7 +33,7 @@ function approvalText(): string {
     "Sign-in uses a one-time code we email you; no password is needed.",
     "登录时我们会把一次性验证码发到你的邮箱，不需要密码。",
     "",
-    "Immigrant OS · Invite-only beta · Not a law firm · No legal advice",
+    "Immigrant OS · Open beta · Not a law firm · No legal advice",
   ].join("\n");
 }
 
@@ -46,7 +46,7 @@ function approvalHtml(): string {
     `<p style="margin:0 0 16px"><a href="${LOGIN_URL}" style="display:inline-block;background:#1d5c46;color:#ffffff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px 20px">Sign in · 登录</a></p>`,
     `<p style="color:#5d6b65;font-size:14px;margin:0 0 8px">Sign-in uses a one-time code we email you; no password is needed.</p>`,
     `<p style="color:#5d6b65;font-size:14px;margin:0 0 20px">登录时我们会把一次性验证码发到你的邮箱，不需要密码。</p>`,
-    `<p style="color:#5d6b65;font-size:12px;border-top:1px solid #e2e7e2;padding-top:12px;margin:0">Immigrant OS · Invite-only beta · Not a law firm · No legal advice</p>`,
+    `<p style="color:#5d6b65;font-size:12px;border-top:1px solid #e2e7e2;padding-top:12px;margin:0">Immigrant OS · Open beta · Not a law firm · No legal advice</p>`,
     `</div>`,
   ].join("");
 }
@@ -87,7 +87,7 @@ export function createResendMailer(apiKey: string, from = DEFAULT_FROM): Mailer 
             "This code expires in 10 minutes and can only be used once.",
             "If you did not request this code, you can ignore this email.",
             "",
-            "Immigrant OS · Invite-only beta · Not a law firm · No legal advice",
+            "Immigrant OS · Open beta · Not a law firm · No legal advice",
           ].join("\n"),
           html: [
             `<div style="font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#17231f;line-height:1.6;max-width:480px;margin:0 auto;padding:24px">`,
@@ -96,7 +96,7 @@ export function createResendMailer(apiKey: string, from = DEFAULT_FROM): Mailer 
             `<p style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:6px;background:#f8f9f6;border:1px solid #e2e7e2;border-radius:12px;padding:16px 20px;text-align:center;margin:0 0 16px">${code}</p>`,
             `<p style="color:#5d6b65;font-size:14px;margin:0 0 8px">This code expires in 10 minutes and can only be used once.</p>`,
             `<p style="color:#5d6b65;font-size:14px;margin:0 0 20px">If you did not request this code, you can ignore this email.</p>`,
-            `<p style="color:#5d6b65;font-size:12px;border-top:1px solid #e2e7e2;padding-top:12px;margin:0">Immigrant OS · Invite-only beta · Not a law firm · No legal advice</p>`,
+            `<p style="color:#5d6b65;font-size:12px;border-top:1px solid #e2e7e2;padding-top:12px;margin:0">Immigrant OS · Open beta · Not a law firm · No legal advice</p>`,
             `</div>`,
           ].join(""),
         }),

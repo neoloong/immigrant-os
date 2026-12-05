@@ -3,6 +3,8 @@
 // POST /api/waitlist-approvals is the operator's repeatable send step:
 // secret-gated, sends only to approved rows not yet emailed, stamps
 // approval_email_sent_at, and is idempotent across runs.
+// Instant-access rows (decided_at == created_at, 2026-12-05) must never
+// be emailed by this endpoint; only operator-approved-later rows are.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readdir, readFile } from "node:fs/promises";
@@ -42,6 +44,10 @@ test("waitlist approval emails: secret gate, one send per approved row, idempote
     insert("w2", "pending@example.test", "pending", false);
     insert("w3", "already@example.test", "approved", true);
     insert("w4", "declined@example.test", "declined", false);
+    // Instant-access row: approved at insert, decided_at == created_at.
+    DB.exec(
+      `INSERT INTO waitlist (id, email, name, note, status, created_at, updated_at, decided_at, approval_email_sent_at) VALUES ('w5', 'instant@example.test', '', '', 'approved', '2026-12-05T21:40:15.531Z', '2026-12-05T21:40:15.531Z', '2026-12-05T21:40:15.531Z', NULL)`,
+    );
 
     const env = {
       DB, BUCKET: {},
@@ -78,6 +84,9 @@ test("waitlist approval emails: secret gate, one send per approved row, idempote
       assert.match(sent[0].text, /已获批准/);
       const row = await DB.prepare("SELECT approval_email_sent_at AS stamped FROM waitlist WHERE email = ?").bind("approved@example.test").first();
       assert.ok(row.stamped, "row is stamped after a successful send");
+      assert.ok(!sent.some((mail) => mail.to.includes("instant@example.test")), "instant-access row is never emailed");
+      const instantRow = await DB.prepare("SELECT approval_email_sent_at AS stamped FROM waitlist WHERE email = ?").bind("instant@example.test").first();
+      assert.equal(instantRow.stamped, null, "instant-access row stays unstamped");
     });
 
     await t.test("re-running sends nothing again", async () => {

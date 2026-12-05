@@ -120,11 +120,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px}.login-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}.access-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}}
 `;
 
-function page(title: string, body: string, description = "A private, invite-only tracker for your and your family's US immigration dates, deadlines and documents."): string {
+function page(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, deadlines and documents."): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#f8f7f3"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">Sign in</a></div></header>
 ${body}
-<footer><div class="wrap"><span>Immigrant OS · Invite-only beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Request access</a></nav></div></footer>
+<footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Request access</a></nav></div></footer>
 </body></html>`;
 }
 
@@ -156,7 +156,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
   const waitlistErrorHtml = options.waitlistError ? `\n<div class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
   return page("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
-<p class="eyebrow">Invite-only beta</p>
+<p class="eyebrow">Open beta</p>
 <h1>Your family's immigration dates, deadlines and documents, in one private place.</h1>
 <p class="lead">Immigrant OS is a private tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to the official government sources for each task.</p>
 <div class="actions"><a class="primary" href="#access">Request access</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
@@ -178,7 +178,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <div class="boundaries">
 <h2 id="limits">What it is not</h2>
 <ul>
-<li><strong>Invite-only beta.</strong> Access is by invitation while the product is being tested.</li>
+<li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
 <li><strong>It tracks, it does not judge.</strong> It organizes the dates you enter. It does not decide whether you are eligible for anything or calculate filing deadlines for you.</li>
@@ -188,7 +188,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <section aria-labelledby="access">
 <h2 id="access">Request access</h2>
 <p>Join the waitlist below and access opens right away for the email address you enter. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
-<p class="waitlist-zh" lang="zh">内测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
+<p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
 <form class="waitlist-card" method="post" action="/waitlist#access">
 <div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${valueAttr(values.email)}></div>
 <div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
@@ -196,7 +196,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn-submit" type="submit">Join the waitlist</button>
 </form>
-<p class="access-links">Already invited? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>
+<p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>
 </section>
 </main>`);
 }
@@ -227,7 +227,7 @@ export function privacyPage(): string {
 <h2>Deleting your data</h2>
 <p>You can delete uploaded documents in the app at any time. To delete your account and all of its data, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from the address you sign in with.</p>
 <p><a href="/">Back to Immigrant OS</a></p>
-</main>`, "A private, invite-only tracker for your and your family's US immigration dates and documents.");
+</main>`, "A private tracker for your and your family's US immigration dates and documents.");
 }
 
 export const GOOGLE_LOGIN_ERROR_CODE = "google";
@@ -258,7 +258,7 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 <button class="btn-submit" type="submit">Verify and sign in</button>
 </form>${googleHtml}
 <p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>
-<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Need an invite?</a></div>`
+<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Need access?</a></div>`
     : `<form method="post" action="/auth/login/code">
 <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required autofocus></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
@@ -266,17 +266,17 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 <div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Request access</a></div>`;
 
   return page("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell">
-<p class="eyebrow">Invite-only beta</p>
+<p class="eyebrow">Open beta</p>
 <h1>Sign in to Immigrant OS</h1>
 <p class="lead">${step === "verify"
   ? "Enter the 6-digit code sent to your email address. Codes expire after 10 minutes."
-  : "Enter your invited email address and we will send a one-time 6-digit sign-in code."}</p>
+  : "Enter your email address and we will send a one-time 6-digit sign-in code."}</p>
 <div class="login-card">
 ${noticeHtml}${errorHtml}${formHtml}
 </div>
 <div class="boundaries">
 <ul>
-<li><strong>Invite-only beta.</strong> Access is by invitation while the product is being tested.</li>
+<li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
 </ul>
