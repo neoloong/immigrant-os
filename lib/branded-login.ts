@@ -171,8 +171,9 @@ export async function isEmailEligible(email: string, allowlistRaw?: string): Pro
     .where(eq(profiles.owner, email))
     .limit(1);
   if (profile) return true;
-  // An approved waitlist entry is an invitation: the operator approves
-  // waitlist rows in batches, and approval alone makes the email eligible.
+  // An approved waitlist entry makes the email eligible. Since instant
+  // access (2026-12-05), new submissions are approved at insert; only
+  // rows the operator declined stay ineligible.
   const [approved] = await db
     .select({ id: waitlist.id })
     .from(waitlist)

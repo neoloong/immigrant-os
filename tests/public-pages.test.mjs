@@ -58,7 +58,8 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       // in the <=600px media query (E2E 2026-11-28 measured 18-24px).
       assert.match(html, /footer nav a\{[^}]*min-height:44px/);
       assert.match(html, /class="access-links"/);
-      for (const phrase of [/Invite-only beta/, /Not a law firm/, /No legal advice/, /does not decide whether you are eligible/, /not affiliated with USCIS/]) assert.match(html, phrase);
+      for (const phrase of [/Open beta/, /Not a law firm/, /No legal advice/, /does not decide whether you are eligible/, /not affiliated with USCIS/]) assert.match(html, phrase);
+      assert.doesNotMatch(html, /invite-only|invitation/i);
       assert.doesNotMatch(html, /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
     }
     assert.equal(errors.mock.callCount(), logged, "anonymous landing views are not logged as Access rejections");
@@ -117,7 +118,8 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     // slice 1 of the first-principles redesign, 2026-11-29).
     const toolNames = ["list_profiles", "get_profile", "get_action_plan", "get_calendar_export", "get_extension_helper", "list_documents", "list_cases", "update_profile_dates", "set_action_completed", "add_case", "update_case_status", "delete_case"];
     for (const name of toolNames) assert.ok(anonymousHtml.includes(name), `/agents missing ${name}`);
-    for (const phrase of [/Invite-only beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
+    for (const phrase of [/Open beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
+    assert.doesNotMatch(anonymousHtml, /invite-only|invitation/i);
     // The access-request mailto was retired 2026-11-28: Request access
     // goes to the waitlist form on the landing page, like every other page.
     assert.doesNotMatch(anonymousHtml, /Immigrant%20OS%20access%20request/);
@@ -149,6 +151,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.match(html, /you get access right away, and we store the email address, name and note you submit so we can open and manage your access\./);
       assert.match(html, /A waitlist entry is not an account and holds none of your immigration data\./);
       assert.doesNotMatch(html, /manage invitations/);
+      assert.doesNotMatch(html, /invite-only|invitation/i);
     }
     assert.equal((await call("/privacy", {}, "POST")).status, 405);
   });
