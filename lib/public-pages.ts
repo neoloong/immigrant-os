@@ -12,11 +12,11 @@ export const WAITLIST_HREF = "/#access";
 // Successful form submissions redirect (303, POST/Redirect/GET) to this
 // generic landing URL. The marker carries no waitlist state: new, duplicate,
 // already-approved and honeypot submissions all land on the same URL and
-// see the same thank-you banner. The fragment scrolls the banner into view.
+// see the same banner (with its Sign in link). The fragment scrolls the banner into view.
 export const WAITLIST_THANKS_PARAM = "wl";
 export const WAITLIST_THANKS_HREF = `/?${WAITLIST_THANKS_PARAM}=1#access`;
 export const UNIFORM_WAITLIST_MESSAGE =
-  "Thanks — your request has been received. Immigrant OS is invite-only during beta, and we will email you if a spot opens for your address.";
+  "You're in — access is open for the email address you just used. Sign in with that address to get started.";
 // Existing login flow: /auth/login -> /auth/access (Access-protected) -> session -> /.
 const SIGN_IN_HREF = "/auth/login";
 
@@ -106,6 +106,8 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .btn-google{display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font:inherit;font-weight:650;color:var(--ink);background:#fff;border:1px solid #cbd7cd;padding:12px 20px;border-radius:11px}
 .btn-google:hover{background:var(--paper);border-color:var(--green-2)}.btn-google:focus-visible{outline:3px solid var(--green-2);outline-offset:3px}
 .notice{background:var(--green-soft);border:1px solid #c3dbce;color:var(--ink);border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
+.notice-signin{display:inline-block;margin-top:10px;text-decoration:none;font-weight:650;background:var(--green);color:#fff;padding:9px 18px;border-radius:10px}
+.notice-signin:hover{background:var(--green-2)}.notice-signin:focus-visible{outline:3px solid var(--green-2);outline-offset:3px}
 .alert-error{background:#fdf1ed;border:1px solid #eabfb0;color:#7a2e14;border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .login-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:16px;font-size:.92rem;color:var(--muted)}
 .code-hint{color:var(--muted);font-size:.92rem;margin:14px 0 0}
@@ -146,7 +148,11 @@ function valueAttr(value: string | undefined): string {
 
 export function landingPage(options: LandingPageOptions = {}): string {
   const values = options.waitlistValues ?? {};
-  const waitlistNoticeHtml = options.waitlistNotice ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}</div>` : "";
+  // The banner carries no waitlist state; the Sign in link sits right next
+  // to the message so a new visitor can continue straight to the code login.
+  const waitlistNoticeHtml = options.waitlistNotice
+    ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}<br><a class="notice-signin" href="${SIGN_IN_HREF}">Sign in</a></div>`
+    : "";
   const waitlistErrorHtml = options.waitlistError ? `\n<div class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
   return page("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
@@ -181,8 +187,8 @@ export function landingPage(options: LandingPageOptions = {}): string {
 </section>
 <section aria-labelledby="access">
 <h2 id="access">Request access</h2>
-<p>Immigrant OS is invite-only during beta. Join the waitlist below and we will email you if a spot opens for your address. Please don't include case details or personal documents in your note.</p>
-<p class="waitlist-zh" lang="zh">邀请制内测中：在下面留下邮箱加入等候名单，获批后会邮件通知你，届时可用邮箱验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
+<p>Join the waitlist below and access opens right away for the email address you enter. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
+<p class="waitlist-zh" lang="zh">内测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
 <form class="waitlist-card" method="post" action="/waitlist#access">
 <div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${valueAttr(values.email)}></div>
 <div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
@@ -208,7 +214,7 @@ export function privacyPage(): string {
 <li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), when it was last used, and when it expires.</li>
 </ul>
 <h2>Waitlist</h2>
-<p>If you join the waitlist from the home page, we store the email address, name and note you submit so we can manage invitations. A waitlist entry is not an account and holds none of your immigration data. To have your waitlist entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
+<p>If you join the waitlist from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A waitlist entry is not an account and holds none of your immigration data. To have your waitlist entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
 <h2>Where it is stored</h2>
 <p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Each record is tied to your account and is shown only to you when you are signed in, or to an AI agent you connect with your own token.</p>
 <h2>What we don't do</h2>

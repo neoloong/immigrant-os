@@ -67,7 +67,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     assert.equal(await head.text(), "");
   });
 
-  await t.test("POST /waitlist from the landing form stores a pending entry", async () => {
+  await t.test("POST /waitlist from the landing form stores an approved entry (instant access)", async () => {
     const response = await call("/waitlist", {
       "content-type": "application/x-www-form-urlencoded",
       origin: "https://app.example.test",
@@ -80,10 +80,13 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     checkPublicHeaders(landed);
     const html = await landed.text();
     assert.ok(isLanding(html), "the redirect target is the anonymous landing page");
-    assert.match(html, /<div class="notice" role="status">Thanks — your request has been received\./);
-    assert.doesNotMatch(await (await call("/")).text(), /your request has been received/, "no banner without the marker");
-    const row = await DB.prepare("SELECT email, name, note, status FROM waitlist WHERE email = ?").bind("waitlist-visitor@example.test").first();
-    assert.deepEqual({ ...row }, { email: "waitlist-visitor@example.test", name: "Visitor", note: "B2 parents", status: "pending" });
+    assert.match(html, /<div class="notice" role="status">You&#39;re in — access is open for the email address you just used\./);
+    assert.match(html, /<a class="notice-signin" href="\/auth\/login">Sign in<\/a><\/div>/);
+    assert.doesNotMatch(await (await call("/")).text(), /access is open for the email address/, "no banner without the marker");
+    const row = await DB.prepare("SELECT email, name, note, status, decided_at FROM waitlist WHERE email = ?").bind("waitlist-visitor@example.test").first();
+    const { decided_at, ...rest } = { ...row };
+    assert.deepEqual(rest, { email: "waitlist-visitor@example.test", name: "Visitor", note: "B2 parents", status: "approved" });
+    assert.ok(decided_at, "decided_at is set at insert");
     assert.equal((await call("/waitlist", {}, "GET")).status, 405);
   });
 
@@ -142,6 +145,10 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.doesNotMatch(html, /SecretNickname|owner@example\.test|<script/);
       // The privacy meta description must not promise unconditional "deadlines".
       assert.doesNotMatch(html, /dates, deadlines and documents/);
+      // Waitlist paragraph uses the instant-access wording (2026-11-29 spec).
+      assert.match(html, /you get access right away, and we store the email address, name and note you submit so we can open and manage your access\./);
+      assert.match(html, /A waitlist entry is not an account and holds none of your immigration data\./);
+      assert.doesNotMatch(html, /manage invitations/);
     }
     assert.equal((await call("/privacy", {}, "POST")).status, 405);
   });
