@@ -9,11 +9,12 @@ import { agentDiscovery, agentGuide } from "../lib/agent-onboarding";
 import type { AccessEnv } from "../lib/access-jwt";
 import type { BrandedLoginEnv } from "../lib/branded-login";
 import type { GoogleLoginEnv } from "../lib/google-login";
+import type { UscisTorchEnv } from "../lib/uscis-torch";
 import { privacyPage, publicPageResponse } from "../lib/public-pages";
 import { handleWaitlist } from "../lib/waitlist";
 import { handleWaitlistApprovals, type WaitlistApprovalEnv } from "../lib/waitlist-approvals";
 
-interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv, WaitlistApprovalEnv {
+interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv, WaitlistApprovalEnv, UscisTorchEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB: D1BindingLike;
   BUCKET: R2BindingLike;
