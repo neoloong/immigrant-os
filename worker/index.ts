@@ -10,11 +10,12 @@ import type { AccessEnv } from "../lib/access-jwt";
 import type { BrandedLoginEnv } from "../lib/branded-login";
 import type { GoogleLoginEnv } from "../lib/google-login";
 import type { UscisTorchEnv } from "../lib/uscis-torch";
+import { assistantConfigFromEnv, type AssistantEnv } from "../lib/assistant-llm";
 import { privacyPage, publicPageResponse } from "../lib/public-pages";
 import { handleWaitlist } from "../lib/waitlist";
 import { handleWaitlistApprovals, type WaitlistApprovalEnv } from "../lib/waitlist-approvals";
 
-interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv, WaitlistApprovalEnv, UscisTorchEnv {
+interface Env extends AccessEnv, BrandedLoginEnv, GoogleLoginEnv, WaitlistApprovalEnv, UscisTorchEnv, AssistantEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB: D1BindingLike;
   BUCKET: R2BindingLike;
@@ -63,6 +64,10 @@ const worker = {
         && Boolean(env.GOOGLE_CLIENT_ID?.trim())
         && Boolean(env.GOOGLE_CLIENT_SECRET?.trim()),
     };
+    // Q&A assistant LLM path: off unless ASSISTANT_LLM_ENABLED is exactly
+    // "true" (not set in wrangler.jsonc; no ANTHROPIC_API_KEY configured).
+    (globalThis as typeof globalThis & { __IMMIGRANT_ASSISTANT_CONFIG__?: unknown }).__IMMIGRANT_ASSISTANT_CONFIG__ =
+      assistantConfigFromEnv(env);
     const url = new URL(request.url);
 
     // Only these exact routes (plus the anonymous `/` landing page served from

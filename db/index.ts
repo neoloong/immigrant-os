@@ -124,6 +124,13 @@ export function ensureDatabase() {
       d1.prepare("CREATE INDEX IF NOT EXISTS case_status_events_case_idx ON case_status_events (owner, case_id, created_at)"),
       d1.prepare("CREATE UNIQUE INDEX IF NOT EXISTS waitlist_email_idx ON waitlist (email)"),
       d1.prepare("CREATE INDEX IF NOT EXISTS waitlist_status_idx ON waitlist (status)"),
+      d1.prepare(`CREATE TABLE IF NOT EXISTS assistant_usage (
+        owner text NOT NULL,
+        day text NOT NULL,
+        count integer DEFAULT 0 NOT NULL,
+        updated_at text DEFAULT CURRENT_TIMESTAMP NOT NULL
+      )`),
+      d1.prepare("CREATE UNIQUE INDEX IF NOT EXISTS assistant_usage_owner_day_idx ON assistant_usage (owner, day)"),
     ]).then(() => undefined).catch((error: unknown) => {
       initializations.delete(d1);
       throw error;

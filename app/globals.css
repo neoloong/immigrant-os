@@ -230,6 +230,8 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .message p{font-size:var(--fs-sm);line-height:1.6;margin:0}
 .message a{display:flex;width:max-content;max-width:100%}
 .message small{display:block;font-size:var(--fs-xs);color:var(--faint);margin-top:10px;line-height:1.5}
+.composer-context{margin:0 0 8px;font-size:var(--fs-sm);color:var(--muted)}
+.composer-context b{color:var(--ink)}
 .composer{border:1px solid var(--line-strong);border-radius:var(--r);padding:5px 6px 5px 14px;display:flex;gap:8px}
 .composer:focus-within{border-color:var(--green-2);box-shadow:0 0 0 3px var(--green-ring)}
 .composer input{height:42px;flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:var(--fs-base)}
