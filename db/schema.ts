@@ -175,3 +175,17 @@ export const waitlist = sqliteTable(
     index("waitlist_status_idx").on(table.status),
   ],
 );
+
+// Q&A assistant LLM usage counters (redesign slice 3): one row per owner per
+// UTC day, plus one "*global*" row per day. Only touched when
+// ASSISTANT_LLM_ENABLED is on.
+export const assistantUsage = sqliteTable(
+  "assistant_usage",
+  {
+    owner: text("owner").notNull(),
+    day: text("day").notNull(),
+    count: integer("count").notNull().default(0),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [uniqueIndex("assistant_usage_owner_day_idx").on(table.owner, table.day)],
+);
