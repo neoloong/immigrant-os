@@ -1,23 +1,30 @@
 # Immigrant OS
 
-Immigrant OS is a private pilot for immigrants organizing their own U.S. immigration case dates, checklist, receipts, and documents. Start with a nickname and the dates you know; add details later. It currently runs on ChatGPT Sites using vinext, a Cloudflare Worker, D1, R2, and Drizzle.
+Immigrant OS helps immigrants keep their own U.S. immigration dates, checklist, USCIS receipts, and documents in one place, for themselves and their family. Start with a nickname and the dates you know; add details later.
+
+It runs on Cloudflare (Worker + D1 + R2) at **https://immigrantos.com**. The earlier ChatGPT Sites address is legacy and stays owner-private.
+
+## Access
+
+Immigrant OS is in open beta. Leave your email on the home page and access opens right away. Sign in with a one-time code sent to your email. Cloudflare Access on the workers.dev address remains as a fallback sign-in path.
 
 ## What works today
 
-- Save and edit a personal profile for F-1 / OPT, H-1B / H-4, the green card process, permanent residence, or citizenship. Each module is beta and covers a limited set of administrative checks.
-- Build a lifecycle checklist from saved dates, inspect its inputs and official reference links, and mark actions complete or reopen them. Changing an action's date creates a new completion key.
-- Save USCIS receipt numbers with form types and labels, update labels by adding the same receipt again, remove receipts, and open the official USCIS case-status website.
-- Upload, download, and delete per-account PDF, JPEG, and PNG files, up to 10 MB per file. Uploads are optional; enter profile dates manually.
-- Ask a rule-based assistant about the saved checklist and missing profile information.
-- Export open, dated checklist actions as an all-day `.ics` snapshot, or print the action plan. Calendar imports do not sync later edits or include notification alarms.
+- **Family profiles.** Keep several family-member profiles in one account and switch between them with the family switcher. Categories: F-1 / OPT, H-1B / H-4, green-card process, permanent residence (LPR), citizenship, and visitor (B1/B2). Visitor profiles include I-94 and Form I-539 extension-of-stay scheduling actions. Each category is beta and covers a limited set of administrative checks.
+- **Lifecycle checklist.** Built from the dates you enter. Each action links to an official source. Mark actions complete or reopen them; changing an action's date creates a new completion key.
+- **Cases.** Save USCIS receipt numbers and open the official USCIS case-status pages. Statuses are not updated automatically.
+- **Files.** Upload, download, and delete PDF, JPEG, and PNG files, up to 10 MB each, isolated per account. Uploads are optional; profile dates are entered manually.
+- **Calendar.** Export open, dated actions as an all-day `.ics` snapshot. Imports have no alarms and do not sync later edits.
+- **Assistant.** Ask about your own saved data and get answers with sources. The paid language-model mode is currently off in production, so answers come from the deterministic rule-based engine.
+- **Agent connections.** A remote MCP endpoint at `/mcp` lets your own AI agent read and update your data with a personal agent token (stored hashed, revocable, 90-day expiry, read or write scope). Tools cover profiles, the action plan, documents, cases, and calendar export. See the public `/agents` guide, `/llms.txt`, [agent setup](docs/agent-mcp.md), and the [starter prompt](docs/agent-prompt.md).
 
-Scheduled reminders, automatic USCIS status updates, AI/OCR, and MCP integrations are not implemented.
+**Not available:** scheduled reminders, automatic USCIS status updates, OCR of notices, and AI answers in production. A Capacitor mobile shell exists and iOS builds are in TestFlight testing only; there is no public app-store release.
 
 ## Privacy
 
-Your data is not sold. Profiles, receipts, checklist completion records, and files are scoped to your signed-in account. File listing, download, and deletion check account ownership; stored files use an account-specific object-key prefix. These controls depend on a trusted sign-in system and private storage configuration. They are not end-to-end encryption.
+Your data is not sold. Profiles, receipts, checklist completion records, and files are scoped to your signed-in account. File listing, download, and deletion check account ownership; stored files use an account-specific object-key prefix. These controls depend on the sign-in system and private storage configuration. They are not end-to-end encryption.
 
-The current Site remains owner-private. Independent hosting needs the authentication integration and real two-account verification described in the hosting guide before pilot invitations. Local development uses a shared preview identity, so use synthetic data locally.
+Local development uses a shared preview identity, so use synthetic data locally.
 
 ## Disclaimer
 
@@ -34,7 +41,7 @@ npm ci
 npm run dev
 ```
 
-Open the localhost URL printed by Vite. The development server emulates D1 and R2 locally and uses a preview account on localhost; it does not require a Cloudflare account login. The legacy `npm run install:ci` helper is Linux-only; use `npm ci` on either platform.
+Open the localhost URL printed by Vite. The development server emulates D1 and R2 locally and uses a preview account on localhost; it does not require a Cloudflare login.
 
 ```sh
 npm run build
@@ -42,12 +49,8 @@ npm test
 npx tsc --noEmit
 ```
 
-The build compiles the app and validates the Sites Worker artifact. `npm test` rebuilds before running the tests. `npm run start` starts the built vinext app; production authentication does not use the development preview identity. `npm run validate:artifact` rechecks an existing build, and `npm run db:generate` generates SQL migrations after schema edits (it does not apply them to a database).
+`npm test` rebuilds before running the tests. `npm run db:generate` generates SQL migrations after schema edits; it does not apply them. The legacy `npm run install:ci` helper is Linux-only.
 
-## Self-hosting
+## Hosting and operations
 
-The owner plans to move to independent Cloudflare hosting. Follow the ordered [Cloudflare hosting preparation guide](docs/cloudflare-hosting.md) for the missing configuration, Access email-PIN integration, D1 migrations, R2, and smoke tests. This repository is not ready for a direct public deploy: the session-verification primitives exist, but the login flow that issues sessions is still missing. A GitHub push does not deploy the current Site. See also [operations](docs/operations.md).
-
-## Agent connections
-
-The optional remote MCP endpoint is disabled by default. See [agent setup and operator activation](docs/agent-mcp.md), the public `/agents` guide, and the [starter prompt](docs/agent-prompt.md).
+A GitHub push does not deploy. Deployment, migrations, secrets, and Access configuration are covered in the [Cloudflare hosting guide](docs/cloudflare-hosting.md) and [operations](docs/operations.md). The mobile shell is described in [mobile app](docs/mobile-app.md).
