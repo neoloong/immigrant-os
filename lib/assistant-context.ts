@@ -22,9 +22,10 @@ export const DATA_END = "<<<IMMIGRANT_OS_DATA_END>>>";
 // attached to this profile's plan items. Rule sources come from lib/rules.ts;
 // the three extra pages are general USCIS pages for red-line questions
 // (eligibility, processing time, finding legal help). HTTP checks on
-// 2026-12-05: green-card and find-legal-services returned 200;
-// egov.uscis.gov/processing-times returned 403 to curl (bot protection) and
-// is not claimed verified.
+// 2026-12-05: green-card and find-legal-services returned 200.
+// egov.uscis.gov/processing-times returns 403 to curl (bot protection only);
+// the coordinator read the page in a browser on 2026-12-05 and verified it is
+// the official USCIS "Check Case Processing Times" page.
 export const EXTRA_REFERENCE_SOURCES: Record<string, Source> = {
   greenCard: {
     label: "USCIS: Green Card",

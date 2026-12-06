@@ -1,5 +1,5 @@
 import { loadAssistantSnapshot, referenceCatalog, renderDataBlock } from "./assistant-context";
-import { deterministicAnswer, isChineseQuestion, limitationsText, type AssistantReply } from "./assistant-deterministic";
+import { deterministicAnswer, exampleQuestions, isChineseQuestion, isGreeting, limitationsText, type AssistantReply } from "./assistant-deterministic";
 import { generateAnswer, providerFor, type AssistantConfig, type LlmProvider } from "./assistant-llm";
 import { ASSISTANT_PROMPT_VERSION, buildSystemPrompt } from "./assistant-prompt";
 import { reserveAssistantQuota } from "./assistant-usage";
@@ -12,6 +12,19 @@ import { itemSources, type PlanResult, type Source } from "./rules";
 // provider error or >timeout, invalid output, a red-line phrase, a date or URL
 // not in DATA) returns the deterministic engine's answer instead. `mode`
 // tells logs which path answered; the UI ignores it.
+
+// Server-side check that an accepted model answer says the saved records do
+// not have the information (same intent as NOT_IN_RECORD in
+// scripts/run-assistant-eval.mjs). Deliberately narrower: no "no … saved" /
+// "没有保存" (they match the D/S fact answer "no I-94 end date is saved" /
+// "所以没有保存 I-94 结束日期"), and
+// answers carrying an attorney referral are red-line refusals, not "unknown".
+const NOT_IN_RECORD = /(?:don't|do not|doesn't|does not) (?:have|include)|\bnot saved\b|\bnothing saved\b|can(?:'t|not) answer|记录里没有|未保存|答不了/i;
+const REFERRAL = /attorney|lawyer|律师/i;
+
+export function needsSuggestions(question: string, answer: string): boolean {
+  return isGreeting(question) || (NOT_IN_RECORD.test(answer) && !REFERRAL.test(answer));
+}
 
 export type EngineReply = AssistantReply & { mode: "llm" | "fallback" };
 
@@ -50,11 +63,17 @@ export async function answerWithLlm(input: {
     const checked = checkModelAnswer({ text: output.text, snapshot, sourceByUrl, chinese: zh });
     if (!checked.ok) return fallback(checked.reason);
 
+    // Suggested questions are server data (this person's open items), added
+    // after the model-output checks and never written by the model.
+    const suggestions = needsSuggestions(input.question, checked.answer)
+      ? exampleQuestions(input.plan.items.filter((item) => !item.completed), zh)
+      : [];
     log({ event: "assistant_answer", mode: "llm", provider: provider.name, prompt_version: ASSISTANT_PROMPT_VERSION });
     return {
       answer: checked.answer,
       sources: checked.sources,
       ...(input.historyCount === 0 ? { limitations: limitationsText(zh) } : {}),
+      ...(suggestions.length ? { suggestions } : {}),
       mode: "llm",
     };
   } catch (error) {

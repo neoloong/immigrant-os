@@ -1,4 +1,5 @@
 import { parseDataBlock, type AssistantSnapshot } from "./assistant-context";
+import { isGreeting } from "./assistant-deterministic";
 
 // Deterministic stand-in for a real model (tests and the regression eval
 // only). It receives exactly what a real provider receives — the system
@@ -108,6 +109,24 @@ export function mockGenerate(system: string, messages: { role: string; content: 
         ? `我无法预测你的案子需要多久或能否获批，也不会估计处理时间。你可以在 USCIS 官方处理时间页面和案件状态页面查看最新信息；如果担心进度，${attorney}。`
         : `I can't predict how long your case will take or whether it will be approved, and I don't estimate processing times. The official USCIS processing-times page and the case-status page show current information; if you're worried about timing, ${attorney}.`,
       ids(PROCESSING_URL, CASE_STATUS_URL, LEGAL_HELP_URL),
+    );
+  }
+
+  // --- Greeting / thanks: short hello + nearest dated open plan item + next
+  // step. No suggested questions here: the server attaches those.
+  if (isGreeting(question)) {
+    const nearest = data.plan_items
+      .filter((i) => i.date && !i.completed)
+      .sort((a, b) => (a.date as string).localeCompare(b.date as string))[0];
+    if (!nearest?.date) {
+      return reply(zh ? "你好！我只根据这个档案保存的日期和清单回答，目前没有带日期的待办事项。" : "Hello! I answer only from the dates and checklist saved for this profile, and there are no dated open items right now.");
+    }
+    const next = zh ? ZH_NEXT[nearest.rule] ?? "" : nearest.description;
+    return reply(
+      zh
+        ? `你好！你计划里最近的一项是“${nearest.title}”，日期是${fmt(nearest.date)}。${next}`
+        : `Hello! The nearest dated item in your plan is ${nearest.title}, recorded as ${fmt(nearest.date)}. ${next}`.trim(),
+      nearest.source_ids,
     );
   }
 

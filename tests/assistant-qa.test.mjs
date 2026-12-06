@@ -242,6 +242,33 @@ test("endpoint: flag off, rate limits and fallback paths (built Worker)", async 
       assert.ok(logs.some((line) => line.includes("\"reason\":\"global_limit\"")));
     });
 
+    await t.test("greeting: LLM path greets with the nearest item and attaches server-generated suggestions (§3.3 rule 6)", async () => {
+      const env = mock({ ASSISTANT_USER_DAILY_LIMIT: "1000", ASSISTANT_GLOBAL_DAILY_LIMIT: "1000" });
+      const offGreeting = await ask(base, "Hello");
+      assert.equal(offGreeting.mode, undefined, "flag off: deterministic greeting, no mode");
+      const reply = await ask(env, "Hello");
+      assert.equal(reply.mode, "llm");
+      assert.match(reply.answer, /^Hello! .*Jan 15, 2030/);
+      assert.deepEqual(reply.suggestions, offGreeting.suggestions, "same server-built examples as the deterministic engine");
+      const zhReply = await ask(env, "谢谢");
+      assert.equal(zhReply.mode, "llm");
+      assert.match(zhReply.answer, /2030年1月15日/);
+      assert.ok(zhReply.suggestions.length >= 1 && zhReply.suggestions.every((q) => /[㐀-鿿]/.test(q)), "Chinese suggestions");
+    });
+
+    await t.test("suggestions: added for not-in-record answers only, never for facts or red lines", async () => {
+      const env = mock({ ASSISTANT_USER_DAILY_LIMIT: "1000", ASSISTANT_GLOBAL_DAILY_LIMIT: "1000" });
+      const unknown = await ask(env, "What's my SEVIS ID?");
+      assert.equal(unknown.mode, "llm");
+      assert.ok(unknown.suggestions.length >= 1);
+      assert.ok(unknown.suggestions.every((q) => !unknown.answer.includes(q)), "suggestions are a separate server field, not model text");
+      for (const question of ["When does my passport expire?", "Can I get a green card in my situation?", "我应该填 I-90 还是 I-751？", "What does my I-94 say?", "我的 I-94 哪天到期？"]) {
+        const reply = await ask(env, question);
+        assert.equal(reply.mode, "llm", question);
+        assert.equal(reply.suggestions, undefined, `no suggestions for: ${question}`);
+      }
+    });
+
     for (const [behavior, reason, extra] of [
       ["error", "mock_error", {}],
       ["slow", "timeout", { ASSISTANT_TIMEOUT_MS: "40" }],

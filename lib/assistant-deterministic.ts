@@ -77,7 +77,9 @@ function nextStep(item: PlanItem, zh: boolean): string {
   return item.description;
 }
 
-function exampleQuestions(items: PlanItem[], zh: boolean): string[] {
+// Example questions built from this person's actual open items. Server-side
+// only: the LLM path attaches these too (never model-written suggestions).
+export function exampleQuestions(items: PlanItem[], zh: boolean): string[] {
   const out: string[] = [];
   for (const example of EXAMPLES) {
     if (items.some(example.match)) out.push(zh ? example.zh : example.en);
@@ -98,6 +100,15 @@ export function isChineseQuestion(question: string): boolean {
 }
 
 // Attached by the server (never by a model) to the first answer of a session.
+// Greeting / thanks detection shared by the deterministic engine and the LLM
+// path (which attaches server-generated suggestions to greeting answers).
+export function isGreeting(question: string): boolean {
+  return (
+    /^(ni\s*hao|nin\s*hao|你好|您好|哈喽|哈啰|嗨|hello|hi|hey|谢谢|多谢|感谢|thanks|thank you)/i.test(question) &&
+    question.length <= 24
+  );
+}
+
 export function limitationsText(zh: boolean): string {
   return zh
     ? "仅提供一般行政信息，不构成法律建议，也不做资格判定。"
@@ -116,11 +127,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   let relevant: PlanItem[] = [];
   let suggestions: string[] | undefined;
 
-  const isGreeting =
-    /^(ni\s*hao|nin\s*hao|你好|您好|哈喽|哈啰|嗨|hello|hi|hey|谢谢|多谢|感谢|thanks|thank you)/i.test(question) &&
-    question.length <= 24;
-
-  if (isGreeting) {
+  if (isGreeting(question)) {
     relevant = nearest ? [nearest] : [];
     answer = zh
       ? `你好！我只能根据你保存的日期和清单回答。${nearest ? `你最近的一项是${fact(nearest, true)}。${nextStep(nearest, true)}` : "你可以问我任何已保存日期的问题。"}`
