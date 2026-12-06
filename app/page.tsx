@@ -9,8 +9,9 @@ import Icon from "./icon";
 import ExtensionView from "./extension-view";
 import { buildExtensionTimeline, extensionCalendarEvents } from "../lib/extension";
 import { calendarFile } from "../lib/calendar";
+import { familyColors, memberSummary, relationshipLabel, type MemberColor } from "../lib/family-members";
 
-type View = "plan" | "profiles" | "documents" | "cases" | "assistant" | "settings" | "extension";
+type View = "home" | "plan" | "documents" | "cases" | "assistant" | "settings" | "extension" | "family" | "member";
 type SavedDocument = { id: string; profileId?: string; kind: string; caseId?: string | null; filename: string; mimeType: string; sizeBytes: number; uploadedAt: string };
 type TrackedCase = { id: string; profileId?: string; receiptNumber: string; formType: string; nickname: string; category?: string; filedDate?: string | null; statusText: string; statusSource?: string; lastCheckedAt: string | null; createdAt: string };
 type CaseEvent = { id: string; statusText: string; source: string; createdAt: string };
@@ -41,13 +42,14 @@ const STAGES: { id: LifecycleStage; label: string; short: string }[] = [
   { id: "CITIZENSHIP", label: "Citizenship", short: "Naturalization" },
 ];
 
+// Five business tabs, all scoped to the family member currently being viewed.
+// Settings and Family members are secondary pages reached from the gear / the switcher.
 const NAV: { id: View; label: string; short: string; icon: string }[] = [
-  { id: "plan", label: "Action plan", short: "Plan", icon: "plan" },
-  { id: "profiles", label: "Family", short: "Family", icon: "users" },
-  { id: "documents", label: "Documents", short: "Docs", icon: "file" },
+  { id: "home", label: "Home", short: "Home", icon: "home" },
   { id: "cases", label: "Cases", short: "Cases", icon: "case" },
-  { id: "assistant", label: "Connect assistant", short: "Assistant", icon: "spark" },
-  { id: "settings", label: "Settings", short: "Settings", icon: "gear" },
+  { id: "documents", label: "Documents", short: "Docs", icon: "file" },
+  { id: "plan", label: "Action plan", short: "Plan", icon: "plan" },
+  { id: "assistant", label: "Assistant", short: "Assistant", icon: "spark" },
 ];
 
 // Plain-language names for status codes. The same wording is used in the form dropdowns,
@@ -67,19 +69,18 @@ function describeProfile(item: ImmigrationProfile) {
   return showStatus ? `${stage} · ${statusLabel(item.statusSubtype)}` : stage;
 }
 
-type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; familyDocuments: SavedDocument[] };
+type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[] };
 type ToastState = { message: string; tone: "success" | "error" };
 type Notify = (message: string, tone?: ToastState["tone"]) => void;
 
 async function loadWorkspace(targetId: string | null): Promise<Workspace> {
   const query = targetId ? `?profileId=${encodeURIComponent(targetId)}` : "";
-  const [profileData, planData, documentData, caseData, allCaseData, allDocData] = await Promise.all([
+  const [profileData, planData, documentData, caseData, allCaseData] = await Promise.all([
     api<{ profile: ImmigrationProfile | null; profiles?: ImmigrationProfile[] }>(`/api/profile${query}`),
     api<{ plan: PlanResult | null }>(`/api/plan${query}`),
     api<{ documents: SavedDocument[] }>(`/api/documents${query}`),
     api<{ cases: TrackedCase[] }>(`/api/cases${query}`),
     api<{ cases: TrackedCase[] }>("/api/cases?scope=all"),
-    api<{ documents: SavedDocument[] }>("/api/documents?scope=all"),
   ]);
   return {
     profile: profileData.profile,
@@ -88,12 +89,13 @@ async function loadWorkspace(targetId: string | null): Promise<Workspace> {
     documents: documentData.documents,
     cases: caseData.cases,
     familyCases: allCaseData.cases,
-    familyDocuments: allDocData.documents,
   };
 }
 
 export default function Home() {
-  const [view, setView] = useState<View>("plan");
+  const [view, setView] = useState<View>("home");
+  const [familyReturn, setFamilyReturn] = useState<View>("home");
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [profile, setProfile] = useState<ImmigrationProfile | null>(null);
   const [profiles, setProfiles] = useState<ImmigrationProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
@@ -101,7 +103,6 @@ export default function Home() {
   const [documents, setDocuments] = useState<SavedDocument[]>([]);
   const [cases, setCases] = useState<TrackedCase[]>([]);
   const [familyCases, setFamilyCases] = useState<TrackedCase[]>([]);
-  const [familyDocuments, setFamilyDocuments] = useState<SavedDocument[]>([]);
   const [docCaseFilter, setDocCaseFilter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -126,7 +127,6 @@ export default function Home() {
     setDocuments(data.documents);
     setCases(data.cases);
     setFamilyCases(data.familyCases);
-    setFamilyDocuments(data.familyDocuments);
     return data.profile?.id ?? null;
   };
 
@@ -145,7 +145,7 @@ export default function Home() {
         try {
           const data = await loadWorkspace(null);
           const loadedId = applyWorkspace(data);
-          if (data.profile) notify(`That profile is no longer available, so you are now viewing ${profileLabel(data.profile, data.profiles.indexOf(data.profile))}.`, "error");
+          if (data.profile) notify(`That family member is no longer available, so you are now viewing ${profileLabel(data.profile, data.profiles.indexOf(data.profile))}.`, "error");
           return loadedId;
         } catch (fallbackError) {
           setFatalError(fallbackError instanceof Error ? fallbackError.message : message);
@@ -175,8 +175,8 @@ export default function Home() {
   const selectProfile = async (nextProfileId: string) => {
     if (!nextProfileId || nextProfileId === profile?.id || switchingTo) return;
     const chosenIndex = profiles.findIndex((item) => item.id === nextProfileId);
-    const chosenLabel = chosenIndex >= 0 ? profileLabel(profiles[chosenIndex], chosenIndex) : "that profile";
-    const currentLabel = profile ? profileLabel(profile, profiles.indexOf(profile)) : "your current profile";
+    const chosenLabel = chosenIndex >= 0 ? profileLabel(profiles[chosenIndex], chosenIndex) : "that family member";
+    const currentLabel = profile ? profileLabel(profile, profiles.findIndex((item) => item.id === profile.id)) : "the current family member";
     setSwitchingTo(nextProfileId);
     try {
       const data = await loadWorkspace(nextProfileId);
@@ -202,25 +202,13 @@ export default function Home() {
     go("documents");
   };
 
-  const handleRenameProfile = async (id: string, displayName: string) => {
-    try {
-      await api("/api/profile", {
-        method: "PATCH",
-        body: JSON.stringify({ profileId: id, displayName }),
-      });
-      await refresh(activeProfileId);
-      notify("Profile renamed.");
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Unable to rename profile.", "error");
-      throw error;
-    }
-  };
-
-  const handleDeleteProfile = async (target: ImmigrationProfile) => {
-    if (!target.id || target.isPrimary || profiles.length <= 1) return;
-    const label = target.displayName || "this profile";
-    if (!window.confirm(`Delete profile "${label}" and its saved documents, cases, and completed tasks? This cannot be undone.`)) {
-      return;
+  // Removing a member keeps the existing confirm-then-delete flow. If the person being
+  // viewed is removed, the view falls back to the account holder the server returns.
+  const handleDeleteProfile = async (target: ImmigrationProfile): Promise<boolean> => {
+    if (!target.id || target.isPrimary || profiles.length <= 1) return false;
+    const label = target.displayName || "this family member";
+    if (!window.confirm(`Remove ${label} from your family members, with their saved documents, cases, and completed tasks? This cannot be undone.`)) {
+      return false;
     }
     try {
       const result = await api<{ profile: ImmigrationProfile | null; profiles: ImmigrationProfile[] }>(
@@ -230,9 +218,11 @@ export default function Home() {
       const nextId = activeProfileId === target.id ? (result.profile?.id ?? null) : activeProfileId;
       setActiveProfileId(nextId);
       await refresh(nextId);
-      notify(`Profile "${label}" deleted.`);
+      notify(`${label} removed from your family members.`);
+      return true;
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Unable to delete profile.", "error");
+      notify(error instanceof Error ? error.message : "Unable to remove this family member.", "error");
+      return false;
     }
   };
 
@@ -247,11 +237,12 @@ export default function Home() {
         <Onboarding
           mode="add"
           onCancel={() => setAddingProfile(false)}
-          onSaved={(createdId) => {
+          onSaved={() => {
             setAddingProfile(false);
             setLoading(true);
-            void refresh(createdId ?? null);
-            notify("Profile added and action plan calculated.");
+            // Adding someone is a management action: who you're viewing stays the same.
+            void refresh(activeProfileId);
+            notify("Family member added. Use “Switch who you’re viewing” to see their plan.");
           }}
         />
         {toastNode}
@@ -259,56 +250,87 @@ export default function Home() {
     );
   }
 
-  const profileList = profiles.length ? profiles : [profile];
-  const person = personFor(profile, profileList.indexOf(profile));
+  const profileList = pinPrimary(profiles.length ? profiles : [profile]);
+  const colors = familyColors(profileList);
+  const activeIndex = Math.max(0, profileList.findIndex((item) => item.id === profile.id));
+  const person = personFor(profile, activeIndex);
+  const primary = profileList.find((item) => item.isPrimary) ?? profileList[0];
+  const editingIndex = editingMemberId ? profileList.findIndex((item) => item.id === editingMemberId) : -1;
+  const editingMember = editingIndex >= 0 ? profileList[editingIndex] : null;
   const go = (next: View) => { setView(next); window.scrollTo({ top: 0 }); };
+  // Both entries (Settings and the switcher's "Manage family members") land on the same page;
+  // Back returns to wherever the user came from.
+  const openFamily = () => { if (view !== "family" && view !== "member") setFamilyReturn(view); go("family"); };
+  const navButtons = (compact: boolean) => NAV.map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}><Icon name={item.icon} size={compact ? 20 : 18} /><span>{compact ? item.short : item.label}</span></button>);
 
   return (
     <main className="app-shell">
-      <header className="app-nav">
-        <div className="app-nav-inner">
-          <button type="button" className="brand-button" onClick={() => go("plan")} aria-label="Immigrant OS — go to action plan"><Brand /></button>
-          <nav className="primary-nav" aria-label="Main navigation">
-            {NAV.map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}><Icon name={item.icon} size={18} /><span>{item.label}</span></button>)}
-          </nav>
-          <ProfileSwitcher
+      {/* Desktop: left sidebar (switcher on top, five tabs, Settings at the bottom).
+          Phone: the same element is the top bar (switcher left, Settings gear right). */}
+      <aside className="app-sidebar">
+        <div className="app-sidebar-inner">
+          <FamilySwitcher
             profiles={profileList}
+            colors={colors}
             active={profile}
+            familyCases={familyCases}
             switchingTo={switchingTo}
             onSelect={(id) => void selectProfile(id)}
-            onAdd={() => setAddingProfile(true)}
-            onManage={() => go("profiles")}
-            onEdit={() => setProfileOpen(true)}
+            onManage={openFamily}
           />
+          <nav className="primary-nav" aria-label="Main navigation">{navButtons(false)}</nav>
+          <button type="button" className={`settings-entry ${view === "settings" ? "active" : ""}`} aria-current={view === "settings" ? "page" : undefined} aria-label="Settings" onClick={() => go("settings")}><Icon name="gear" size={20} /><span>Settings</span></button>
         </div>
-      </header>
+      </aside>
 
-      <section className="workspace" aria-busy={switchingTo ? true : undefined}>
-        {view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} familyCases={familyCases} profiles={profiles} onOpenCase={(id) => void openCase(id)} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
-        {view === "profiles" && (
-          <ProfilesView
-            profiles={profileList}
-            activeProfileId={profile.id}
-            person={person}
-            switchingTo={switchingTo}
-            onSelectProfile={(id) => void selectProfile(id)}
-            onShowPlan={() => go("plan")}
-            onAddProfile={() => setAddingProfile(true)}
-            familyCases={familyCases}
-            familyDocuments={familyDocuments}
-            onOpenCase={(id) => void openCase(id)}
-            onRenameProfile={handleRenameProfile}
-            onDeleteProfile={handleDeleteProfile}
-          />
+      <div className="app-main">
+        {!profile.isPrimary && (
+          <div className="viewing-bar" role="status" style={colorVars(colors[activeIndex])} data-testid="viewing-bar">
+            <span className="viewing-dot" aria-hidden="true" />
+            <span className="viewing-text">You’re viewing <b>{person.name}</b>’s ({relationshipLabel(profile).toLowerCase()}) records</span>
+            <button type="button" disabled={!!switchingTo || !primary.id} onClick={() => { if (primary.id) void selectProfile(primary.id); }}>Back to me</button>
+          </div>
         )}
-        {view === "documents" && <DocumentsView key={profile.id ?? "primary"} profileId={profile.id} profile={profile} person={person} documents={documents} cases={cases} caseFilter={docCaseFilter} onFilterConsumed={() => setDocCaseFilter(null)} onChanged={async () => { await refresh(); }} notify={notify} />}
-        {view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
-        {view === "assistant" && <AssistantView key={profile.id ?? "primary"} profileId={profile.id} person={person} plan={plan} />}
-        {view === "extension" && <ExtensionView key={profile.id ?? "primary"} profile={profile} person={person} onBack={() => go("plan")} onEdit={() => setProfileOpen(true)} notify={notify} />}
-        {view === "settings" && <SettingsPage profile={profile} person={person} onEdit={() => setProfileOpen(true)} onManageProfiles={() => go("profiles")} />}
-      </section>
 
-      <nav className="bottom-nav" aria-label="Main navigation">{NAV.map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}><Icon name={item.icon} /><span>{item.short}</span></button>)}</nav>
+        <section className="workspace" aria-busy={switchingTo ? true : undefined}>
+          {view === "home" && <HomeView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} onNavigate={go} />}
+          {view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} familyCases={familyCases} profiles={profiles} onOpenCase={(id) => void openCase(id)} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
+          {view === "documents" && <DocumentsView key={profile.id ?? "primary"} profileId={profile.id} profile={profile} person={person} documents={documents} cases={cases} caseFilter={docCaseFilter} onFilterConsumed={() => setDocCaseFilter(null)} onChanged={async () => { await refresh(); }} notify={notify} />}
+          {view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
+          {view === "assistant" && <AssistantView key={profile.id ?? "primary"} profileId={profile.id} person={person} plan={plan} />}
+          {view === "extension" && <ExtensionView key={profile.id ?? "primary"} profile={profile} person={person} onBack={() => go("plan")} onEdit={() => setProfileOpen(true)} notify={notify} />}
+          {view === "settings" && <SettingsPage memberCount={profileList.length} onManageFamily={openFamily} />}
+          {view === "family" && (
+            <FamilyMembersView
+              profiles={profileList}
+              colors={colors}
+              onBack={() => go(familyReturn)}
+              onAdd={() => setAddingProfile(true)}
+              onEdit={(id) => { setEditingMemberId(id); go("member"); }}
+            />
+          )}
+          {view === "member" && (editingMember ? (
+            <MemberDetailsView
+              key={editingMember.id}
+              member={editingMember}
+              index={editingIndex}
+              color={colors[editingIndex]}
+              canDelete={!editingMember.isPrimary && profileList.length > 1}
+              onBack={() => go("family")}
+              onSaved={async () => {
+                await refresh(activeProfileId);
+                notify("Details saved. The action plan has been recalculated.");
+                go("family");
+              }}
+              onDelete={async () => {
+                if (await handleDeleteProfile(editingMember)) { setEditingMemberId(null); go("family"); }
+              }}
+            />
+          ) : <FamilyMembersView profiles={profileList} colors={colors} onBack={() => go(familyReturn)} onAdd={() => setAddingProfile(true)} onEdit={(id) => { setEditingMemberId(id); go("member"); }} />)}
+        </section>
+      </div>
+
+      <nav className="bottom-nav" aria-label="Main navigation">{navButtons(true)}</nav>
 
       {profileOpen && (
         <ProfileDialog
@@ -322,7 +344,7 @@ export default function Home() {
           onSaved={async () => {
             setProfileOpen(false);
             await refresh();
-            notify("Profile saved and action plan recalculated.");
+            notify("Details saved and action plan recalculated.");
           }}
         />
       )}
@@ -331,18 +353,36 @@ export default function Home() {
   );
 }
 
-function ProfileSwitcher({ profiles, active, switchingTo, onSelect, onAdd, onManage, onEdit }: {
+function colorVars(color: MemberColor) { return { "--member": color.strong, "--member-soft": color.soft } as React.CSSProperties; }
+function MemberAvatar({ name, color, size }: { name: string; color: MemberColor; size?: "sm" | "lg" }) {
+  return <span className={`avatar member-avatar${size ? ` ${size}` : ""}`} style={colorVars(color)} aria-hidden="true">{initials(name)}</span>;
+}
+// The account holder is always listed first; everyone else keeps the order they were added.
+function pinPrimary(list: ImmigrationProfile[]) { return [...list].sort((a, b) => Number(!!b.isPrimary) - Number(!!a.isPrimary)); }
+function casesFor(familyCases: TrackedCase[], item: ImmigrationProfile) {
+  const itemId = item.id ?? "";
+  return familyCases.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary));
+}
+
+// "Who am I looking at" is global context: one switcher, same place on every page.
+// Choosing someone closes the panel and reloads the current page for that person;
+// the panel never holds sign-out or edit/delete controls.
+function FamilySwitcher({ profiles, colors, active, familyCases, switchingTo, onSelect, onManage }: {
   profiles: ImmigrationProfile[];
+  colors: MemberColor[];
   active: ImmigrationProfile;
+  familyCases: TrackedCase[];
   switchingTo: string | null;
   onSelect: (id: string) => void;
-  onAdd: () => void;
   onManage: () => void;
-  onEdit: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [todos, setTodos] = useState<Record<string, number>>({});
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const headingId = useId();
+  const profileKey = profiles.map((item) => item.id ?? "").join(",");
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent | TouchEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
@@ -350,7 +390,7 @@ function ProfileSwitcher({ profiles, active, switchingTo, onSelect, onAdd, onMan
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("touchstart", onPointer);
     document.addEventListener("keydown", onKey);
-    rootRef.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
+    (rootRef.current?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true]") ?? rootRef.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
     return () => {
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("touchstart", onPointer);
@@ -358,56 +398,83 @@ function ProfileSwitcher({ profiles, active, switchingTo, onSelect, onAdd, onMan
     };
   }, [open]);
 
+  // To-do counts for the one-line summaries: open actions inside their window
+  // (the same "keep in view" count the action plan shows), loaded when the panel opens.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const today = localToday();
+    void Promise.allSettled(profiles.filter((item) => item.id).map(async (item) => {
+      const data = await api<{ plan: PlanResult | null }>(`/api/plan?profileId=${encodeURIComponent(item.id as string)}`);
+      const groups = segmentPlan(data.plan?.items ?? [], today);
+      return [item.id as string, groups.attention.length + groups.coming.length] as const;
+    })).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, number> = {};
+      for (const result of results) if (result.status === "fulfilled") next[result.value[0]] = result.value[1];
+      setTodos(next);
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, profileKey]);
+
   const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
-    const items = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? []);
+    const items = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? []);
     const index = items.indexOf(document.activeElement as HTMLElement);
     const next = event.key === "ArrowDown" ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
     items[next]?.focus();
   };
 
-  const activeIndex = profiles.findIndex((item) => item.id === active.id);
+  const activeIndex = Math.max(0, profiles.findIndex((item) => item.id === active.id));
   const activeName = profileLabel(active, activeIndex);
-  const activePerson = personFor(active, activeIndex);
-  const pending = switchingTo ? profiles.find((item) => item.id === switchingTo) : undefined;
-  const close = (then: () => void) => () => { setOpen(false); then(); };
+  const activeRelationship = relationshipLabel(active);
+  const pendingIndex = switchingTo ? profiles.findIndex((item) => item.id === switchingTo) : -1;
+  const close = () => { setOpen(false); triggerRef.current?.focus(); };
 
   return <div className="switcher" ref={rootRef}>
-    <button ref={triggerRef} type="button" className={`switcher-trigger ${open ? "open" : ""}`} aria-haspopup="menu" aria-expanded={open} aria-label={`Viewing ${activeName}. Switch family member`} onClick={() => setOpen((value) => !value)}>
-      <span className="avatar">{initials(active.displayName)}</span>
-      <span className="switcher-text"><small>{pending ? "Switching…" : "Viewing"}</small><strong>{pending ? profileLabel(pending, profiles.indexOf(pending)) : activeName}</strong></span>
+    <button ref={triggerRef} type="button" className={`switcher-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Viewing ${activeName} (${activeRelationship}). Switch who you’re viewing`} onClick={() => setOpen((value) => !value)}>
+      <MemberAvatar name={active.displayName} color={colors[activeIndex]} />
+      <span className="switcher-text"><strong>{pendingIndex >= 0 ? `Switching to ${profileLabel(profiles[pendingIndex], pendingIndex)}…` : activeName}</strong><small>{activeRelationship}<span className="switcher-stage"> · {stageLabel(active.lifecycleStage)}</span></small></span>
       <Icon name="chevronDown" size={16} />
     </button>
-    {open && <div className="switcher-menu" role="menu" aria-label="Family" onKeyDown={moveFocus}>
-      <p className="switcher-menu-label">Family</p>
-      {profiles.map((item, idx) => {
-        const isActive = item.id === active.id;
-        return <button type="button" role="menuitemradio" aria-checked={isActive} key={item.id ?? idx} className={isActive ? "current" : ""} disabled={!!switchingTo} onClick={close(() => { if (item.id && !isActive) onSelect(item.id); })}>
-          <span className="avatar">{initials(item.displayName)}</span>
-          <span className="switcher-item-text"><strong>{profileLabel(item, idx)}{item.isPrimary ? <em> · You</em> : null}</strong><small>{describeProfile(item)}</small></span>
-          {isActive && <Icon name="check" size={18} />}
-        </button>;
-      })}
-      <div className="switcher-divider" role="separator" />
-      <button type="button" role="menuitem" onClick={close(onEdit)}><Icon name="edit" size={18} /><span>Edit {activePerson.possessive} details</span></button>
-      <button type="button" role="menuitem" onClick={close(onAdd)}><Icon name="plus" size={18} /><span>Add a family member</span></button>
-      <button type="button" role="menuitem" onClick={close(onManage)}><Icon name="users" size={18} /><span>Manage family</span></button>
-      <div className="switcher-divider" role="separator" />
-      <form action="/auth/logout" method="post"><button type="submit" role="menuitem"><Icon name="logout" size={18} /><span>Sign out</span></button></form>
-    </div>}
+    {open && <>
+      <div className="switcher-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
+      <div className="switcher-panel" role="dialog" aria-labelledby={headingId}>
+        <span className="sheet-handle" aria-hidden="true" />
+        <div className="switcher-head">
+          <p className="switcher-menu-label" id={headingId}>Switch who you’re viewing</p>
+          <button type="button" className="switcher-close" aria-label="Close" onClick={close}><Icon name="close" size={18} /></button>
+        </div>
+        <div className="switcher-menu" role="menu" aria-labelledby={headingId} onKeyDown={moveFocus}>
+          {profiles.map((item, idx) => {
+            const isActive = item.id === active.id;
+            return <button type="button" role="menuitemradio" aria-checked={isActive} key={item.id ?? idx} className={isActive ? "current" : ""} disabled={!!switchingTo} onClick={() => { setOpen(false); if (item.id && !isActive) onSelect(item.id); }}>
+              <MemberAvatar name={item.displayName} color={colors[idx]} />
+              <span className="switcher-item-text"><strong>{profileLabel(item, idx)} <span className="rel-tag">{relationshipLabel(item)}</span></strong><small>{memberSummary(casesFor(familyCases, item).length, item.id && item.id in todos ? todos[item.id] : null)}</small></span>
+              {isActive && <Icon name="check" size={18} />}
+            </button>;
+          })}
+          <div className="switcher-divider" role="separator" />
+          <button type="button" role="menuitem" className="switcher-manage" onClick={() => { setOpen(false); onManage(); }}><Icon name="gear" size={18} /><span>Manage family members</span><Icon name="chevron" size={16} /></button>
+        </div>
+      </div>
+    </>}
   </div>;
 }
 
-function SettingsPage({ profile, person, onEdit, onManageProfiles }: { profile: ImmigrationProfile; person: Person; onEdit: () => void; onManageProfiles: () => void }) {
+// Account-holder settings: family members, the signed-in account and sign-out.
+function SettingsPage({ memberCount, onManageFamily }: { memberCount: number; onManageFamily: () => void }) {
+  const others = memberCount - 1;
   return <div className="page settings-page">
-    <section className="page-intro"><div><p className="eyebrow">Settings</p><h1>{person.possessiveCap} settings</h1><p>Edit {person.isSelf ? "your" : person.possessive} immigration details, or manage your account.</p></div></section>
+    <section className="page-intro"><div><p className="eyebrow">Settings</p><h1>Settings</h1><p>Manage your family members and your signed-in account.</p></div></section>
     <section className="settings-card">
-      <div><h2>{person.possessiveCap} profile details</h2><p>{describeProfile(profile)}. The dates saved here build {person.isSelf ? "your" : person.possessive} action plan.</p></div>
-      <div className="settings-actions"><button type="button" className="primary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button type="button" className="secondary" onClick={onManageProfiles}><Icon name="users" /> Manage profiles</button></div>
+      <div><h2>Family members</h2><p>{others > 0 ? `You and ${others} family member${others === 1 ? "" : "s"}.` : "Just you so far."} Add someone, or update a member’s details.</p></div>
+      <div className="settings-actions"><button type="button" className="secondary" onClick={onManageFamily}><Icon name="users" /> Manage family members</button></div>
     </section>
     <section className="settings-card">
-      <div><h2>Account</h2><p>Your files and records are private to your signed-in account. Signing out ends the session for every profile in this account.</p></div>
+      <div><h2>Account</h2><p>Your files and records are private to your signed-in account. Signing out ends the session for every family member in this account.</p></div>
       <div className="settings-actions"><form action="/auth/logout" method="post"><button type="submit" className="secondary"><Icon name="logout" /> Sign out</button></form></div>
     </section>
     <p className="legal-note">ImmigrantOS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
@@ -476,7 +543,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
   const missingCard = missing.length ? <section className="missing-card"><div className="missing-icon"><Icon name="alert" /></div><div><h2>{missing.length} date{s(missing.length)} missing from {whose} plan</h2><p>Some actions can’t be shown until these are saved.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button onClick={onEdit}>Add missing dates <Icon name="arrow" /></button></div></section> : null;
 
   return <div className="page plan-page">
-    <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `Viewing ${person.possessive} plan`}</h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
+    <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? "Your action plan" : `${person.possessiveCap} action plan`}</h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
     {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
       <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} tracked with USCIS</span></div>
@@ -548,96 +615,133 @@ function TagRow({ item }: { item: PlanItem }) {
   return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{item.confidence === "preliminary" && !item.completed ? <span className="tag estimate" title="A suggested reminder date worked out from your dates, not a date shown on any document.">Suggested reminder</span> : null}</div>;
 }
 
-function ProfilesView({ profiles, activeProfileId, person, switchingTo, onSelectProfile, onShowPlan, onAddProfile, familyCases, familyDocuments, onOpenCase, onRenameProfile, onDeleteProfile }: {
-  profiles: ImmigrationProfile[];
-  activeProfileId?: string;
-  person: Person;
-  switchingTo: string | null;
-  onSelectProfile: (id: string) => void;
-  onShowPlan: () => void;
-  onAddProfile: () => void;
-  familyCases: TrackedCase[];
-  familyDocuments: SavedDocument[];
-  onOpenCase: (profileId: string) => void;
-  onRenameProfile: (id: string, displayName: string) => Promise<void>;
-  onDeleteProfile: (profile: ImmigrationProfile) => Promise<void>;
-}) {
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+// Home: a short summary of the person being viewed, linking into the full tabs.
+function HomeView({ profile, person, plan, documents, cases, onNavigate }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; onNavigate: (view: View) => void }) {
+  const groups = segmentPlan(plan?.items ?? [], localToday());
+  const upcoming = [...groups.attention, ...groups.coming];
+  const missing = plan?.missingFields ?? [];
+  const whose = person.isSelf ? "your" : person.possessive;
+  const s = (count: number) => count === 1 ? "" : "s";
+  return <div className="page home-page">
+    <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `${person.possessiveCap} overview`}</h1><p>{describeProfile(profile)}</p></div></section>
 
-  const submitRename = async (event: FormEvent, id: string) => {
-    event.preventDefault();
-    if (!renameDraft.trim()) return;
-    setBusy(true);
-    try {
-      await onRenameProfile(id, renameDraft.trim());
-      setRenamingId(null);
-      setRenameDraft("");
-    } finally {
-      setBusy(false);
-    }
-  };
+    <section className="home-card" aria-labelledby="home-cases">
+      <div className="home-card-head"><h2 id="home-cases">Cases ({cases.length})</h2><button type="button" className="mini-link" onClick={() => onNavigate("cases")}>All <Icon name="chevron" size={16} /></button></div>
+      {cases.length ? <ul className="home-list">{cases.slice(0, 3).map((item) => <li key={item.id}><button type="button" onClick={() => onNavigate("cases")}><span className="home-list-title">{item.nickname || caseCategoryLabel(item.category) || (item.formType ? `Form ${item.formType}` : "Case")}</span><span className="home-list-sub">···{item.receiptNumber.slice(-4)} · {item.statusText}</span></button></li>)}</ul>
+        : <p className="home-empty">No USCIS receipts saved for {person.isSelf ? "you" : person.name} yet.</p>}
+    </section>
 
-  return <div className="page">
-    <section className="page-intro"><div><p className="eyebrow">Family</p><h1>Family profiles</h1><p>You are viewing <strong>{person.name}</strong>. Each person keeps their own dates, documents, and receipts. Tap a person to view their plan, or rename a profile or add a family member.</p></div><div className="intro-actions"><button type="button" className="primary" onClick={onAddProfile}><Icon name="plus" /> Add a family member</button></div></section>
+    <section className="home-card" aria-labelledby="home-plan">
+      <div className="home-card-head"><h2 id="home-plan">Coming up ({upcoming.length})</h2><button type="button" className="mini-link" onClick={() => onNavigate("plan")}>All <Icon name="chevron" size={16} /></button></div>
+      {upcoming.length ? <ul className="home-list">{upcoming.slice(0, 3).map((item) => <li key={item.id}><button type="button" onClick={() => onNavigate("plan")}><span className="home-list-title">{item.dueDate ? `${month(item.dueDate)} ${day(item.dueDate)} · ` : ""}{item.title}</span><span className="home-list-sub">{timing(item).label}</span></button></li>)}</ul>
+        : missing.length ? <p className="home-empty">{missing.length} date{s(missing.length)} missing from {whose} plan. <button type="button" className="mini-link" onClick={() => onNavigate("plan")}>Add dates</button></p>
+        : <p className="home-empty">Nothing needs attention right now.</p>}
+    </section>
 
-    <div className="section-block">
-      <div className="profile-list">
-        {profiles.map((item, idx) => {
-          const itemId = item.id ?? "";
-          const isActive = activeProfileId === itemId;
-          const isRenaming = renamingId === itemId;
-          const canDelete = !item.isPrimary && profiles.length > 1;
-          // The whole card is the switch control (the pattern family apps use):
-          // tap a person to view their plan; the person already on screen goes
-          // to their action plan. Clicks on real controls inside the card
-          // (rename, delete, case links, the rename form) never trigger it.
-          const activate = () => {
-            if (!itemId || switchingTo || isRenaming) return;
-            if (isActive) onShowPlan();
-            else onSelectProfile(itemId);
-          };
-          const myCases = familyCases.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary));
-          const myKeyDocs = keyDocuments(familyDocuments.filter((entry) => (entry.profileId || "") === itemId || (!entry.profileId && !!item.isPrimary)));
-          return <article
-            className={`profile-card ${isActive ? "current" : ""}${itemId ? " clickable" : ""}`}
-            key={itemId || `${item.displayName}-${idx}`}
-            role={itemId ? "button" : undefined}
-            tabIndex={itemId ? 0 : undefined}
-            aria-label={itemId ? (isActive ? `${profileLabel(item, idx)} — you are viewing this person. Go to their action plan` : `View ${profileLabel(item, idx)}’s action plan`) : undefined}
-            onClick={(event) => {
-              if ((event.target as HTMLElement).closest("button, a, input, textarea, select, form")) return;
-              activate();
-            }}
-            onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); }
-            }}
-          >
-            <span className="avatar">{initials(item.displayName)}</span>
-            <div className="profile-card-body">
-              <h3>{profileLabel(item, idx)} {item.isPrimary ? <span className="tag neutral">You</span> : null} {isActive ? <span className="tag accent">Viewing now</span> : null}</h3>
-              <p>{describeProfile(item)}</p>
-              {myCases.length ? <ul className="profile-cases">{myCases.slice(0, 3).map((entry) => <li key={entry.id}><button type="button" className="mini-link" onClick={() => onOpenCase(itemId)}>{caseCategoryLabel(entry.category) || (entry.formType ? `Form ${entry.formType}` : "Case")} · {entry.statusText}</button></li>)}</ul> : null}
-              {myKeyDocs.length ? <p className="profile-keydocs">Key files: {myKeyDocs.map((entry) => entry.label).join(" · ")}</p> : null}
-              {item.isPrimary && profiles.length > 1 ? <p className="profile-card-note">This is your own profile, so it can’t be deleted. You can rename it or edit its details.</p> : null}
-              {isRenaming && <form className="inline-rename-form" onSubmit={(event) => void submitRename(event, itemId)}>
-                <input value={renameDraft} maxLength={100} onChange={(event) => setRenameDraft(event.target.value)} placeholder="Name (e.g. spouse, child)" required aria-label="New profile name" />
-                <button type="submit" className="primary" disabled={busy || !renameDraft.trim()}>Save</button>
-                <button type="button" className="secondary" onClick={() => { setRenamingId(null); setRenameDraft(""); }}>Cancel</button>
-              </form>}
-            </div>
-            <div className="profile-card-actions">
-              {itemId && switchingTo === itemId ? <span className="tag accent">Switching…</span> : !isActive && itemId ? <span className="profile-card-go" aria-hidden="true"><Icon name="arrow" /></span> : null}
-              {itemId && !isRenaming && <button type="button" className="secondary" onClick={() => { setRenamingId(itemId); setRenameDraft(item.displayName || ""); }}>Rename</button>}
-              {itemId && canDelete && <button type="button" className="secondary danger-text" disabled={busy} onClick={() => void onDeleteProfile(item)}>Delete</button>}
-            </div>
-          </article>;
-        })}
-      </div>
-    </div>
+    <section className="quick-grid home-quick">
+      <button type="button" className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button>
+      <button type="button" className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add a first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button>
+    </section>
+
+    <p className="legal-note">ImmigrantOS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
+}
+
+// Dates shown in the family roster: only those the member's current stage uses (same fields as the edit form).
+const STAGE_DATE_FIELDS: Record<LifecycleStage, [keyof ImmigrationProfile, string][]> = {
+  F1: [["programEndDate", "Program ends"], ["i94ExpirationDate", "I-94 until"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+  H1B: [["i94ExpirationDate", "I-94 until"], ["visaExpirationDate", "Visa expires"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+  VISITOR: [["i94ExpirationDate", "I-94 until"], ["visaExpirationDate", "Visa expires"], ["passportExpirationDate", "Passport expires"]],
+  GREEN_CARD: [["priorityDate", "Priority date"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+  LPR: [["greenCardExpirationDate", "Green Card expires"], ["greenCardSince", "Resident since"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+  CITIZENSHIP: [["greenCardSince", "Resident since"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+};
+function keyDates(item: ImmigrationProfile) {
+  return (STAGE_DATE_FIELDS[item.lifecycleStage] ?? [])
+    .filter(([field]) => item[field])
+    .slice(0, 2)
+    .map(([field, label]) => `${label} ${fmtDate(item[field] as string)}`);
+}
+
+// "Family members": roster and details only. Tapping a member opens their details
+// for editing; it never changes who is being viewed.
+function FamilyMembersView({ profiles, colors, onBack, onAdd, onEdit }: {
+  profiles: ImmigrationProfile[];
+  colors: MemberColor[];
+  onBack: () => void;
+  onAdd: () => void;
+  onEdit: (id: string) => void;
+}) {
+  const row = (item: ImmigrationProfile) => {
+    const idx = profiles.indexOf(item);
+    const name = profileLabel(item, idx);
+    const dates = keyDates(item);
+    return <li key={item.id ?? idx}>
+      <button type="button" className="member-row" disabled={!item.id} onClick={() => { if (item.id) onEdit(item.id); }} aria-label={`Edit ${name}’s details`}>
+        <MemberAvatar name={item.displayName} color={colors[idx]} />
+        <span className="member-row-body">
+          <strong>{name}</strong>
+          <small>{relationshipLabel(item)} · {describeProfile(item)}</small>
+          <small className="member-meta">{dates.length ? dates.join(" · ") : "No key dates saved yet"}</small>
+          <small className="member-meta">Date of birth: Not recorded · A-Number: Not recorded</small>
+        </span>
+        <span className="member-row-edit">Edit <Icon name="chevron" size={16} /></span>
+      </button>
+    </li>;
+  };
+  const self = profiles.filter((item) => item.isPrimary);
+  const others = profiles.filter((item) => !item.isPrimary);
+  return <div className="page family-page">
+    <button type="button" className="back-link" onClick={onBack}><Icon name="back" size={18} /> Back</button>
+    <section className="page-intro"><div><p className="eyebrow">Settings</p><h1>Family members</h1></div><div className="intro-actions"><button type="button" className="primary" onClick={onAdd}><Icon name="plus" /> Add a family member</button></div></section>
+    <p className="family-note" data-testid="family-members-note"><Icon name="info" size={18} /><span>Manage each family member’s basic details here. To see someone’s cases, documents, or plan, use “Switch who you’re viewing” at the top left.</span></p>
+    {self.length ? <section className="section-block"><div className="section-heading"><div><h2>You (account holder)</h2></div></div><ul className="member-list">{self.map(row)}</ul></section> : null}
+    <section className="section-block"><div className="section-heading"><div><h2>Other family members ({others.length})</h2></div></div>
+      {others.length ? <ul className="member-list">{others.map(row)}</ul> : <p className="home-empty">No other family members yet. Use “Add a family member” to add a spouse, child, or parent.</p>}
+    </section>
+  </div>;
+}
+
+// "Member details": edit one member's saved fields. Saving never changes who is being viewed.
+function MemberDetailsView({ member, index, color, canDelete, onBack, onSaved, onDelete }: {
+  member: ImmigrationProfile;
+  index: number;
+  color: MemberColor;
+  canDelete: boolean;
+  onBack: () => void;
+  onSaved: () => Promise<void>;
+  onDelete: () => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<ImmigrationProfile>({ ...member });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const name = profileLabel(member, index);
+  const save = async (event: FormEvent) => {
+    event.preventDefault(); setSaving(true); setError("");
+    try { await api("/api/profile", { method: "PUT", body: JSON.stringify({ ...draft, profileId: member.id }) }); await onSaved(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to save details."); setSaving(false); }
+  };
+  return <div className="page member-page">
+    <button type="button" className="back-link" onClick={onBack}><Icon name="back" size={18} /> Family members</button>
+    <section className="page-intro member-intro"><MemberAvatar name={member.displayName} color={color} size="lg" /><div><p className="eyebrow">Member details</p><h1>{name}</h1><p>{relationshipLabel(member)} · Changes here update this member’s action plan. They don’t change who you’re viewing.</p></div></section>
+    <form className="settings-card member-form" onSubmit={save}>
+      <StageTabs draft={draft} setDraft={setDraft} />
+      {draft.lifecycleStage !== member.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}
+      <ProfileFields draft={draft} setDraft={setDraft} nameLabel={member.isPrimary ? "Your name" : "Name"} />
+      {error && <p className="form-error">{error}</p>}
+      <div className="dialog-actions"><button type="button" className="secondary" onClick={onBack}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save details"}</button></div>
+    </form>
+    <section className="danger-zone" aria-labelledby="danger-zone-title">
+      <h2 id="danger-zone-title">Remove from family members</h2>
+      {canDelete
+        ? <><p>Removes {name} and their saved documents, cases, and completed tasks. You’ll be asked to confirm. This cannot be undone.</p><button type="button" className="secondary danger-text" disabled={saving} onClick={() => void onDelete()}><Icon name="trash" /> Remove {name}</button></>
+        : <p>This is you, the account holder, so it can’t be removed.</p>}
+    </section>
+  </div>;
+}
+
+function StageTabs({ draft, setDraft }: { draft: ImmigrationProfile; setDraft: (profile: ImmigrationProfile) => void }) {
+  return <div className="stage-tabs">{STAGES.map((stage) => <button type="button" className={draft.lifecycleStage === stage.id ? "active" : ""} onClick={() => stage.id !== draft.lifecycleStage && setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis })} key={stage.id} aria-pressed={draft.lifecycleStage === stage.id}>{stage.label}<small>{stage.short}</small></button>)}</div>;
 }
 
 function DocumentsView({ profileId, profile, person, documents, cases, caseFilter, onFilterConsumed, onChanged, notify }: { profileId?: string; profile: ImmigrationProfile; person: Person; documents: SavedDocument[]; cases: TrackedCase[]; caseFilter: string | null; onFilterConsumed: () => void; onChanged: () => Promise<void>; notify: Notify }) {
@@ -939,7 +1043,7 @@ function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" 
     }
   };
 
-  return <main className="onboarding-shell"><header><Brand /><span>Private beta · General information only</span>{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family profile." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? "All optional. You can add the rest later." : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
+  return <main className="onboarding-shell"><header><Brand /><span>Private beta · General information only</span>{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? "All optional. You can add the rest later." : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
 }
 
 function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { profile: ImmigrationProfile; canDelete?: boolean; onDelete?: () => Promise<void>; onClose: () => void; onSaved: () => Promise<void> }) {
@@ -951,7 +1055,7 @@ function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { pro
     try { await api("/api/profile", { method: "PUT", body: JSON.stringify({ ...draft, profileId: profile.id }) }); await onSaved(); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to save profile."); setSaving(false); }
   };
-  return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><form className="profile-dialog" onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="profile-title"><div className="dialog-head"><div><p className="eyebrow">Edit details</p><h2 id="profile-title">{profile.displayName.trim() ? `${profile.displayName.trim()}’s details` : profile.isPrimary ? "Your details" : "Profile details"}</h2><p className="dialog-sub">Change the stage or dates. The action plan updates when you save.</p></div><button type="button" className="icon-action" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div><div className="stage-tabs">{STAGES.map((stage) => <button type="button" className={draft.lifecycleStage === stage.id ? "active" : ""} onClick={() => stage.id !== draft.lifecycleStage && setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis })} key={stage.id} aria-pressed={draft.lifecycleStage === stage.id}>{stage.label}<small>{stage.short}</small></button>)}</div>{draft.lifecycleStage !== profile.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}<ProfileFields draft={draft} setDraft={setDraft} nameLabel={profile.isPrimary ? "Your name" : "Name"} />{error && <p className="form-error">{error}</p>}<div className="dialog-actions">{canDelete && onDelete && <button type="button" className="secondary danger-text" onClick={() => void onDelete()} disabled={saving}>Delete profile</button>}<button type="button" className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save and update plan"}</button></div></form></div>;
+  return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><form className="profile-dialog" onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="profile-title"><div className="dialog-head"><div><p className="eyebrow">Edit details</p><h2 id="profile-title">{profile.displayName.trim() ? `${profile.displayName.trim()}’s details` : profile.isPrimary ? "Your details" : "Profile details"}</h2><p className="dialog-sub">Change the stage or dates. The action plan updates when you save.</p></div><button type="button" className="icon-action" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div><StageTabs draft={draft} setDraft={setDraft} />{draft.lifecycleStage !== profile.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}<ProfileFields draft={draft} setDraft={setDraft} nameLabel={profile.isPrimary ? "Your name" : "Name"} />{error && <p className="form-error">{error}</p>}<div className="dialog-actions">{canDelete && onDelete && <button type="button" className="secondary danger-text" onClick={() => void onDelete()} disabled={saving}>Delete profile</button>}<button type="button" className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save and update plan"}</button></div></form></div>;
 }
 
 // Where-to-find hints describe where a date is printed. They are not advice about what the date means.
@@ -1045,7 +1149,7 @@ function personFor(item: ImmigrationProfile, idx: number): Person {
   const label = profileLabel(item, idx);
   return { name: label, possessive: `${label}’s`, possessiveCap: `${label}’s`, isSelf, named: false };
 }
-function profileLabel(item: ImmigrationProfile, idx: number) { return item.displayName.trim() || (item.isPrimary ? "Primary profile" : `Profile ${idx + 1}`); }
+function profileLabel(item: ImmigrationProfile, idx: number) { return item.displayName.trim() || (item.isPrimary ? "You" : `Family member ${idx + 1}`); }
 function initials(name: string) { return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "IO"; }
 function month(value: string) { return new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`)).toUpperCase(); }
 function day(value: string) { return new Date(`${value}T12:00:00Z`).getUTCDate(); }
