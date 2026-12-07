@@ -5,8 +5,8 @@
 // screen is recognisable at a glance. The color is derived deterministically:
 // the account holder is always deep blue; a known relationship maps to its own
 // color; anyone else takes the next color from a fixed palette in the order the
-// members were added. Profiles have no relationship column today, so in
-// practice non-primary members rotate through the palette. A future stored
+// members were added. Members with a NULL relationship rotate through the
+// palette. A future stored
 // preference can be passed as `override` without changing any caller.
 
 export type MemberColor = { id: string; strong: string; soft: string };
@@ -25,6 +25,7 @@ const RELATIONSHIP_COLORS: Record<string, MemberColor> = {
   spouse: MEMBER_COLORS.amber,
   child: MEMBER_COLORS.teal,
   parent: MEMBER_COLORS.plum,
+  other: MEMBER_COLORS.rose,
 };
 
 // Rotation for members without a known relationship, in creation order.
@@ -53,7 +54,7 @@ export function familyColors(members: MemberLike[]): MemberColor[] {
   return members.map((member) => memberColor(member, member.isPrimary ? 0 : other++));
 }
 
-/** Relationship label shown next to a name. Profiles store no relationship, so others are "Family member". */
+/** Relationship label shown next to a name; NULL falls back to "Family member". */
 export function relationshipLabel(member: MemberLike): string {
   if (member.isPrimary) return "You";
   const value = member.relationship?.trim();

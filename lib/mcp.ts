@@ -140,6 +140,7 @@ async function executeTool(name: string, owner: string, args: Record<string, unk
         lifecycleStage: row.lifecycleStage,
         statusSubtype: row.statusSubtype,
         isPrimary: row.isPrimary,
+        relationship: row.relationship,
       })),
     };
   }

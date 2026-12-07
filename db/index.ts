@@ -17,6 +17,7 @@ export function ensureDatabase() {
         id text PRIMARY KEY NOT NULL,
         owner text NOT NULL,
         is_primary integer DEFAULT 0 NOT NULL,
+        relationship text,
         display_name text DEFAULT '' NOT NULL,
         lifecycle_stage text NOT NULL,
         status_subtype text DEFAULT '' NOT NULL,
