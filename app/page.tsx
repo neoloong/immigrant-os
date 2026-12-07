@@ -712,7 +712,7 @@ function MemberDetailsView({ member, index, color, canDelete, onBack, onSaved, o
   onSaved: () => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
-  const [draft, setDraft] = useState<ImmigrationProfile>({ ...member });
+  const [draft, setDraft] = useState<ImmigrationProfile>({ ...member, relationship: member.relationship ?? "other" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const name = profileLabel(member, index);
@@ -1021,7 +1021,7 @@ function AssistantView({ profileId, person, plan }: { profileId?: string; person
 }
 
 function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" | "add"; onCancel?: () => void; onSaved: (createdProfileId?: string) => void }) {
-  const [draft, setDraft] = useState<ImmigrationProfile>({ ...EMPTY_PROFILE });
+  const [draft, setDraft] = useState<ImmigrationProfile>({ ...EMPTY_PROFILE, isPrimary: mode === "initial", relationship: mode === "add" ? "other" : null });
   // No stage is preselected: the user picks one before the date fields and submit appear.
   const [stageChosen, setStageChosen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1047,7 +1047,7 @@ function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" 
 }
 
 function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { profile: ImmigrationProfile; canDelete?: boolean; onDelete?: () => Promise<void>; onClose: () => void; onSaved: () => Promise<void> }) {
-  const [draft, setDraft] = useState<ImmigrationProfile>({ ...profile });
+  const [draft, setDraft] = useState<ImmigrationProfile>({ ...profile, relationship: profile.relationship ?? "other" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const save = async (event: FormEvent) => {
@@ -1080,6 +1080,7 @@ function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or 
   const statusSelect = (label: string, hint: string) => <SelectField label={label} hint={hint} value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={(STATUS_OPTIONS[draft.lifecycleStage] ?? []).map((code): [string, string] => [code, statusLabel(code)])} />;
   return <div className={`profile-fields ${compact ? "compact" : ""}`}>
     <TextField className="span-2" label={nameLabel} hint={HINTS.name} value={draft.displayName} placeholder={namePlaceholder} onChange={(value) => field("displayName", value)} />
+    {!draft.isPrimary && <SelectField label="Relationship" hint="Relationship to you" value={draft.relationship ?? "other"} onChange={(value) => field("relationship", value)} options={[["spouse", "Spouse"], ["child", "Child"], ["parent", "Parent"], ["other", "Other"]]} />}
     {draft.lifecycleStage === "F1" && <>{statusSelect("Current F-1 stage", HINTS.f1Stage)}<SelectField label="What your I-94 shows" hint={HINTS.admission} value={draft.admissionBasis} onChange={(value) => field("admissionBasis", value)} options={[["DS_TRANSITION", "“D/S” (no end date)"], ["FIXED_DATE", "A specific end date"]]} /><DateField label="I-20 program end date" hint={HINTS.programEnd} value={draft.programEndDate} onChange={(value) => field("programEndDate", value)} />{draft.admissionBasis === "FIXED_DATE" && <DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} />}{draft.statusSubtype !== "STUDENT" && <DateField label="Work permit (EAD) expires" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}</>}
     {draft.lifecycleStage === "H1B" && <>{statusSelect("Status", HINTS.h1bStatus)}<DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
     {draft.lifecycleStage === "VISITOR" && <><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}

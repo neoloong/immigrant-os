@@ -128,6 +128,7 @@ export async function saveProfile(
       id,
       owner,
       isPrimary,
+      relationship: isPrimary ? null : input.relationship,
       createdAt: now,
       updatedAt: now,
     });
@@ -139,7 +140,7 @@ export async function saveProfile(
     if (!current) throw new ProfileNotFound();
     await db
       .update(profiles)
-      .set({ ...input, updatedAt: now })
+      .set({ ...input, relationship: current.isPrimary ? null : input.relationship, updatedAt: now })
       .where(and(eq(profiles.owner, owner), eq(profiles.id, current.id)));
     return loadProfile(owner, current.id);
   }
@@ -152,6 +153,7 @@ export async function saveProfile(
       id,
       owner,
       isPrimary: true,
+      relationship: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -172,7 +174,7 @@ export async function saveProfile(
 
   await db
     .update(profiles)
-    .set({ ...input, updatedAt: now })
+    .set({ ...input, relationship: primary.isPrimary ? null : input.relationship, updatedAt: now })
     .where(and(eq(profiles.owner, owner), eq(profiles.id, primary.id)));
   return loadProfile(owner, primary.id);
 }

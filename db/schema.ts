@@ -7,6 +7,7 @@ export const profiles = sqliteTable(
     id: text("id").primaryKey(),
     owner: text("owner").notNull(),
     isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+    relationship: text("relationship"),
     displayName: text("display_name").notNull().default(""),
     lifecycleStage: text("lifecycle_stage").notNull(),
     statusSubtype: text("status_subtype").notNull().default(""),

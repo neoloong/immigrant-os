@@ -5,6 +5,7 @@ export type ImmigrationProfile = {
   id?: string;
   owner?: string;
   isPrimary?: boolean;
+  relationship?: string | null;
   displayName: string;
   lifecycleStage: LifecycleStage;
   statusSubtype: string;
@@ -30,6 +31,7 @@ export function normalizeProfile(input: Record<string, unknown>): ImmigrationPro
   }
 
   return {
+    relationship: normalizeRelationship(input.relationship),
     displayName: cleanText(input.displayName, 100),
     lifecycleStage: lifecycleStage as LifecycleStage,
     statusSubtype: cleanText(input.statusSubtype, 40),
@@ -44,6 +46,17 @@ export function normalizeProfile(input: Record<string, unknown>): ImmigrationPro
     greenCardExpirationDate: cleanDate(input.greenCardExpirationDate),
     naturalizationBasis: cleanText(input.naturalizationBasis, 20) || "five_year",
   };
+}
+
+export function normalizeRelationship(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") throw new Error("Choose a supported relationship.");
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return null;
+  if (!["spouse", "child", "parent", "other"].includes(normalized)) {
+    throw new Error("Choose a supported relationship.");
+  }
+  return normalized;
 }
 
 function cleanText(value: unknown, max: number) {
