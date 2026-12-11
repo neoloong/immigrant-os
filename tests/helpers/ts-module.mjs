@@ -1,5 +1,5 @@
-import { existsSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -9,7 +9,12 @@ import ts from "typescript";
 // (so bare imports such as drizzle-orm still resolve from node_modules).
 // Same approach as tests/uscis-torch.test.mjs, extended to multi-file modules.
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const OUT = join(ROOT, "node_modules/.cache/ts-test-modules");
+const CACHE = join(ROOT, "node_modules/.cache/ts-test-modules");
+mkdirSync(CACHE, { recursive: true });
+const RUN = mkdtempSync(join(CACHE, `${process.pid}-`));
+// Never reuse another process's output (including after PID reuse). Normal
+// exits remove only our directory; interrupted runs are cleared by npm ci.
+process.once("exit", () => rmSync(RUN, { recursive: true, force: true }));
 
 function resolveSource(fromFile, specifier) {
   const base = resolve(dirname(fromFile), specifier);
@@ -19,9 +24,9 @@ function resolveSource(fromFile, specifier) {
   throw new Error(`Cannot resolve ${specifier} from ${fromFile}`);
 }
 
-const outPath = (source) => join(OUT, relative(ROOT, source)).replace(/\.tsx?$/, ".mjs");
+const outPath = (out, source) => join(out, relative(ROOT, source)).replace(/\.tsx?$/, ".mjs");
 
-async function emit(source, seen) {
+async function emit(source, seen, out) {
   if (seen.has(source)) return;
   seen.add(source);
   const text = await readFile(source, "utf8");
@@ -33,17 +38,21 @@ async function emit(source, seen) {
   outputText = outputText.replace(/(from\s+|import\s*\(\s*)(["'])(\.{1,2}\/[^"']+)\2/g, (_, lead, quote, specifier) => {
     const dep = resolveSource(source, specifier);
     deps.push(dep);
-    let rel = relative(dirname(outPath(source)), outPath(dep));
+    let rel = relative(dirname(outPath(out, source)), outPath(out, dep));
     if (!rel.startsWith(".")) rel = `./${rel}`;
     return `${lead}${quote}${rel}${quote}`;
   });
-  await mkdir(dirname(outPath(source)), { recursive: true });
-  await writeFile(outPath(source), outputText);
-  for (const dep of deps) await emit(dep, seen);
+  await mkdir(dirname(outPath(out, source)), { recursive: true });
+  await writeFile(outPath(out, source), outputText);
+  for (const dep of deps) await emit(dep, seen, out);
 }
 
 export async function importTs(repoPath) {
   const source = join(ROOT, repoPath);
-  await emit(source, new Set());
-  return import(pathToFileURL(outPath(source)).href);
+  // A fresh graph per call also isolates concurrent imports in this process
+  // and avoids Node's ESM cache returning an older source version. Publish to
+  // the importer only after the entire graph is written; no other call reads it.
+  const out = await mkdtemp(join(RUN, "graph-"));
+  await emit(source, new Set(), out);
+  return import(pathToFileURL(outPath(out, source)).href);
 }

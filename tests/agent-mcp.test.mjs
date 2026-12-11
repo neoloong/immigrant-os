@@ -280,8 +280,8 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
 
       const calBefore = await call(read.token, "get_calendar_export", { profile: "Visitor MCP" });
       assert.match(calBefore.ics, /^BEGIN:VCALENDAR\r\n/);
-      // 2 plan actions + 2 export-only I-539 events (recommended file-by, stay ends).
-      assert.equal((calBefore.ics.match(/BEGIN:VEVENT/g) ?? []).length, 4);
+      // 2 plan actions + 1 passport planning window + 2 export-only I-539 events (recommended file-by, stay ends).
+      assert.equal((calBefore.ics.match(/BEGIN:VEVENT/g) ?? []).length, 5);
       const calText = calBefore.ics.replace(/\r\n /g, "");
       assert.match(calText, /DTSTART;VALUE=DATE:20270901/);
       assert.match(calText, /UID:i539-recommended-file-by%3A2027-07-18@immigrantos\r\nDTSTAMP:\d+T\d+Z\r\nDTSTART;VALUE=DATE:20270718\r\n/);
@@ -314,7 +314,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.equal((await call(read.token, "get_action_plan", { profile: created.id })).actions.length, 2, "checklist does not alter the plan");
 
       const calAfter = await call(read.token, "get_calendar_export", { profile: created.id });
-      assert.equal((calAfter.ics.match(/BEGIN:VEVENT/g) ?? []).length, 3, "completed plan action drops; export-only I-539 events stay");
+      assert.equal((calAfter.ics.match(/BEGIN:VEVENT/g) ?? []).length, 4, "completed plan action drops; export-only I-539 events stay");
       const primaryCal = await call(read.token, "get_calendar_export", {});
       assert.doesNotMatch(primaryCal.ics, /UID:i539-/, "non-visitor export has no I-539 events");
 

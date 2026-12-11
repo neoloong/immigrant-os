@@ -34,12 +34,12 @@ const questions = [
   ["What should I do next?", /plan currently lists|No dated tasks/],
   ["What information is missing?", /Missing saved information|No required date fields/],
   ["How do I upload a document?", /Open Documents|open Documents/],
-  ["How do I export my calendar?", /snapshot with no alarms/],
+  ["How do I export my calendar?", /snapshot with calendar alarms/],
   ["How do I connect an agent?", /manual connector steps/],
 ];
 for (const fixture of fixtures) {
   const profile = normalizeProfile(fixture.data);
-  const plan = buildPlan(profile, [], today);
+  const plan = buildPlan(profile);
   const snapshot = buildAssistantSnapshot({ profile, plan, cases: [], documents: [], today });
   for (const [q, expected] of questions) test(`round1 assistant ${fixture.name}: ${q}`, () => {
     const reply = deterministicAnswer(q, 0, plan, snapshot);
@@ -60,14 +60,14 @@ for (const fixture of fixtures) {
 
 test("round1 assistant plan windows, missing labels, unknowns and product usage", () => {
   const profile = normalizeProfile({ lifecycleStage: "H1B", i94ExpirationDate: "2028-09-01" });
-  const plan = buildPlan(profile, [], today);
+  const plan = buildPlan(profile);
   const snapshot = buildAssistantSnapshot({ profile, plan, cases: [], documents: [], today });
   const next = deterministicAnswer("What should I do next?", 0, plan, snapshot);
   assert.match(next.answer, /No dated tasks.*next planning window opens/);
   for (const q of ["What does my status mean?", "When does my status expire?", "When was my visa issued?", "What is my EAD start date?", "When did I get my green card?", "weather?"]) assert.match(deterministicAnswer(q, 1, plan, snapshot).answer, /cannot answer/);
   for (const q of ["How do I add dates?", "How do I add family?", "How do I upload a file?", "How do I export my calendar?", "How do I connect an agent?"]) assert.doesNotMatch(deterministicAnswer(q, 1, plan, snapshot).answer, /cannot answer/);
   const empty = normalizeProfile({ lifecycleStage: "GREEN_CARD" });
-  const p = buildPlan(empty, [], today);
+  const p = buildPlan(empty);
   assert.match(deterministicAnswer("缺少什么信息？", 1, p).answer, /优先日/);
   assert.doesNotMatch(deterministicAnswer("缺少什么信息？", 1, p).answer, /Priority date/);
 });
@@ -98,4 +98,22 @@ test("round1 assistant endpoint uses only selected profile metadata, with no LLM
   assert.equal(foreign.status, 404);
   assert.equal(cases.mode, undefined);
   assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM assistant_usage").first()).n, 0);
+});
+
+test("calendar copy in both languages explains app-managed alarms, snapshot limits and planning windows", async () => {
+  const plan = buildPlan(normalizeProfile({ lifecycleStage: "GREEN_CARD" }));
+  const en = deterministicAnswer("export calendar", 1, plan).answer;
+  for (const claim of [/snapshot with calendar alarms/, /planning-window events where applicable/, /handled by your calendar app after import/, /later edits do not auto-sync/, /Immigrant OS itself sends no reminders/]) assert.match(en, claim);
+  const zh = deterministicAnswer("导出日历", 1, plan).answer;
+  for (const claim of [/包含日历闹钟的快照/, /适用时包含规划窗口开启事件/, /由你的日历应用处理闹钟/, /后续修改不会自动同步/, /Immigrant OS 本身不发送提醒/]) assert.match(zh, claim);
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  for (const copy of [en, page, readme]) {
+    assert.doesNotMatch(copy, /no alarms/);
+    assert.match(copy, /snapshot with calendar alarms/);
+    assert.match(copy, /planning-window events where applicable/);
+    assert.match(copy, /calendar app/);
+    assert.match(copy, /do not auto-sync/);
+    assert.match(copy, /Immigrant OS itself sends no reminders/);
+  }
 });

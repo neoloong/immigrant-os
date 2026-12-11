@@ -503,7 +503,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     const link = document.createElement("a");
     link.href = url; link.download = "immigrant-os-dates.ics"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("Calendar downloaded. This is a snapshot with no alarms or automatic updates. Import it and set reminders in your calendar if you want them.");
+    notify("Calendar downloaded: a snapshot with calendar alarms and planning-window events where applicable. Your calendar app handles imported alarms; later edits do not auto-sync. Immigrant OS itself sends no reminders.");
   };
 
   const toggle = async (item: PlanItem) => {
