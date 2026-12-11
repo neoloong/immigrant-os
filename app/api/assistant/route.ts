@@ -61,9 +61,9 @@ export async function POST(request: Request) {
     }
     const snapshot = await loadAssistantSnapshot(owner, profile as ImmigrationProfile & { id: string }, plan);
     return Response.json(deterministicAnswer(question, historyCount, plan, snapshot));
-  } catch (error) {
+  } catch {
     return Response.json(
-      { error: error instanceof Error ? error.message : "Unable to answer." },
+      { error: "Unable to answer." },
       { status: 500 },
     );
   }

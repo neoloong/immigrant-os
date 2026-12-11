@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     if (error instanceof ProfileNotFound) {
       return Response.json({ error: error.message }, { status: 404 });
     }
-    return failure(error);
+    return failure();
   }
 }
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     if (error instanceof ProfileNotFound) {
       return Response.json({ error: error.message }, { status: 404 });
     }
-    return failure(error);
+    return failure();
   }
 }
 
@@ -94,7 +94,7 @@ export async function PATCH(request: Request) {
     if (error instanceof ProfileNotFound) {
       return Response.json({ error: error.message }, { status: 404 });
     }
-    return failure(error);
+    return failure();
   }
 }
 
@@ -112,13 +112,13 @@ export async function DELETE(request: Request) {
     if (error instanceof ProfileNotFound) {
       return Response.json({ error: error.message }, { status: 404 });
     }
-    return failure(error);
+    return failure();
   }
 }
 
-function failure(error: unknown) {
+function failure() {
   return Response.json(
-    { error: error instanceof Error ? error.message : "Unable to update cases." },
+    { error: "Unable to update cases." },
     { status: 500 },
   );
 }
