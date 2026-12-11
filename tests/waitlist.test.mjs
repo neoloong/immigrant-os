@@ -116,7 +116,7 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     uniformBody = await response.text();
     const body = JSON.parse(uniformBody);
     assert.equal(body.ok, true);
-    assert.match(body.message, /access is open/);
+    assert.match(body.message, /Continue to sign in/);
     assert.doesNotMatch(body.message, /pending|approved|already|duplicate/i);
     await assertInstantApproved("first@example.test", { name: "First Person", note: "H-1B" });
   });
@@ -149,7 +149,7 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     thanksHtml = await response.text();
-    const banner = '<div class="notice" role="status">You&#39;re in — access is open for the email address you just used. Sign in with that address to get started.<br><a class="notice-signin" href="/auth/login">Sign in</a></div>';
+    const banner = '<div class="notice" role="status">Thanks. Continue to sign in with the email address you submitted.<br><a class="notice-signin" href="/auth/login">Sign in</a></div>';
     assert.equal(thanksHtml.split(banner).length, 2, "exactly one thank-you banner");
     const accessAt = thanksHtml.indexOf('id="access"');
     const bannerAt = thanksHtml.indexOf(banner);

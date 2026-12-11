@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { caseStatusEvents, completedActions, documents, profiles, trackedCases } from "../db/schema";
 import { normalizeProfile, type ImmigrationProfile } from "./profile";
@@ -365,7 +365,7 @@ export async function saveCase(
   }
   const formType = String(payload.formType ?? "").trim().slice(0, 30);
   const nickname = String(payload.nickname ?? "").trim().slice(0, 80);
-  const category = cleanCaseCategory(payload.category) || inferCaseCategory(formType);
+  const explicitCategory = cleanCaseCategory(payload.category);
   const filedDate = cleanCaseDate(payload.filedDate);
   await ensureDatabase();
   const profile = await loadProfile(owner, profileId);
@@ -373,56 +373,33 @@ export async function saveCase(
     throw new ProfileNotFound();
   }
   const targetProfileId = profile?.id ?? "";
-  const [existing] = await getDb()
-    .select({ id: trackedCases.id })
-    .from(trackedCases)
-    .where(
-      and(
-        eq(trackedCases.owner, owner),
-        eq(trackedCases.profileId, targetProfileId),
-        eq(trackedCases.receiptNumber, receiptNumber),
-      ),
-    )
-    .limit(1);
-  const item = {
-    id: existing?.id ?? crypto.randomUUID(),
-    owner,
-    profileId: targetProfileId,
-    receiptNumber,
-    formType,
-    nickname,
-    category,
-    filedDate,
-  };
-  await getDb()
-    .insert(trackedCases)
-    .values(item)
-    .onConflictDoUpdate({
-      target: [trackedCases.owner, trackedCases.profileId, trackedCases.receiptNumber],
-      set: { formType: item.formType, nickname: item.nickname, category: item.category, filedDate: item.filedDate },
-    });
-  if (!existing) {
-    // Seed the status timeline so every case has a history from day one.
+  // Blank, null and omitted fields preserve existing values. This shared
+  // web/MCP operation does not support clearing fields. Inference is only for
+  // a new receipt; changing an existing category requires an explicit value.
+  const id = crypto.randomUUID();
+  await getDb().insert(trackedCases).values({
+    id, owner, profileId: targetProfileId, receiptNumber, formType, nickname,
+    category: explicitCategory || inferCaseCategory(formType), filedDate,
+  }).onConflictDoUpdate({
+    target: [trackedCases.owner, trackedCases.profileId, trackedCases.receiptNumber],
+    set: {
+      formType: formType || sql`${trackedCases.formType}`,
+      nickname: nickname || sql`${trackedCases.nickname}`,
+      category: explicitCategory || sql`${trackedCases.category}`,
+      filedDate: filedDate || sql`${trackedCases.filedDate}`,
+    },
+  });
+  const [saved] = await getDb().select().from(trackedCases).where(and(
+    eq(trackedCases.owner, owner), eq(trackedCases.profileId, targetProfileId),
+    eq(trackedCases.receiptNumber, receiptNumber),
+  )).limit(1);
+  // Only the insert winner seeds history, including concurrent duplicate saves.
+  if (saved.id === id) {
     await getDb().insert(caseStatusEvents).values({
-      id: crypto.randomUUID(),
-      owner,
-      profileId: targetProfileId,
-      caseId: item.id,
-      statusText: "Not checked",
-      source: "user",
+      id: crypto.randomUUID(), owner, profileId: targetProfileId,
+      caseId: saved.id, statusText: "Not checked", source: "user",
     });
   }
-  const [saved] = await getDb()
-    .select()
-    .from(trackedCases)
-    .where(
-      and(
-        eq(trackedCases.owner, owner),
-        eq(trackedCases.profileId, targetProfileId),
-        eq(trackedCases.receiptNumber, receiptNumber),
-      ),
-    )
-    .limit(1);
   return saved;
 }
 
@@ -467,7 +444,7 @@ export async function listCaseEvents(owner: string, caseId: string, profileId?: 
     .select()
     .from(caseStatusEvents)
     .where(and(eq(caseStatusEvents.owner, owner), eq(caseStatusEvents.caseId, caseId)))
-    .orderBy(desc(caseStatusEvents.createdAt));
+    .orderBy(desc(caseStatusEvents.createdAt), desc(sql`rowid`));
 }
 
 // The single write path for case status: updates the case row's cached latest
@@ -491,14 +468,26 @@ export async function updateCaseStatus(
     .update(trackedCases)
     .set({ statusText, statusSource: source === "uscis_api" ? "uscis_api" : "user", lastCheckedAt: now })
     .where(eq(trackedCases.id, caseId));
-  await getDb().insert(caseStatusEvents).values({
-    id: crypto.randomUUID(),
-    owner,
-    profileId: found.profileId,
-    caseId,
-    statusText,
-    source: source === "uscis_api" ? "uscis_api" : "user",
-  });
+  // Recording the same status text again (from the same source) is a fresh
+  // check, not a new event: it refreshes lastCheckedAt above but does not
+  // add a duplicate entry to the history.
+  const eventSource = source === "uscis_api" ? "uscis_api" : "user";
+  const [latest] = await getDb()
+    .select({ statusText: caseStatusEvents.statusText, source: caseStatusEvents.source })
+    .from(caseStatusEvents)
+    .where(and(eq(caseStatusEvents.owner, owner), eq(caseStatusEvents.caseId, caseId)))
+    .orderBy(desc(caseStatusEvents.createdAt), desc(sql`rowid`))
+    .limit(1);
+  if (!latest || latest.statusText !== statusText || latest.source !== eventSource) {
+    await getDb().insert(caseStatusEvents).values({
+      id: crypto.randomUUID(),
+      owner,
+      profileId: found.profileId,
+      caseId,
+      statusText,
+      source: eventSource,
+    });
+  }
   const [saved] = await getDb().select().from(trackedCases).where(eq(trackedCases.id, caseId)).limit(1);
   return saved;
 }

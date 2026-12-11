@@ -25,7 +25,7 @@ for (const statusSubtype of ["H1B", "H4"]) {
     assert.equal(planning.id, "h1b-extension-planning:2027-02-28");
     assert.equal(planning.dueDate, "2027-02-28", "six months before the saved I-94 date (clamped to month end)");
     assert.equal(planning.title, "Start planning for your I-94 date");
-    assert.equal(planning.description, "Immigrant OS sets this reminder six months before your saved I-94 date. Start the extension conversation with your employer and counsel now.");
+    assert.equal(planning.description, "Immigrant OS places this planning task six months before your saved I-94 date; it does not send a notification. Start the extension conversation with your employer and counsel now.");
     assert.deepEqual(planning.basis, ["Saved I-94 date: Aug 31, 2027", "App planning preference: six months before the saved date"]);
     assert.equal(planning.severity, "important");
     assert.equal(planning.confidence, "preliminary");

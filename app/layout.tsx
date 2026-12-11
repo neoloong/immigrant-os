@@ -7,7 +7,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: "Immigrant OS",
-  description: "Your immigration status, documents, deadlines, and next steps in one trusted place.",
+  description: "Your saved immigration dates, documents, receipts and review tasks in one place.",
   applicationName: "Immigrant OS",
   other: { "codex-preview": "development" },
   icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },

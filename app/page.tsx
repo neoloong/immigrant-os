@@ -503,7 +503,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     const link = document.createElement("a");
     link.href = url; link.download = "immigrant-os-dates.ics"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("Calendar downloaded. Import it into your calendar; future changes are not synced automatically.");
+    notify("Calendar downloaded. This is a snapshot with no alarms or automatic updates. Import it and set reminders in your calendar if you want them.");
   };
 
   const toggle = async (item: PlanItem) => {
@@ -527,7 +527,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
   const s = (count: number) => count === 1 ? "" : "s";
   const subtitle = inViewCount
     ? `${inViewCount} action${s(inViewCount)} to keep in view, built from ${whose} saved dates.${missing.length ? ` Add ${missing.length} more date${s(missing.length)} to complete the plan.` : ""}`
-    : missing.length ? `The plan is built from the dates you save. ${missing.length} date${s(missing.length)} still missing.` : items.length && doneCount === items.length ? "Everything in this plan is marked complete." : items.length ? "Your dates are tracked. Nothing is inside its action window yet." : "Add more dates to get reminders.";
+    : missing.length ? `The plan is built from the dates you save. ${missing.length} date${s(missing.length)} still missing.` : items.length && doneCount === items.length ? "Everything in this plan is marked complete." : items.length ? "Your dates are tracked. Nothing is inside its action window yet." : "Add more dates to see review tasks.";
   const monthYear = (value: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
 
   const sourceLinks = (item: PlanItem) => itemSources(item).length
@@ -546,7 +546,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? "Your action plan" : `${person.possessiveCap} action plan`}</h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
     {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
-      <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} tracked with USCIS</span></div>
+      <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>
       <div className="family-case-rows">
         {familyCases.map((item) => {
           const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
@@ -567,9 +567,9 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     </> : nextFuture || groups.ongoing.length ? <>
       {missingCard}
       <section className="next-action calm" aria-labelledby="next-action-title"><div className="next-date">{nextFuture?.opensAt ? <><span>{month(nextFuture.opensAt)}</span><strong>{day(nextFuture.opensAt)}</strong><small>{year(nextFuture.opensAt)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">All quiet</p><h2 id="next-action-title">Nothing needs attention right now</h2><p>{nextFuture ? <>Next: {nextFuture.title} — starts {monthYear(nextFuture.opensAt as string)}. {nextFuture.description}</> : "Ongoing reviews are listed below — open one whenever you want to check in."}</p></div></section>
-    </> : missing.length ? <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>{addDatesTitle}</h2><p>Actions and reminders appear once these dates are saved. Each one shows where to find it.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button className="primary" onClick={onEdit}><Icon name="plus" /> Add dates</button></section>
+    </> : missing.length ? <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>{addDatesTitle}</h2><p>Review tasks appear once these dates are saved. Each one shows where to find it.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button className="primary" onClick={onEdit}><Icon name="plus" /> Add dates</button></section>
       : items.length ? <section className="all-done"><Icon name="check" /><h2>All caught up</h2><p>Every action in {whose} plan is marked done. New actions appear when {person.isSelf ? "you update your" : `you update ${person.possessive}`} dates.</p></section>
-      : <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>Nothing to schedule yet</h2><p>Add more dates, such as a passport or work-permit expiration, to get reminders here.</p><button className="primary" onClick={onEdit}><Icon name="edit" /> Edit details</button></section>}
+      : <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>Nothing to schedule yet</h2><p>Add more dates, such as a passport or work-permit expiration, to see review tasks here.</p><button className="primary" onClick={onEdit}><Icon name="edit" /> Edit details</button></section>}
 
     {profile.lifecycleStage === "VISITOR" && <ExtensionEntryCard profile={profile} onOpen={() => onNavigate("extension")} />}
 
@@ -612,7 +612,7 @@ function longDay(value: string) { return new Intl.DateTimeFormat("en-US", { mont
 // Plain-language "when" chip that replaces the raw critical/important/planning severity tags.
 function TagRow({ item }: { item: PlanItem }) {
   const when = timing(item);
-  return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{item.confidence === "preliminary" && !item.completed ? <span className="tag estimate" title="A suggested reminder date worked out from your dates, not a date shown on any document.">Suggested reminder</span> : null}</div>;
+  return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{item.confidence === "preliminary" && !item.completed ? <span className="tag estimate" title="A planning date worked out from your saved dates, not a date shown on a document. No notification is sent.">Planning date</span> : null}</div>;
 }
 
 // Home: a short summary of the person being viewed, linking into the full tabs.
@@ -683,7 +683,6 @@ function FamilyMembersView({ profiles, colors, onBack, onAdd, onEdit }: {
           <strong>{name}</strong>
           <small>{relationshipLabel(item)} · {describeProfile(item)}</small>
           <small className="member-meta">{dates.length ? dates.join(" · ") : "No key dates saved yet"}</small>
-          <small className="member-meta">Date of birth: Not recorded · A-Number: Not recorded</small>
         </span>
         <span className="member-row-edit">Edit <Icon name="chevron" size={16} /></span>
       </button>
@@ -863,13 +862,17 @@ function CasesView({ profileId, person, cases, documents, onChanged, onOpenDocum
   const [category, setCategory] = useState("");
   const [filedDate, setFiledDate] = useState("");
   const [saving, setSaving] = useState(false);
+  // With cases already saved, the add form starts collapsed behind one button
+  // so the case list is the first thing on the page.
+  const [formOpen, setFormOpen] = useState(false);
+  const showForm = formOpen || !cases.length;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
     try {
       await api("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, category: category || undefined, filedDate: filedDate || undefined, profileId }) });
-      setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate("");
+      setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false);
       await onChanged();
       notify(`USCIS receipt saved to ${person.possessive} cases.`);
     } catch (error) {
@@ -878,14 +881,15 @@ function CasesView({ profileId, person, cases, documents, onChanged, onOpenDocum
   };
 
   return <div className="page"><section className="page-intro"><div><p className="eyebrow">Cases</p><h1>{person.possessiveCap} USCIS cases</h1><p>Save the receipt number from each USCIS notice, check its status on the official USCIS site, then record the status here — every case and its history stays in one place.</p></div></section>
-    <form className="case-form" onSubmit={submit}>
+    {showForm ? <form className="case-form" onSubmit={submit}>
       <div><label htmlFor="case-receipt">Receipt number</label><input id="case-receipt" aria-describedby="case-receipt-hint" value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value.toUpperCase())} placeholder="IOE1234567890" maxLength={15} required /><small id="case-receipt-hint">3 letters + 10 digits, printed as “Receipt Number” near the top of the notice</small></div>
       <div><label htmlFor="case-form-type">Form <em>(optional)</em></label><input id="case-form-type" aria-describedby="case-form-hint" list="case-form-options" value={formType} onChange={(event) => setFormType(event.target.value)} placeholder="I-765" /><datalist id="case-form-options">{COMMON_FORMS.map((form) => <option key={form} value={form} />)}</datalist><small id="case-form-hint">Shown on the notice as “Form Type”, e.g. I-765</small></div>
-      <div><label htmlFor="case-nickname">Nickname <em>(optional)</em></label><input id="case-nickname" aria-describedby="case-nickname-hint" value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="Work permit renewal" /><small id="case-nickname-hint">Only you see this. Saving a receipt number again updates its form and nickname.</small></div>
-      <div><label htmlFor="case-category">Case type <em>(optional)</em></label><select id="case-category" aria-describedby="case-category-hint" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Auto — from the form</option>{CASE_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small id="case-category-hint">What this filing is for. Auto guesses from the form.</small></div>
+      <div><label htmlFor="case-nickname">Nickname <em>(optional)</em></label><input id="case-nickname" aria-describedby="case-nickname-hint" value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="Work permit renewal" /><small id="case-nickname-hint">Only you see this. To change a saved case, enter its receipt number again with the new details; fields you leave blank keep their saved values.</small></div>
+      <div><label htmlFor="case-category">Case type <em>(optional)</em></label><select id="case-category" aria-describedby="case-category-hint" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Auto / keep saved type</option>{CASE_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small id="case-category-hint">For a new receipt, Auto uses the form. For a saved receipt, it keeps the saved case type.</small></div>
       <div><label htmlFor="case-filed">Filed on <em>(optional)</em></label><input id="case-filed" aria-describedby="case-filed-hint" type="date" value={filedDate} onChange={(event) => setFiledDate(event.target.value)} /><small id="case-filed-hint">The “Received Date” on the notice, if shown.</small></div>
       <button className="primary" disabled={saving}><Icon name="plus" /> {saving ? "Saving…" : "Save case"}</button>
-    </form>
+      {cases.length ? <button type="button" className="secondary" onClick={() => setFormOpen(false)}>Cancel</button> : null}
+    </form> : <div className="case-form-toggle"><button type="button" className="secondary" onClick={() => setFormOpen(true)}><Icon name="plus" /> Add or update a case</button></div>}
 
     <div className="case-list">{cases.map((item) => <CaseCard key={item.id} item={item} profileId={profileId} person={person} docCount={documents.filter((entry) => entry.caseId === item.id).length} onChanged={onChanged} onOpenDocuments={onOpenDocuments} notify={notify} />)}</div>
 
@@ -1001,7 +1005,7 @@ function AssistantView({ profileId, person, plan }: { profileId?: string; person
     openPlanItems.some((item) => item.id.startsWith("f1-program-end:")) ? "When does my I-20 program end?" : "",
     openPlanItems.some((item) => item.id.startsWith("ead-expiry:")) ? "When does my work permit expire?" : "",
   ].filter(Boolean);
-  const suggestions = dynamicSuggestions.length >= 2 ? [...dynamicSuggestions.slice(0, 3), "What information is missing?"] : ["What should I do next?", "When does my status expire?", "What information is missing?", "What dates have I saved?"];
+  const suggestions = dynamicSuggestions.length >= 2 ? [...dynamicSuggestions.slice(0, 3), "What information is missing?"] : ["What should I do next?", "What information is missing?", "What dates have I saved?"];
 
   const ask = async (value?: string) => {
     const text = (value ?? question).trim();
@@ -1017,7 +1021,7 @@ function AssistantView({ profileId, person, plan }: { profileId?: string; person
     } finally { setAsking(false); }
   };
 
-  return <div className="page assistant-page"><section className="assistant-intro"><span className="assistant-mark"><Icon name="spark" /></span><p className="eyebrow">Assistant</p><h1>Ask about {person.possessive} action plan</h1><p>Quick answers use {person.possessive} saved dates and checklist. This is a simple guide, not an AI chat or a legal eligibility assessment.</p>{plan?.stageLabel && <div className="assistant-status"><span className="coverage-dot" /><b>{plan.stageLabel}</b><em>Beta</em></div>}</section><section className="chat-card"><div className="chat-log" aria-live="polite">{!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? <Icon name="spark" /> : "You"}</span><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.suggestions?.length ? <span className="message-suggestions">{message.suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}</button>)}</span> : null}</div></div>)}</div><p className="composer-context" data-testid="assistant-profile-context">Asking about <b>{person.isSelf && !person.named ? "your profile" : person.name}</b>{plan?.stageLabel ? <> · {plan.stageLabel}</> : null}. Answers use only this profile; switch family members to ask about someone else.</p><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about dates, next steps, or missing information…" aria-label="Ask ImmigrantOS" /><button disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section><AgentConnect /></div>;
+  return <div className="page assistant-page"><section className="assistant-intro"><span className="assistant-mark"><Icon name="spark" /></span><p className="eyebrow">Assistant</p><h1>Ask about {person.possessive} action plan</h1><p>Quick answers use {person.possessive} saved dates, cases, document names and checklist. This is a simple guide, not an AI chat or a legal eligibility assessment.</p>{plan?.stageLabel && <div className="assistant-status"><span className="coverage-dot" /><b>{plan.stageLabel}</b><em>Beta</em></div>}</section><section className="chat-card"><div className="chat-log" aria-live="polite">{!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? <Icon name="spark" /> : "You"}</span><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.suggestions?.length ? <span className="message-suggestions">{message.suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}</button>)}</span> : null}</div></div>)}</div><p className="composer-context" data-testid="assistant-profile-context">Asking about <b>{person.isSelf && !person.named ? "your profile" : person.name}</b>{plan?.stageLabel ? <> · {plan.stageLabel}</> : null}. Answers use only this profile; switch family members to ask about someone else.</p><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about dates, next steps, or missing information…" aria-label="Ask ImmigrantOS" /><button disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section><AgentConnect /></div>;
 }
 
 function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" | "add"; onCancel?: () => void; onSaved: (createdProfileId?: string) => void }) {
@@ -1043,7 +1047,7 @@ function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" 
     }
   };
 
-  return <main className="onboarding-shell"><header><Brand /><span>Private beta · General information only</span>{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? "All optional. You can add the rest later." : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
+  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? "All optional. You can add the rest later." : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
 }
 
 function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { profile: ImmigrationProfile; canDelete?: boolean; onDelete?: () => Promise<void>; onClose: () => void; onSaved: () => Promise<void> }) {
@@ -1066,7 +1070,7 @@ const HINTS = {
   programEnd: "“Program End Date” on page 1 of your Form I-20.",
   i94: "“Admit Until Date” on your most recent I-94 record (i94.cbp.dhs.gov).",
   ead: "“Card Expires” on the front of your work permit (EAD card).",
-  visa: "“Expiration Date” on the visa in your passport. Kept for your records; it doesn’t create a reminder.",
+  visa: "“Expiration Date” on the visa in your passport. Kept for your records; it doesn’t create a review task.",
   h1bStatus: "H-1B if you hold the job; H-4 if you are the spouse or child of an H-1B worker.",
   gcStep: "The most recent step filed in your green card case.",
   priority: "“Priority Date” on your I-140 receipt or approval notice (Form I-797).",

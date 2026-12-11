@@ -205,7 +205,7 @@ test("endpoint: flag off, rate limits and fallback paths (built Worker)", async 
 
     await t.test("flag off (absent or \"false\"): deterministic reply, no mode, no usage rows", async () => {
       assert.equal(offReply.mode, undefined);
-      assert.match(offReply.answer, /^Based on your saved F-1 \/ OPT profile: Passport expires — Jun 30, 2032\./);
+      assert.match(offReply.answer, /^Saved Passport expiration date: 2032-06-30\./);
       assert.deepEqual(await ask({ ...base, ASSISTANT_LLM_ENABLED: "false", ASSISTANT_PROVIDER: "mock" }), offReply);
       assert.equal(await usage(owner), 0);
     });

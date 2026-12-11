@@ -70,7 +70,7 @@ test("Access validates JWTs before touching storage", async (t) => {
     await reject(`!.${payload}.${signature}`, "bad_header");
   });
   await t.test("rejection bodies never expose diagnostic details and logs contain only the code", async () => {
-    for (const path of ["/api/profile", "/auth/access/", "/images/icon.png"]) {
+    for (const path of ["/api/profile", "/auth/access/", "/assets/icon.png"]) {
       const response = await call(env, path);
       assert.equal(response.status, 401);
       assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -174,7 +174,7 @@ test("Access creates owner-scoped sessions, checks every request, and revokes on
         assert.equal(response.status, 200);
         assert.equal(response.headers.get("set-cookie"), null);
         const html = await response.text();
-        assert.match(html, /Request access/);
+        assert.match(html, /Join open beta/);
         assert.doesNotMatch(html, /a@example\.test|_vinext|<script/i);
       }
     });

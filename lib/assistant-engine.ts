@@ -1,4 +1,4 @@
-import { loadAssistantSnapshot, referenceCatalog, renderDataBlock } from "./assistant-context";
+import { loadAssistantSnapshot, referenceCatalog, renderDataBlock, type AssistantSnapshot } from "./assistant-context";
 import { deterministicAnswer, exampleQuestions, isChineseQuestion, isGreeting, limitationsText, type AssistantReply } from "./assistant-deterministic";
 import { generateAnswer, providerFor, type AssistantConfig, type LlmProvider } from "./assistant-llm";
 import { ASSISTANT_PROMPT_VERSION, buildSystemPrompt } from "./assistant-prompt";
@@ -41,16 +41,17 @@ export async function answerWithLlm(input: {
   const log = input.log ?? ((entry) => console.log(JSON.stringify(entry)));
   const provider = input.provider ?? providerFor(input.config);
   const zh = isChineseQuestion(input.question);
+  let snapshot: AssistantSnapshot | undefined;
   const fallback = (reason: string): EngineReply => {
     log({ event: "assistant_answer", mode: "fallback", reason, provider: provider.name, prompt_version: ASSISTANT_PROMPT_VERSION });
-    return { ...deterministicAnswer(input.question, input.historyCount, input.plan), mode: "fallback" };
+    return { ...deterministicAnswer(input.question, input.historyCount, input.plan, snapshot), mode: "fallback" };
   };
 
   try {
+    snapshot = await loadAssistantSnapshot(input.owner, input.profile, input.plan);
     const quota = await reserveAssistantQuota(input.owner, input.config);
     if (!quota.ok) return fallback(quota.reason);
 
-    const snapshot = await loadAssistantSnapshot(input.owner, input.profile, input.plan);
     const sourceByUrl = new Map<string, Source>();
     for (const source of [...input.plan.items.flatMap(itemSources), ...referenceCatalog()]) {
       if (!sourceByUrl.has(source.url)) sourceByUrl.set(source.url, source);

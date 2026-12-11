@@ -1,3 +1,4 @@
+import { loadAssistantSnapshot } from "../../../lib/assistant-context";
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { loadPlan, loadProfile } from "../../../lib/workspace";
 import { deterministicAnswer } from "../../../lib/assistant-deterministic";
@@ -8,7 +9,7 @@ import type { ImmigrationProfile } from "../../../lib/profile";
 // POST /api/assistant {question, profileId, historyCount}
 //   -> {answer, sources, limitations?, suggestions?}
 // With ASSISTANT_LLM_ENABLED off (the committed default) the deterministic
-// engine answers exactly as before (locked by tests/assistant-routing).
+// engine answers from the current profile’s read-only snapshot.
 // With it on, lib/assistant-engine answers from a read-only snapshot of the
 // selected profile and falls back to the deterministic engine on any failure;
 // those responses also carry `mode` ("llm" | "fallback") for logs.
@@ -58,7 +59,8 @@ export async function POST(request: Request) {
         }),
       );
     }
-    return Response.json(deterministicAnswer(question, historyCount, plan));
+    const snapshot = await loadAssistantSnapshot(owner, profile as ImmigrationProfile & { id: string }, plan);
+    return Response.json(deterministicAnswer(question, historyCount, plan, snapshot));
   } catch (error) {
     return Response.json(
       { error: error instanceof Error ? error.message : "Unable to answer." },

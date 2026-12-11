@@ -1,3 +1,4 @@
+import { httpBoundary, withTransportHeaders } from "../lib/http-boundary";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -114,4 +115,9 @@ const worker = {
   },
 };
 
-export default worker;
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const response = httpBoundary(request) ?? await worker.fetch(request, env, ctx);
+    return withTransportHeaders(request, response);
+  },
+};

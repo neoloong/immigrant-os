@@ -1,0 +1,49 @@
+import { PUBLIC_PAGE_HEADERS } from "./public-pages";
+
+// The app has a single SPA page at /. These prefixes are owned by auth,
+// data routes, vinext or the hosting layer; keep their routing/auth intact.
+const EXACT_ROUTES = new Set(["/", "/agents", "/llms.txt", "/privacy", "/waitlist", "/mcp", "/api", "/auth", "/manifest.webmanifest", "/icon", "/window.svg", "/globe.svg", "/file.svg", "/signin-with-chatgpt", "/signout-with-chatgpt"]);
+const ROUTE_PREFIXES = ["/api/", "/auth/", "/_vinext/", "/_next/", "/assets/", "/cdn-cgi/"];
+const endpointError = "Incorrect MCP endpoint. Use https://immigrantos.com/mcp exactly (no trailing slash, not /sse).";
+
+export function httpBoundary(request: Request): Response | null {
+  const url = new URL(request.url);
+  // This boundary belongs only to the canonical public host. Other hosts keep
+  // their existing routing, assets and auth, including hosting-layer endpoints.
+  // Use the request URL, never forwarded host/protocol headers.
+  if (url.hostname !== "immigrantos.com") return null;
+  if (url.protocol === "http:") {
+    url.protocol = "https:";
+    const status = request.method === "GET" || request.method === "HEAD" ? 301 : 308;
+    return new Response(null, { status, headers: { location: url.href, "cache-control": "no-store" } });
+  }
+  if (url.pathname.startsWith("/mcp/") || url.pathname === "/sse" || url.pathname.startsWith("/sse/")) {
+    return new Response(request.method === "HEAD" ? null : JSON.stringify({ error: endpointError }), {
+      status: 404, headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }
+  if (["/robots.txt", "/favicon.ico", "/favicon.svg"].includes(url.pathname)) {
+    if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+    const robots = url.pathname === "/robots.txt";
+    const body = robots ? "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nDisallow: /mcp\n" : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#174f3e"/><text x="16" y="24" text-anchor="middle" font-family="serif" font-size="26" fill="white">i</text></svg>';
+    return new Response(request.method === "HEAD" ? null : body, { headers: { "content-type": robots ? "text/plain; charset=utf-8" : "image/svg+xml", "x-content-type-options": "nosniff" } });
+  }
+  if (!EXACT_ROUTES.has(url.pathname) && !ROUTE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
+    const html = (request.headers.get("accept") ?? "").includes("text/html");
+    return new Response(request.method === "HEAD" ? null : html
+      ? '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Immigrant OS</title><main><h1>Page not found</h1><p>This address does not lead to a page in Immigrant OS.</p><a href="/">Return home</a></main></html>'
+      : JSON.stringify({ error: "Not found." }), {
+      status: 404, headers: html ? PUBLIC_PAGE_HEADERS : { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }
+  return null;
+}
+
+export function withTransportHeaders(request: Request, response: Response): Response {
+  if (new URL(request.url).protocol !== "https:") return response;
+  // Clone to support immutable redirect/asset response headers; no subdomains
+  // or preload commitment in this first short-lived policy.
+  const headers = new Headers(response.headers);
+  headers.set("strict-transport-security", "max-age=86400");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
