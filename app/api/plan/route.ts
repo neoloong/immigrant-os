@@ -15,9 +15,9 @@ export async function GET(request: Request) {
       }
     }
     return Response.json({ plan: await loadPlan(owner, profileId) });
-  } catch (error) {
+  } catch {
     return Response.json(
-      { error: error instanceof Error ? error.message : "Unable to calculate plan." },
+      { error: "Unable to calculate plan." },
       { status: 500 },
     );
   }

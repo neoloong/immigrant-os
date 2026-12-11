@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     if (error instanceof ProfileNotFound) {
       return Response.json({ error: error.message }, { status: 404 });
     }
-    return failure(error);
+    return failure();
   }
 }
 
@@ -139,8 +139,8 @@ export async function POST(request: Request) {
       .where(eq(documents.id, id))
       .limit(1);
     return Response.json({ document: saved }, { status: 201 });
-  } catch (error) {
-    return failure(error);
+  } catch {
+    return failure();
   }
 }
 
@@ -159,7 +159,7 @@ export async function DELETE(request: Request) {
     if (error instanceof ProfileNotFound) {
       return Response.json({ error: error.message }, { status: 404 });
     }
-    return failure(error);
+    return failure();
   }
 }
 
@@ -170,9 +170,9 @@ async function sha256(value: string) {
     .join("");
 }
 
-function failure(error: unknown) {
+function failure() {
   return Response.json(
-    { error: error instanceof Error ? error.message : "Unable to update documents." },
+    { error: "Unable to update documents." },
     { status: 500 },
   );
 }

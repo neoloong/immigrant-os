@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       return Response.json({ error: error.message }, { status: 400 });
     }
     return Response.json(
-      { error: error instanceof Error ? error.message : "Unable to update action." },
+      { error: "Unable to update action." },
       { status: 500 },
     );
   }

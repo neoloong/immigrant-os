@@ -16,9 +16,9 @@ export async function GET(request: Request) {
         : Response.json({ extension: null });
     }
     return Response.json(result);
-  } catch (error) {
+  } catch {
     return Response.json(
-      { error: error instanceof Error ? error.message : "Unable to load the extension helper." },
+      { error: "Unable to load the extension helper." },
       { status: 500 },
     );
   }
@@ -56,7 +56,7 @@ export async function PUT(request: Request) {
       return Response.json({ error: error.message }, { status: 400 });
     }
     return Response.json(
-      { error: error instanceof Error ? error.message : "Unable to save the requested-until date." },
+      { error: "Unable to save the requested-until date." },
       { status: 500 },
     );
   }
