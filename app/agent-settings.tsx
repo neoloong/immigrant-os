@@ -77,11 +77,12 @@ export default function AgentConnect() {
   }
   return <section className="section-block agent-settings" aria-labelledby="connect-agent-title">
     <div className="section-heading"><div><p className="eyebrow">Your own AI assistant</p><h2 id="connect-agent-title">Connect your own AI assistant</h2></div></div>
-    <p>Connect an AI assistant you already use (for example Claude) so you can ask it about your saved cases, dates and checklist. The fastest way is one paste: copy the ready-made prompt below into your agent, and it sets itself up and confirms the connection. A connected assistant can see every profile in this account. Tokens expire after 90 days; revoke access here whenever you need to.</p>
+    <p>Connect an AI assistant you already use (for example Claude) so you can ask it about your saved cases, dates and checklist. Agents that can edit their own configuration can use the setup prompt below. A connected assistant can see every profile in this account. Tokens expire after 90 days; revoke access here whenever you need to.</p>
     {message && <p role="status" className="agent-notice">{message}</p>}
 
     <div className="connect-oneclick">
-      <h3>Connect in one paste</h3>
+      <h3>Copy a setup prompt</h3>
+      <p>Use this prompt with an agent that can edit its own configuration. Claude on the web or in Desktop chat cannot connect by pasting it into chat. Follow the <a href="/agents" target="_blank" rel="noreferrer">manual connector steps</a> instead.</p>
       <div className="scope-toggle" role="radiogroup" aria-label="Permission for the new connection">
         <label><input type="radio" name="connect-scopes" value="read" checked={connectScopes === "read"} onChange={() => setConnectScopes("read")} /><span><b>Read only (recommended)</b>The assistant can read cases, dates, tasks and document names — it cannot change anything.</span></label>
         <label><input type="radio" name="connect-scopes" value="write" checked={connectScopes === "write"} onChange={() => setConnectScopes("write")} /><span><b>Read + write</b>It can also correct dates or case status, mark tasks done, and add receipts when you confirm.</span></label>

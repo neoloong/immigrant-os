@@ -22,7 +22,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
   };
   const call = (path, headers = {}, method = "GET", body) => worker.fetch(new Request(`https://app.example.test${path}`, { method, headers, body }), env, context);
   const jwt = (email = "owner@example.test", claims = {}) => ({ "Cf-Access-Jwt-Assertion": access.jwt({ email, ...claims }) });
-  const isLanding = (html) => /Request access/.test(html) && /action="\/waitlist#access"/.test(html);
+  const isLanding = (html) => /Join open beta/.test(html) && /action="\/waitlist#access"/.test(html);
   const checkPublicHeaders = (response) => {
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -81,7 +81,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     checkPublicHeaders(landed);
     const html = await landed.text();
     assert.ok(isLanding(html), "the redirect target is the anonymous landing page");
-    assert.match(html, /<div class="notice" role="status">You&#39;re in — access is open for the email address you just used\./);
+    assert.match(html, /<div class="notice" role="status">Thanks\. Continue to sign in with the email address you submitted\./);
     assert.match(html, /<a class="notice-signin" href="\/auth\/login">Sign in<\/a><\/div>/);
     assert.doesNotMatch(await (await call("/")).text(), /access is open for the email address/, "no banner without the marker");
     const row = await DB.prepare("SELECT email, name, note, status, decided_at FROM waitlist WHERE email = ?").bind("waitlist-visitor@example.test").first();
@@ -143,13 +143,13 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.equal(response.status, 200);
       checkPublicHeaders(response);
       const html = await response.text();
-      for (const phrase of [/Privacy note/, /never sold/, /no advertising trackers/, /Cloudflare/, /not legal advice|does not give legal advice/, /mailto:neoloong@gmail\.com/]) assert.match(html, phrase);
+      for (const phrase of [/Privacy note/, /never sold/, /do not add advertising trackers/, /Cloudflare/, /not legal advice|does not give legal advice/, /mailto:neoloong@gmail\.com/]) assert.match(html, phrase);
       assert.doesNotMatch(html, /SecretNickname|owner@example\.test|<script/);
       // The privacy meta description must not promise unconditional "deadlines".
       assert.doesNotMatch(html, /dates, deadlines and documents/);
       // Waitlist paragraph uses the instant-access wording (2026-11-29 spec).
       assert.match(html, /you get access right away, and we store the email address, name and note you submit so we can open and manage your access\./);
-      assert.match(html, /A waitlist entry is not an account and holds none of your immigration data\./);
+      assert.match(html, /A registration entry is not an account and holds none of your immigration data\./);
       assert.doesNotMatch(html, /manage invitations/);
       assert.doesNotMatch(html, /invite-only|invitation/i);
     }

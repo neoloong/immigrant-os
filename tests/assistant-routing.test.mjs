@@ -39,18 +39,17 @@ test("assistant routing, language, and session behavior", async (t) => {
     const planIds = async (profile) => (await ok(web(owner, `/api/plan?profileId=${profile.id}`))).plan.items.map((i) => i.id);
     const ask = (profile, question, extra = {}) => ok(web(owner, `/api/assistant?profileId=${profile.id}`, "POST", { question, ...extra }));
 
-    await t.test("OPT question on F-1 profile returns program-end and I-94 actions", async () => {
+    await t.test("OPT filing question refuses to decide when to apply", async () => {
       const ids = await planIds(f1);
       assert.ok(ids.some((id) => id.startsWith("f1-program-end:")), ids.join(","));
       assert.ok(ids.some((id) => id.startsWith("f1-i94-end:")), ids.join(","));
       assert.ok(!ids.some((id) => id.startsWith("ead-expiry")), "no EAD date saved");
 
       const reply = await ask(f1, "When should I apply for OPT?");
-      assert.match(reply.answer, /^Based on your saved /);
-      assert.match(reply.answer, /I-20 program ends — Jun 1, 2027/);
-      assert.match(reply.answer, /I-94 admission period ends — Jul 1, 2027/);
+      assert.match(reply.answer, /cannot judge eligibility.*when you should file/);
+      assert.doesNotMatch(reply.answer, /2027/, "saved dates do not answer a filing decision");
       assert.ok(reply.sources.length > 0, "selected actions carry their existing sources");
-      assert.deepEqual(reply.sources.map((s) => s.url).sort(), ["https://i94.cbp.dhs.gov", "https://www.uscis.gov/working-in-the-united-states/students-and-exchange-visitors/optional-practical-training-opt-for-f-1-students"].sort());
+      assert.ok(reply.sources.some((s) => s.url.includes("find-legal-services")));
       assert.match(reply.limitations, /not an eligibility determination/);
     });
 
@@ -59,10 +58,9 @@ test("assistant routing, language, and session behavior", async (t) => {
       assert.ok(ids.some((id) => id.startsWith("lpr-card-expiry:")), ids.join(","));
 
       const reply = await ask(lpr, "green card renewal");
-      assert.match(reply.answer, /^Based on your saved /);
-      assert.match(reply.answer, /Green Card expires — Jan 1, 2030/);
+      assert.match(reply.answer, /Saved Green Card expiration date: 2030-01-01/);
       assert.doesNotMatch(reply.answer, /naturalization/i, "N-400 review is not selected by this branch");
-      assert.deepEqual(reply.sources.map((s) => s.url), ["https://www.uscis.gov/i-90"], "10-year card: I-90 only");
+      assert.deepEqual(reply.sources.map((s) => s.url), ["https://www.uscis.gov/i-90"], "date lookup links only its existing plan reference");
     });
 
     await t.test("limitations appear only on the first answer of a session", async () => {
@@ -70,27 +68,27 @@ test("assistant routing, language, and session behavior", async (t) => {
       assert.match(first.limitations ?? "", /not an eligibility determination/);
       const later = await ask(f1, "When should I apply for OPT?", { historyCount: 2 });
       assert.equal(later.limitations, undefined);
-      assert.match(later.answer, /^Based on your saved /);
+      assert.match(later.answer, /cannot judge eligibility/);
     });
 
     await t.test("Chinese greeting gets a Chinese greeting plus the nearest item, not a plan dump", async () => {
       const reply = await ask(lpr, "你好");
       assert.match(reply.answer, /^你好/);
-      assert.match(reply.answer, /绿卡到期：2030年1月1日/);
+      assert.match(reply.answer, /已保存的日期、案件记录/);
       assert.doesNotMatch(reply.answer, /Open each action/);
       assert.ok(Array.isArray(reply.suggestions) && reply.suggestions.length > 0);
     });
 
     await t.test("Chinese passport question answers in Chinese and attaches no unrelated link", async () => {
       const reply = await ask(visitor, "我的护照什么时候到期？");
-      assert.match(reply.answer, /护照到期：2032年6月30日/);
+      assert.match(reply.answer, /护照到期日期：2032-06-30/);
       assert.match(reply.answer, /签发机关/);
       assert.deepEqual(reply.sources, [], "passport renewal has no U.S. official link to attach");
     });
 
     await t.test("unmatched Chinese question offers profile-specific examples instead of the plan", async () => {
       const reply = await ask(lpr, "今天天气怎么样");
-      assert.match(reply.answer, /只能查你已保存的日期和清单/);
+      assert.match(reply.answer, /这个问题我答不了/);
       assert.ok(reply.suggestions.includes("我的绿卡什么时候到期？"), JSON.stringify(reply.suggestions));
       assert.doesNotMatch(reply.answer, /Open each action/);
       assert.deepEqual(reply.sources, []);

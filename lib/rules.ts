@@ -195,7 +195,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       add({
         id: "h1b-extension-planning",
         title: "Start planning for your I-94 date",
-        description: "Immigrant OS sets this reminder six months before your saved I-94 date. Start the extension conversation with your employer and counsel now.",
+        description: "Immigrant OS places this planning task six months before your saved I-94 date; it does not send a notification. Start the extension conversation with your employer and counsel now.",
         dueDate: addMonths(profile.i94ExpirationDate, -6),
         severity: "important",
         confidence: "preliminary",

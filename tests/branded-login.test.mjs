@@ -311,6 +311,7 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     assert.equal(verify.headers.get("location"), "/");
     assert.equal(verify.headers.get("cache-control"), "private, no-store");
     const setCookie = verify.headers.get("set-cookie");
+    assert.ok(verify.headers.getSetCookie().some((value) => /immigrant_login_email=;.*Max-Age=0/.test(value)), "successful sign-in clears prefill");
     assert.ok(setCookie);
     for (const attr of ["immigrant_session=", "Path=/", "Secure", "HttpOnly", "SameSite=Lax", "Expires="]) {
       assert.ok(setCookie.includes(attr), `cookie missing ${attr}`);
@@ -346,7 +347,7 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     // Signed-in GET / renders the app, not the landing page.
     const appRoot = await call("/", { headers: { cookie: cookieHeader } });
     assert.equal(appRoot.status, 200);
-    assert.doesNotMatch(await appRoot.text(), /Request access/);
+    assert.doesNotMatch(await appRoot.text(), /Join open beta/);
 
     // Parallel coexistence: session cookie is ALSO honored without Access JWT even when Access env vars are set.
     const parallelEnv = { ...baseEnv, ...access.env };
@@ -358,7 +359,7 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     assert.equal((await call("/api/profile")).status, 401);
     const landing = await call("/");
     assert.equal(landing.status, 200);
-    assert.match(await landing.text(), /Request access/);
+    assert.match(await landing.text(), /Join open beta/);
 
     // Logout clears cookie, revokes session, and redirects to / when no Access session is present.
     const logout = await call("/auth/logout", {

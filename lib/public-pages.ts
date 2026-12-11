@@ -16,7 +16,7 @@ export const WAITLIST_HREF = "/#access";
 export const WAITLIST_THANKS_PARAM = "wl";
 export const WAITLIST_THANKS_HREF = `/?${WAITLIST_THANKS_PARAM}=1#access`;
 export const UNIFORM_WAITLIST_MESSAGE =
-  "You're in — access is open for the email address you just used. Sign in with that address to get started.";
+  "Thanks. Continue to sign in with the email address you submitted.";
 // Existing login flow: /auth/login -> /auth/access (Access-protected) -> session -> /.
 const SIGN_IN_HREF = "/auth/login";
 
@@ -120,11 +120,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px}.login-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}.access-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}}
 `;
 
-function page(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, deadlines and documents."): string {
+function page(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents."): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#f8f7f3"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">Sign in</a></div></header>
 ${body}
-<footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Request access</a></nav></div></footer>
+<footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Join open beta</a></nav></div></footer>
 </body></html>`;
 }
 
@@ -157,15 +157,15 @@ export function landingPage(options: LandingPageOptions = {}): string {
   return page("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Open beta</p>
-<h1>Your family's immigration dates, deadlines and documents, in one private place.</h1>
-<p class="lead">Immigrant OS is a private tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to the official government sources for each task.</p>
-<div class="actions"><a class="primary" href="#access">Request access</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
+<h1>Your family's immigration dates, receipts and documents, in one private place.</h1>
+<p class="lead">Immigrant OS is a private tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to official government sources where available.</p>
+<div class="actions"><a class="primary" href="#access">Join open beta</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
 </section>
 <section aria-labelledby="what">
 <h2 id="what">What it does</h2>
 <ul class="grid">
 <li class="card"><h3>Key dates in one place</h3><p>Keep the dates you enter, like I-94, visa, passport, work permit and green card expirations, together for each person in your family.</p></li>
-<li class="card"><h3>An action plan with sources</h3><p>See upcoming review tasks based on the dates you saved. Each task links to the official source it comes from, so you can read the rules yourself.</p></li>
+<li class="card"><h3>An action plan with sources</h3><p>See upcoming review tasks based on the dates you saved. Tasks link to official sources where available, so you can check the guidance yourself.</p></li>
 <li class="card"><h3>Documents organized per person</h3><p>Upload copies of PDFs and photos and keep them filed under the right family member, available only to your account.</p></li>
 <li class="card"><h3>Connect your own AI agent<span class="tag">Optional</span></h3><p>If you use an AI assistant that supports MCP connectors, you can give it access to your saved records with a token you control. <a href="/agents">How it works</a></p></li>
 </ul>
@@ -186,15 +186,15 @@ export function landingPage(options: LandingPageOptions = {}): string {
 </div>
 </section>
 <section aria-labelledby="access">
-<h2 id="access">Request access</h2>
-<p>Join the waitlist below and access opens right away for the email address you enter. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
+<h2 id="access">Join open beta</h2>
+<p>Join open beta below and access opens right away for the email address you enter. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
 <p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
 <form class="waitlist-card" method="post" action="/waitlist#access">
 <div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${valueAttr(values.email)}></div>
 <div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
 <div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"${valueAttr(values.note)}></div>
 <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-<button class="btn-submit" type="submit">Join the waitlist</button>
+<button class="btn-submit" type="submit">Join open beta</button>
 </form>
 <p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>
 </section>
@@ -213,14 +213,14 @@ export function privacyPage(): string {
 <li>Copies of documents you choose to upload.</li>
 <li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), when it was last used, and when it expires.</li>
 </ul>
-<h2>Waitlist</h2>
-<p>If you join the waitlist from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A waitlist entry is not an account and holds none of your immigration data. To have your waitlist entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
+<h2>Open beta registration</h2>
+<p>If you join the open beta from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A registration entry is not an account and holds none of your immigration data. To have your registration entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
 <h2>Where it is stored</h2>
 <p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Each record is tied to your account and is shown only to you when you are signed in, or to an AI agent you connect with your own token.</p>
 <h2>What we don't do</h2>
 <ul>
 <li>Your data is never sold.</li>
-<li>There are no advertising trackers or third-party analytics on the app. A sign-in cookie keeps you signed in.</li>
+<li>We do not add advertising trackers or analytics scripts ourselves. Cloudflare hosts the app and may inject its Web Analytics beacon script. Our public pages’ Content Security Policy blocks that script; we have not verified whether it runs on signed-in pages. A sign-in cookie keeps you signed in. A separate, HttpOnly cookie remembers your sign-in email for up to ten minutes so you do not need to retype it.</li>
 </ul>
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
@@ -257,13 +257,13 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 <div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus></div>
 <button class="btn-submit" type="submit">Verify and sign in</button>
 </form>${googleHtml}
-<p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>
-<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Need access?</a></div>`
+<p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. If it has expired, request a new code below. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>
+<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Join open beta</a></div>`
     : `<form method="post" action="/auth/login/code">
 <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required autofocus></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
 </form>${googleHtml}
-<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Request access</a></div>`;
+<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>`;
 
   return page("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell">
 <p class="eyebrow">Open beta</p>
@@ -272,6 +272,7 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
   ? "Enter the 6-digit code sent to your email address. Codes expire after 10 minutes."
   : "Enter your email address and we will send a one-time 6-digit sign-in code."}</p>
 <div class="login-card">
+<p>First time here? <a href="/#access">Start on the home page</a> to join the open beta, then request a code with the same email address.</p>
 ${noticeHtml}${errorHtml}${formHtml}
 </div>
 <div class="boundaries">

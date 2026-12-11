@@ -1,3 +1,4 @@
+import { prefillCookie } from "./login-prefill";
 import { eq } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { waitlist } from "../db/schema";
@@ -149,7 +150,7 @@ export async function handleWaitlist(request: Request): Promise<Response> {
 
   const ipLimit = consumeRateLimit(ipWaitlistWindows, clientIp(request), IP_WAITLIST_LIMIT);
   if (!ipLimit.allowed) {
-    const message = "Too many waitlist requests. Please wait and try again.";
+    const message = "Too many registration requests. Please wait and try again.";
     const retryHeader = { "retry-after": String(ipLimit.retryAfterSeconds) };
     return payload.isJson
       ? jsonResponse({ error: message }, 429, retryHeader)
@@ -211,5 +212,5 @@ export async function handleWaitlist(request: Request): Promise<Response> {
   }
   // Same redirect for every accepted form post (new, duplicate, approved,
   // honeypot): the target and banner carry no waitlist state.
-  return new Response(null, { status: 303, headers: { ...PRIVATE_HEADERS, location: WAITLIST_THANKS_HREF } });
+  return new Response(null, { status: 303, headers: { ...PRIVATE_HEADERS, location: WAITLIST_THANKS_HREF, "set-cookie": await prefillCookie(request, payload.data.email) } });
 }

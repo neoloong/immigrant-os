@@ -63,7 +63,7 @@ test("one-click connect: minted token self-checks over MCP, guide teaches the on
       assert.equal(response.status, 200);
       const html = await response.text();
       assert.ok(html.includes("Copy connect prompt"), "guide names the one-click button");
-      assert.ok(html.includes("Fastest way: one paste"), "guide has the one-paste section");
+      assert.ok(html.includes("Setup prompt for agents that can edit their own configuration"), "guide has the one-paste section");
       assert.ok(html.includes("Manual setup"), "manual path remains documented");
       assert.ok(html.includes("Use my Immigrant OS connector to help maintain my saved immigration records."), "starter prompt still embedded");
     });

@@ -93,7 +93,7 @@ test("Family members page edits details and never switches who you're viewing", 
   assert.ok(page.includes("onClick={() => { if (item.id) onEdit(item.id); }}"), "tapping a member opens Member details");
   assert.ok(page.includes("Add a family member"), "primary action adds a family member");
   assert.ok(page.includes("Switch who you’re viewing”"), "intro points to the switcher for viewing someone's records");
-  assert.ok(page.includes("Not recorded"), "fields the app does not store are shown as Not recorded");
+  assert.doesNotMatch(page, /Date of birth: Not recorded|A-Number: Not recorded/, "do not display unsupported fields");
   assert.ok(details.includes("danger-zone"), "removing a member lives in the details danger zone");
   assert.ok(!source.includes('" clickable"'), "the old whole-card switch treatment is gone");
   assert.ok(!source.includes("onShowPlan"), "the old tap-current-card-for-plan path is gone");

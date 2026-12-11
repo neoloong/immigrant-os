@@ -25,7 +25,7 @@ const LOGIN_URL = "https://immigrantos.com/auth/login";
 
 function approvalText(): string {
   return [
-    "Good news — your Immigrant OS waitlist request has been approved. You can now sign in with this email address:",
+    "Your Immigrant OS open beta access is ready. You can now sign in with this email address:",
     "好消息——你的 Immigrant OS 等候名单申请已获批准，现在可以用这个邮箱地址登录：",
     "",
     LOGIN_URL,
@@ -41,7 +41,7 @@ function approvalHtml(): string {
   return [
     `<div style="font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#17231f;line-height:1.6;max-width:480px;margin:0 auto;padding:24px">`,
     `<p style="font-weight:700;font-size:18px;margin:0 0 16px">Immigrant OS</p>`,
-    `<p style="margin:0 0 8px">Good news — your Immigrant OS waitlist request has been approved. You can now sign in with this email address:</p>`,
+    `<p style="margin:0 0 8px">Your Immigrant OS open beta access is ready. You can now sign in with this email address:</p>`,
     `<p style="margin:0 0 16px">好消息——你的 Immigrant OS 等候名单申请已获批准，现在可以用这个邮箱地址登录：</p>`,
     `<p style="margin:0 0 16px"><a href="${LOGIN_URL}" style="display:inline-block;background:#1d5c46;color:#ffffff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px 20px">Sign in · 登录</a></p>`,
     `<p style="color:#5d6b65;font-size:14px;margin:0 0 8px">Sign-in uses a one-time code we email you; no password is needed.</p>`,
