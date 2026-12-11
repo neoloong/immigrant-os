@@ -15,15 +15,45 @@ export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: Calen
   const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Immigrant OS//Action plan//EN", "CALSCALE:GREGORIAN"];
-  const events = [...plan.items.filter((item) => item.dueDate && !item.completed), ...extraEvents];
-  for (const item of events) {
-    const end = new Date(`${item.dueDate}T12:00:00Z`);
+  const seen = new Set<string>();
+  // DATE starts at local midnight in the importing calendar. Relative triggers
+  // intend 09:00: seven days before = -7 days + 9 hours = -P6DT15H;
+  // same-day morning = PT9H. App handling varies; no client import is verified.
+  const dueAlarms = ["-P6DT15H", "PT9H"];
+  const emit = (uid: string, day: string, title: string, description: string, alarms: string[]) => {
+    // Plan items precede extras; the first occurrence of each UID wins.
+    if (seen.has(uid)) return;
+    seen.add(uid);
+    const end = new Date(`${day}T12:00:00Z`);
     end.setUTCDate(end.getUTCDate() + 1);
-    lines.push("BEGIN:VEVENT", `UID:${encodeURIComponent(item.id)}@immigrantos`, `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${item.dueDate!.replace(/-/g, "")}`,
+    lines.push("BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${day.replace(/-/g, "")}`,
       `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, "")}`,
-      `SUMMARY:${escape(item.title)}`, `DESCRIPTION:${escape([item.description, ...(("sources" in item && item.sources?.length) ? item.sources : item.source ? [item.source] : []).map((source) => source.url)].join("\n"))}`,
-      "TRANSP:TRANSPARENT", "END:VEVENT");
+      `SUMMARY:${escape(title)}`, `DESCRIPTION:${escape(description)}`, "TRANSP:TRANSPARENT");
+    for (const trigger of alarms) {
+      lines.push("BEGIN:VALARM", `TRIGGER;RELATED=START:${trigger}`, "ACTION:DISPLAY",
+        `DESCRIPTION:${escape(title)}`, "END:VALARM");
+    }
+    lines.push("END:VEVENT");
+  };
+  const events = [
+    ...plan.items.filter((item) => item.dueDate && !item.completed).map((item) => ({ kind: "plan" as const, item })),
+    ...extraEvents.map((item) => ({ kind: "extra" as const, item })),
+  ];
+  for (const { kind, item } of events) {
+    const sources = (("sources" in item && item.sources?.length) ? item.sources : item.source ? [item.source] : []).map((source) => source.url);
+    emit(`${encodeURIComponent(item.id)}@immigrantos`, item.dueDate!, item.title,
+      [item.description, ...sources].join("\n"), dueAlarms);
+    if (kind === "plan" && item.opensAt && item.opensAt < item.dueDate!) {
+      // Raw ':' cannot appear in encodeURIComponent(id), so this namespace
+      // cannot collide with any existing due UID, even an id ending in ':window'.
+      emit(`${encodeURIComponent(item.id)}:window@immigrantos`, item.opensAt,
+        `${item.title} — planning window opens`,
+        [`Immigrant OS's planning window opens for: ${item.title}`,
+          `Saved plan date: ${item.dueDate}`,
+          "This is an app planning preference, not an official filing window or deadline.",
+          ...sources].join("\n"), ["PT9H"]);
+    }
   }
   lines.push("END:VCALENDAR");
   // Fold at 75 UTF-8 octets, as required by iCalendar.

@@ -14,7 +14,7 @@ Immigrant OS is in open beta. Leave your email on the home page and access opens
 - **Lifecycle checklist.** Built from the dates you enter. Each action links to an official source. Mark actions complete or reopen them; changing an action's date creates a new completion key.
 - **Cases.** Save USCIS receipt numbers and open the official USCIS case-status pages. Statuses are not updated automatically.
 - **Files.** Upload, download, and delete PDF, JPEG, and PNG files, up to 10 MB each, isolated per account. Uploads are optional; profile dates are entered manually.
-- **Calendar.** Export open, dated actions as an all-day `.ics` snapshot. Imports have no alarms and do not sync later edits.
+- **Calendar.** Export open, dated actions as an all-day `.ics` snapshot with calendar alarms and planning-window events where applicable. Your calendar app handles imported alarms; behavior varies by app. Later edits do not auto-sync, and Immigrant OS itself sends no reminders.
 - **Assistant.** Ask about your own saved data and get answers with sources. The paid language-model mode is currently off in production, so answers come from the deterministic rule-based engine.
 - **Agent connections.** A remote MCP endpoint at `/mcp` lets your own AI agent read and update your data with a personal agent token (stored hashed, revocable, 90-day expiry, read or write scope). Tools cover profiles, the action plan, documents, cases, and calendar export. See the public `/agents` guide, `/llms.txt`, [agent setup](docs/agent-mcp.md), and the [starter prompt](docs/agent-prompt.md).
 

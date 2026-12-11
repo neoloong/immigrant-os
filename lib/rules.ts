@@ -144,7 +144,7 @@ function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" {
   return "regular";
 }
 
-export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = []): PlanResult {
+export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = [], options: { hasSavedCases?: boolean } = {}): PlanResult {
   const completed = new Set(completedKeys);
   const items: PlanItem[] = [];
   const missingFields: string[] = [];
@@ -248,7 +248,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       basis: profile.priorityDate ? [`Priority date: ${formatDate(profile.priorityDate)}`] : ["Priority date missing"],
       source: SOURCES.visaBulletin,
     });
-    add({
+    if (!options.hasSavedCases) add({
       id: "gc-case-receipts",
       title: "Track your USCIS receipts in Cases",
       description: "Add each USCIS receipt number under Cases, so every status check starts from one place.",

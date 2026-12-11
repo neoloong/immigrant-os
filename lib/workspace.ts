@@ -231,6 +231,16 @@ export async function deleteProfile(owner: string, profileId: string) {
     .where(and(eq(profiles.owner, owner), eq(profiles.id, target.id)));
 }
 
+// Match listCases: only this owner's profile, plus legacy rows for the primary.
+// Fetch one id at most; plan generation needs existence, not case contents.
+async function hasSavedCases(owner: string, profile: { id: string; isPrimary: boolean }) {
+  const rows = await getDb().select({ id: trackedCases.id }).from(trackedCases)
+    .where(and(eq(trackedCases.owner, owner),
+      inArray(trackedCases.profileId, profile.isPrimary ? [profile.id, ""] : [profile.id])))
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function loadPlan(owner: string, profileId?: string | null) {
   const profile = await loadProfile(owner, profileId);
   if (!profile) return null;
@@ -238,7 +248,8 @@ export async function loadPlan(owner: string, profileId?: string | null) {
     .select({ actionKey: completedActions.actionKey })
     .from(completedActions)
     .where(and(eq(completedActions.owner, owner), eq(completedActions.profileId, profile.id)));
-  return buildPlan(profile as ImmigrationProfile, completed.map((row) => row.actionKey));
+  return buildPlan(profile as ImmigrationProfile, completed.map((row) => row.actionKey),
+    { hasSavedCases: await hasSavedCases(owner, profile) });
 }
 
 // Extension of stay (Form I-539) helper for VISITOR profiles. Checklist state
@@ -295,7 +306,8 @@ export async function setActionCompleted(
   if (!actionKey) throw new Error("Action key is required.");
   const profile = await loadProfile(owner, profileId);
   if (!profile) throw new ProfileNotFound();
-  const isPlanItem = buildPlan(profile as ImmigrationProfile).items.some((item) => item.id === actionKey);
+  const isPlanItem = buildPlan(profile as ImmigrationProfile, [],
+    { hasSavedCases: await hasSavedCases(owner, profile) }).items.some((item) => item.id === actionKey);
   const isExtensionItem =
     profile.lifecycleStage === "VISITOR" &&
     isIsoDate(profile.i94ExpirationDate) &&

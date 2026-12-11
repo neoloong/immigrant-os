@@ -158,7 +158,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   } else if (/(?:how|where).*(?:upload|document)|怎么.*上传|如何.*上传/.test(q)) {
     answer = choose("Select the person in the family switcher, open Documents, choose a PDF, JPEG or PNG up to 10 MB, select its type, and upload it. Dates are not read from files.", "先选择家庭成员，再打开文件页面，选择不超过 10 MB 的 PDF、JPEG 或 PNG，选择类型并上传。系统不会读取文件中的日期。");
   } else if (/export|calendar|导出|日历/.test(q)) {
-    answer = choose("Open Action plan and export the calendar file. It contains open dated tasks as all-day events on their plan dates. It is a snapshot with no alarms or automatic updates; set reminders in your calendar if you want them.", "在行动计划页面导出日历文件。未完成且有日期的事项会作为对应日期的全天事件导出。这是快照，没有闹钟或自动更新；如需提醒，请在自己的日历中设置。");
+    answer = choose("Open Action plan and export the calendar file. It contains open dated tasks as all-day events on their plan dates, plus planning-window events where applicable. It is a snapshot with calendar alarms handled by your calendar app after import; later edits do not auto-sync. Immigrant OS itself sends no reminders.", "在行动计划页面导出日历文件。未完成且有日期的事项会作为对应日期的全天事件导出，并在适用时包含规划窗口开启事件。这是包含日历闹钟的快照；导入后由你的日历应用处理闹钟，后续修改不会自动同步。Immigrant OS 本身不发送提醒。");
   } else if (/connect.*(?:agent|assistant)|连接.*(?:助手|agent|ai)/.test(q)) {
     answer = choose("On the Assistant page, open Connect your own AI assistant. Agents that can edit their own configuration can use Copy connect prompt. For Claude web or Desktop chat, follow the manual connector steps at /agents. Keep your token private.", "在助手页面打开连接自己的 AI 助手。能修改自身配置的 agent 可使用复制连接提示；Claude 网页或桌面聊天请按 /agents 的手动连接步骤操作。不要分享令牌。");
   } else if (/case|receipt|案件|收据/.test(q)) {
