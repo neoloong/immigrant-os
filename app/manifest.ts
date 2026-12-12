@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Immigrant OS",
-    short_name: "ImmigrantOS",
+    short_name: "Immigrant OS",
     description: "Your immigration journey, organized.",
     start_url: "/",
     display: "standalone",

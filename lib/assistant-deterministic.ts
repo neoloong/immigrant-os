@@ -136,6 +136,7 @@ const CASE_SOURCE: Source = { label: "USCIS: Check case status", url: "https://e
 export function deterministicAnswer(question: string, historyCount: number, plan: PlanResult, snapshot?: AssistantSnapshot): AssistantReply {
   const zh = isChineseQuestion(question);
   const q = question.toLowerCase();
+  const displayDate = (value: string) => zh ? zhDate(value.slice(0, 10)) : formatDate(value.slice(0, 10));
   const open = plan.items.filter((item) => !item.completed);
   const dates = snapshot?.profile.dates ?? {};
   const missing = plan.missingFields.map((field) => zh ? MISSING_ZH[field] ?? field : field).join(zh ? "、" : ", ");
@@ -160,20 +161,20 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   } else if (/export|calendar|导出|日历/.test(q)) {
     answer = choose("Open Action plan and export the calendar file. It contains open dated tasks as all-day events on their plan dates, plus planning-window events where applicable. It is a snapshot with calendar alarms handled by your calendar app after import; later edits do not auto-sync. Immigrant OS itself sends no reminders.", "在行动计划页面导出日历文件。未完成且有日期的事项会作为对应日期的全天事件导出，并在适用时包含规划窗口开启事件。这是包含日历闹钟的快照；导入后由你的日历应用处理闹钟，后续修改不会自动同步。Immigrant OS 本身不发送提醒。");
   } else if (/connect.*(?:agent|assistant)|连接.*(?:助手|agent|ai)/.test(q)) {
-    answer = choose("On the Assistant page, open Connect your own AI assistant. Agents that can edit their own configuration can use Copy connect prompt. For Claude web or Desktop chat, follow the manual connector steps at /agents. Keep your token private.", "在助手页面打开连接自己的 AI 助手。能修改自身配置的 agent 可使用复制连接提示；Claude 网页或桌面聊天请按 /agents 的手动连接步骤操作。不要分享令牌。");
+    answer = choose("On the Settings page, open Connect your own AI assistant. Agents that can edit their own configuration can use Copy connect prompt. For Claude web or Desktop chat, follow the manual connector steps at /agents. Keep your token private.", "在设置页面打开连接自己的 AI 助手。能修改自身配置的 agent 可使用复制连接提示；Claude 网页或桌面聊天请按 /agents 的手动连接步骤操作。不要分享令牌。");
   } else if (/case|receipt|案件|收据/.test(q)) {
     if (!snapshot) answer = choose("Case records are unavailable in this answer. Open Cases to review your saved receipts; I cannot fetch live USCIS status.", "此回答无法读取案件记录。请到案件页面查看已保存的收据；我不能获取 USCIS 实时状态。");
     else if (!snapshot.cases.length) answer = choose("No receipts are saved for this profile. Open Cases and add the receipt number from a USCIS notice. I cannot fetch live USCIS status.", "此档案尚未保存收据。请在案件页面添加 USCIS 通知上的收据号。我不能获取 USCIS 实时状态。");
-    else answer = choose("Saved case records: ", "已保存的案件记录：") + snapshot.cases.map((row) => `${row.receipt_number}: ${row.latest_status_instruction_like ? choose("Status text omitted", "状态文字已省略") : row.latest_status} (${choose("recorded", "记录时间")}: ${row.status_updated_at ?? choose("not recorded", "未记录")})`).join("; ") + choose(". These are saved records, not live USCIS status. Check the official USCIS site for the current status.", "。这些是已保存的记录，不是 USCIS 实时状态。请在 USCIS 官网查询当前状态。");
+    else answer = choose("Saved case records: ", "已保存的案件记录：") + snapshot.cases.map((row) => `${row.receipt_number}: ${row.latest_status_instruction_like ? choose("Status text omitted", "状态文字已省略") : row.latest_status} (${choose("recorded", "记录时间")}: ${row.status_updated_at ? displayDate(row.status_updated_at) : choose("not recorded", "未记录")})`).join("; ") + choose(". These are saved records, not live USCIS status. Check the official USCIS site for the current status.", "。这些是已保存的记录，不是 USCIS 实时状态。请在 USCIS 官网查询当前状态。");
     sources = [CASE_SOURCE];
   } else if (/document|uploaded|文件|上传|材料/.test(q)) {
     answer = !snapshot ? choose("Document records are unavailable in this answer. Open Documents to see your saved files.", "此回答无法读取文件记录，请到文件页面查看。")
       : !snapshot.documents.length ? choose("No documents are uploaded for this profile. Open Documents to upload a file. I only use metadata, never file contents.", "此档案尚未上传文件。请到文件页面上传。我只使用文件信息，不读取文件内容。")
-      : choose("Uploaded documents (metadata only): ", "已上传文件（仅文件信息）：") + snapshot.documents.map((row) => `${row.filename_instruction_like ? choose("Filename omitted", "文件名已省略") : row.filename} — ${row.kind}, ${row.uploaded_at}`).join("; ") + choose(". I do not read file contents or judge whether your documents are complete.", "。我不读取文件内容，也不判断材料是否齐全。");
+      : choose("Uploaded documents (metadata only): ", "已上传文件（仅文件信息）：") + snapshot.documents.map((row) => `${row.filename_instruction_like ? choose("Filename omitted", "文件名已省略") : row.filename} — ${row.kind}, ${displayDate(row.uploaded_at)}`).join("; ") + choose(". I do not read file contents or judge whether your documents are complete.", "。我不读取文件内容，也不判断材料是否齐全。");
   } else if (/missing|缺|少了/.test(q)) {
     answer = missingAnswer();
   } else if (/dates.*saved|saved dates|保存.*日期|日期.*保存/.test(q)) {
-    answer = Object.keys(dates).length ? choose("Dates you saved: ", "已保存的日期：") + Object.entries(dates).map(([key, value]) => `${DATE_LABELS[key]?.[zh ? 1 : 0] ?? key}: ${value}`).join("; ")
+    answer = Object.keys(dates).length ? choose("Dates you saved: ", "已保存的日期：") + Object.entries(dates).map(([key, value]) => `${DATE_LABELS[key]?.[zh ? 1 : 0] ?? key}: ${displayDate(value)}`).join("; ")
       : choose("No saved dates are available for this profile. ", "此档案没有可用的已保存日期。") + missingAnswer();
   } else if (/next|接下来|下一步|该做|做什么/.test(q)) {
     const groups = segmentPlan(open, snapshot?.today ?? plan.generatedAt.slice(0, 10));
@@ -182,7 +183,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
     else {
       const next = groups.later.filter((i) => i.opensAt).sort((a, b) => a.opensAt!.localeCompare(b.opensAt!))[0];
       answer = choose("No dated tasks need attention in the current plan window.", "当前计划窗口内没有需要关注的日期事项。");
-      if (next) answer += choose(` The next planning window opens ${next.opensAt}: ${next.title}.`, ` 下一个计划窗口于 ${next.opensAt} 开始：${ZH_TITLE[ruleKey(next)] ?? next.title}。`);
+      if (next) answer += choose(` The next planning window opens ${displayDate(next.opensAt!)}: ${next.title}.`, ` 下一个计划窗口于 ${displayDate(next.opensAt!)} 开始：${ZH_TITLE[ruleKey(next)] ?? next.title}。`);
       if (groups.ongoing.length) answer += choose(" Ongoing reviews: ", " 常设检查：") + groups.ongoing.map((i) => fact(i, zh)).join("; ");
       if (missing) answer += " " + missingAnswer();
       if (!open.length && !missing) answer += choose(" You can add a date in Family members or a receipt in Cases.", "可在家庭成员页面添加日期，或在案件页面添加收据。");
@@ -214,7 +215,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
       };
       if (dates[key] && ruleForDate[key]) relevant = plan.items.filter((i) => ruleForDate[key].test(i.id));
       const label = DATE_LABELS[key][zh ? 1 : 0];
-      answer = dates[key] ? choose(`Saved ${label}: ${dates[key]}.`, `已保存的${label}：${dates[key]}。`)
+      answer = dates[key] ? choose(`Saved ${label}: ${displayDate(dates[key])}.`, `已保存的${label}：${displayDate(dates[key])}。`)
         : choose(`No ${label} is saved. Edit this person’s details in Family members to add it from their records.`, `尚未保存${label}。请在家庭成员页面编辑此人资料，填写其记录上的日期。`);
       if (key === "passport_expiration_date") answer += choose(" Check renewal instructions with the passport’s issuing authority.", "请查护照签发机关的续期说明。");
       if (key === "i94_admit_until_date" && snapshot?.profile.admission_basis.startsWith("D/S")) answer = choose("Your saved I-94 admission basis is D/S, not a fixed end date. Check the official record and ask your DSO about your situation.", "你保存的 I-94 准入方式是 D/S，没有固定截止日期。请核对官方记录并向 DSO 咨询。");

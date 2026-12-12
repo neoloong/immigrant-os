@@ -128,7 +128,7 @@ export default function ExtensionView({ profile, person, onBack, onEdit, notify 
     <Checklist data={data} busy={busy} onToggle={(item) => void toggle(item)} />
     <StatementDrafter key={`${profile.id ?? "primary"}:${data.timeline.i94ExpirationDate}`} profile={profile} data={data} notify={notify} />
     <Sources sources={data.sources} />
-    <p className="legal-note">ImmigrantOS provides general administrative information, not legal advice. It does not determine eligibility or replace an accredited representative or immigration attorney.</p>
+    <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace an accredited representative or immigration attorney.</p>
   </div>;
 }
 

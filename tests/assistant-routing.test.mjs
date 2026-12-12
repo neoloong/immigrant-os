@@ -58,7 +58,7 @@ test("assistant routing, language, and session behavior", async (t) => {
       assert.ok(ids.some((id) => id.startsWith("lpr-card-expiry:")), ids.join(","));
 
       const reply = await ask(lpr, "green card renewal");
-      assert.match(reply.answer, /Saved Green Card expiration date: 2030-01-01/);
+      assert.match(reply.answer, /Saved Green Card expiration date: Jan 1, 2030/);
       assert.doesNotMatch(reply.answer, /naturalization/i, "N-400 review is not selected by this branch");
       assert.deepEqual(reply.sources.map((s) => s.url), ["https://www.uscis.gov/i-90"], "date lookup links only its existing plan reference");
     });
@@ -81,7 +81,7 @@ test("assistant routing, language, and session behavior", async (t) => {
 
     await t.test("Chinese passport question answers in Chinese and attaches no unrelated link", async () => {
       const reply = await ask(visitor, "我的护照什么时候到期？");
-      assert.match(reply.answer, /护照到期日期：2032-06-30/);
+      assert.match(reply.answer, /护照到期日期：2032年6月30日/);
       assert.match(reply.answer, /签发机关/);
       assert.deepEqual(reply.sources, [], "passport renewal has no U.S. official link to attach");
     });
