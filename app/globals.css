@@ -831,3 +831,24 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .search-field>svg{position:absolute;left:14px;pointer-events:none;color:var(--muted)}
 
 .preview-actions{display:flex;gap:8px}
+/* In-flow notices stay above content and never overlay the tab bar or composer. */
+.workspace-notice{margin:16px max(16px,var(--sar)) 16px max(16px,var(--sal));padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--green-soft)}
+.workspace-notice p{margin:0 0 8px}.workspace-notice ul{margin:0 0 12px;padding-left:20px}.workspace-notice.warning{background:var(--warn-soft)}
+.notice-actions{display:flex;gap:8px;flex-wrap:wrap}.notice-actions button{min-height:44px}
+@media print{.workspace-notice:not(.warning){display:none}.workspace-notice.warning button{display:none}}
+
+/* Round 3b: keep the sidebar layout in landscape; zero insets retain desktop geometry. */
+@media screen and (min-width:861px){
+  .app-shell{--sidebar-w:calc(248px + var(--sal))}
+  .app-sidebar-inner{padding-left:calc(12px + var(--sal))}
+  .app-main{padding:var(--sat) var(--sar) var(--sab) 0}
+  .app-main .page{padding-left:var(--gutter);padding-right:var(--gutter)}
+  .app-main .workspace-notice{margin-left:16px;margin-right:16px}
+  .viewing-bar{top:var(--sat)}
+  .toast{max-width:min(460px,calc(100vw - max(24px,var(--sal)) - max(24px,var(--sar))))}
+  .action-sheet{inset:var(--sat) var(--sar) var(--sab) var(--sal);width:min(460px,calc(100% - var(--sal) - var(--sar) - 32px))}
+}
+@media (pointer:coarse) and (max-width:860px),(pointer:coarse) and (max-height:500px){
+  [data-keyboard-actions] input,[data-keyboard-actions] select{scroll-margin-block:12px 56px}
+  [data-form-action]{scroll-margin-bottom:56px}
+}

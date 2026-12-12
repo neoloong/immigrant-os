@@ -37,7 +37,7 @@ const CATEGORY_BY_FORM: [RegExp, string][] = [
   [/^I-751/, "GREEN_CARD"],
   [/^I-829/, "GREEN_CARD"],
   [/^I-539/, "VISITOR_EXT"],
-  [/^I-765/, "OPT"],
+  [/^I-765/, "EAD"],
   [/^N-400/, "NATURALIZATION"],
 ];
 

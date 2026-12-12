@@ -61,8 +61,8 @@ test("choosing someone closes the panel and keeps the current page", () => {
   assert.ok(!/\bgo\(|setView\(/.test(body), "switching never changes the current page");
 });
 
-test("cold start shows Home for the account holder", () => {
-  assert.ok(source.includes('useState<View>("home")'), "default page is Home");
+test("cold start applies a private view route for the account holder", () => {
+  assert.ok(source.includes("useViewRouter(!loading && !fatalError && !!profile && !addingProfile, profile?.id)"), "routes wait for a loaded workspace");
   assert.ok(source.includes("const [activeProfileId, setActiveProfileId] = useState<string | null>(null);"), "no stored selection: the server's primary profile loads first");
   assert.ok(source.includes("function pinPrimary("), "the account holder is pinned first in lists");
 });

@@ -110,6 +110,7 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .notice-signin:hover{background:var(--green-2)}.notice-signin:focus-visible{outline:3px solid var(--green-2);outline-offset:3px}
 .alert-error{background:#fdf1ed;border:1px solid #eabfb0;color:#7a2e14;border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .login-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:16px;font-size:.92rem;color:var(--muted)}
+.login-verify{padding-top:12px}.login-verify h1{margin-bottom:8px}.login-verify .lead{margin-bottom:12px;font-size:15px}.login-verify .login-card{padding:16px}.login-verify .field{margin-bottom:12px}.login-verify .login-links{margin-top:4px;gap:4px 8px}.login-verify .login-links a{padding:0}.login-verify .code-hint{margin-top:8px}
 .code-hint{color:var(--muted);font-size:.92rem;margin:14px 0 0}
 .waitlist-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:0 18px 55px rgba(26,43,35,.06);max-width:640px;margin:0 0 18px}
 .waitlist-zh{color:var(--muted);font-size:.98rem;margin:-4px 0 18px}
@@ -260,16 +261,16 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 ${safeEmail ? `<input name="email" type="hidden" value="${safeEmail}">` : `<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>`}
 <div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required></div>
 <button class="btn-submit" type="submit">Sign in</button>
-</form>${googleHtml}
-<p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. If it has expired, request a new code below. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>
-<div class="login-links">${safeEmail ? `<form method="post" action="/auth/login/code"><input type="hidden" name="email" value="${safeEmail}"><button type="submit">Resend code</button></form>` : `<a href="/auth/login">Resend code</a>`}<a href="/auth/login">Use a different email</a></div>`
+</form>
+<div class="login-links">${safeEmail ? `<form method="post" action="/auth/login/code"><input type="hidden" name="email" value="${safeEmail}"><button type="submit">Resend code</button></form>` : `<a href="/auth/login">Resend code</a>`}<a href="/auth/login">Use a different email</a></div>
+<p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. If it has expired, request a new code. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>${googleHtml}`
     : `<form method="post" action="/auth/login/code">
 <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
-</form>${googleHtml}
-<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>`;
+</form>
+<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>${googleHtml}`;
 
-  return publicPage("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell">
+  return publicPage("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell${step === "verify" ? " login-verify" : ""}">
 <h1>${step === "verify" ? "Enter your code" : "Sign in to Immigrant OS"}</h1>
 <p class="lead">${step === "verify"
   ? escapeHtml(options.notice || UNIFORM_CODE_SENT_MESSAGE)

@@ -7,6 +7,7 @@ import worker from "../dist/server/index.js";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const [css, page, layout, interactions] = await Promise.all([read("app/globals.css"), read("app/page.tsx"), read("app/layout.tsx"), read("app/ui-interactions.tsx")]);
+const router = await read("app/use-view-router.ts");
 const { landingPage, privacyPage, brandedLoginPage } = await importTs("lib/public-pages.ts");
 const { agentGuide } = await importTs("lib/agent-onboarding.ts");
 const { httpBoundary } = await importTs("lib/http-boundary.ts");
@@ -48,7 +49,7 @@ test("page, overlays, toast and composer reserve the safe edges", () => {
   assert.match(css, /\.kb-open \.bottom-nav\{display:none\}/);
   assert.match(interactions, /prefers-reduced-motion: reduce/);
   assert.match(interactions, /focus\(\{ preventScroll: true \}\)/);
-  assert.match(page, /scrollPositions\.current\.set/);
+  assert.match(router, /positions\.current\.set/);
   assert.doesNotMatch(page, /window\.confirm/);
 });
 

@@ -1,19 +1,11 @@
 "use client";
 
 import Icon from "./icon";
+import { watchFormFocus } from "./form-focus";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 export function scrollBehavior(): ScrollBehavior {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-}
-
-// One bookmarkable Settings anchor, not tab routing or a new back-stack entry.
-export function setConnectAnchor(active: boolean) {
-  const url = new URL(window.location.href);
-  if (active) url.hash = "connect";
-  else if (url.hash === "#connect") url.hash = "";
-  else return;
-  window.history.replaceState(window.history.state, "", url);
 }
 
 export function scrollToConnect() {
@@ -33,6 +25,7 @@ export function focusCase(id: string) {
 
 export function useKeyboard() {
   useEffect(() => {
+    const stopFormFocus = watchFormFocus();
     let timer: ReturnType<typeof setTimeout>;
     const update = () => {
       const active = document.activeElement;
@@ -44,6 +37,7 @@ export function useKeyboard() {
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", blur);
     return () => {
+      stopFormFocus();
       clearTimeout(timer);
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", blur);
