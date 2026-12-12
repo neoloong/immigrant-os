@@ -1,4 +1,4 @@
-import { PUBLIC_PAGE_HEADERS } from "./public-pages";
+import { PUBLIC_PAGE_HEADERS, publicPage } from "./public-pages";
 
 // The app has a single SPA page at /. These prefixes are owned by auth,
 // data routes, vinext or the hosting layer; keep their routing/auth intact.
@@ -31,7 +31,7 @@ export function httpBoundary(request: Request): Response | null {
   if (!EXACT_ROUTES.has(url.pathname) && !ROUTE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
     const html = (request.headers.get("accept") ?? "").includes("text/html");
     return new Response(request.method === "HEAD" ? null : html
-      ? '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Immigrant OS</title><main><h1>Page not found</h1><p>This address does not lead to a page in Immigrant OS.</p><a href="/">Return home</a></main></html>'
+      ? publicPage("Page not found · Immigrant OS", '<main class="wrap prose"><h1>Page not found</h1><p>This address does not lead to a page in Immigrant OS.</p><a class="secondary" href="/">Return home</a></main>')
       : JSON.stringify({ error: "Not found." }), {
       status: 404, headers: html ? PUBLIC_PAGE_HEADERS : { "content-type": "application/json", "cache-control": "no-store" },
     });

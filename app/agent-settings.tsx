@@ -12,7 +12,7 @@ async function tokensApi(init?: RequestInit, query = "") {
 // Dates only (no seconds) so the token list stays readable.
 const dateTime = (date: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(date));
 
-// "Connect your own AI assistant" section, shown on the Assistant page.
+// "Connect your own AI assistant" section, shown on the Settings page.
 // Tokens are account-wide (not per profile). The primary path is one-click:
 // copy a ready-made prompt, paste it into the user's own agent, and the agent
 // configures itself and verifies the connection (the Ashore pattern). Manual

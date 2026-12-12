@@ -8,6 +8,7 @@ import {
   brandedLoginPage,
   GOOGLE_LOGIN_ERROR_CODE,
   loginPageResponse,
+  UNIFORM_CODE_SENT_MESSAGE,
   UNIFORM_GOOGLE_LOGIN_ERROR,
 } from "./public-pages";
 
@@ -20,8 +21,7 @@ export const LOGIN_CODE_PATH = "/auth/login/code";
 export const LOGIN_VERIFY_PATH = "/auth/login/verify";
 export const CODE_TTL_MS = 10 * 60 * 1000;
 export const MAX_VERIFY_ATTEMPTS = 5;
-export const UNIFORM_CODE_SENT_MESSAGE =
-  "If your email is authorized for Immigrant OS, we sent a 6-digit sign-in code. It expires in 10 minutes.";
+export { UNIFORM_CODE_SENT_MESSAGE } from "./public-pages";
 export const UNIFORM_VERIFY_ERROR =
   "Invalid or expired sign-in code. Please try again or request a new code.";
 

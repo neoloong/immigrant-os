@@ -4,6 +4,9 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ImmigrationProfile, LifecycleStage } from "../lib/profile";
 import type { PlanItem, PlanResult, Source } from "../lib/rules";
 import { itemSources, segmentPlan } from "../lib/rules";
+import { ActionSheet, SearchField, focusCase, scrollBehavior, useKeyboard } from "./ui-interactions";
+import { requestHistory, type HistoryState } from "../lib/ui-history";
+import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search";
 import AgentConnect from "./agent-settings";
 import Icon from "./icon";
 import ExtensionView from "./extension-view";
@@ -15,7 +18,7 @@ type View = "home" | "plan" | "documents" | "cases" | "assistant" | "settings" |
 type SavedDocument = { id: string; profileId?: string; kind: string; caseId?: string | null; filename: string; mimeType: string; sizeBytes: number; uploadedAt: string };
 type TrackedCase = { id: string; profileId?: string; receiptNumber: string; formType: string; nickname: string; category?: string; filedDate?: string | null; statusText: string; statusSource?: string; lastCheckedAt: string | null; createdAt: string };
 type CaseEvent = { id: string; statusText: string; source: string; createdAt: string };
-type ChatMessage = { role: "user" | "assistant"; text: string; sources?: Source[]; limitations?: string; suggestions?: string[] };
+type ChatMessage = { errorQuestion?: string; pending?: boolean; mode?: "llm" | "fallback"; role: "user" | "assistant"; text: string; sources?: Source[]; limitations?: string; suggestions?: string[] };
 
 const EMPTY_PROFILE: ImmigrationProfile = {
   displayName: "",
@@ -92,7 +95,15 @@ async function loadWorkspace(targetId: string | null): Promise<Workspace> {
   };
 }
 
+type NavigateOptions = { focusCaseId?: string; addCase?: boolean; connect?: boolean };
 export default function Home() {
+  useKeyboard();
+  const scrollPositions = useRef(new Map<string, number>());
+  const [navigation, setNavigation] = useState<NavigateOptions>({});
+  const [conversations, setConversations] = useState<Record<string, ChatMessage[]>>({});
+  const [announcement, setAnnouncement] = useState("");
+  const [removeMember, setRemoveMember] = useState<ImmigrationProfile | null>(null);
+  const [removingMember, setRemovingMember] = useState(false);
   const [view, setView] = useState<View>("home");
   const [familyReturn, setFamilyReturn] = useState<View>("home");
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -182,7 +193,7 @@ export default function Home() {
       const data = await loadWorkspace(nextProfileId);
       if (data.profile?.id !== nextProfileId) throw new Error("A different profile was returned.");
       applyWorkspace(data);
-      notify(`Now viewing ${chosenLabel}.`);
+      setAnnouncement(`Now viewing ${chosenLabel}.`);
     } catch (error) {
       const reason = error instanceof Error ? ` (${error.message})` : "";
       notify(`Couldn’t switch to ${chosenLabel}${reason}. You are still viewing ${currentLabel}.`, "error");
@@ -207,9 +218,6 @@ export default function Home() {
   const handleDeleteProfile = async (target: ImmigrationProfile): Promise<boolean> => {
     if (!target.id || target.isPrimary || profiles.length <= 1) return false;
     const label = target.displayName || "this family member";
-    if (!window.confirm(`Remove ${label} from your family members, with their saved documents, cases, and completed tasks? This cannot be undone.`)) {
-      return false;
-    }
     try {
       const result = await api<{ profile: ImmigrationProfile | null; profiles: ImmigrationProfile[] }>(
         `/api/profile?profileId=${encodeURIComponent(target.id)}`,
@@ -257,14 +265,28 @@ export default function Home() {
   const primary = profileList.find((item) => item.isPrimary) ?? profileList[0];
   const editingIndex = editingMemberId ? profileList.findIndex((item) => item.id === editingMemberId) : -1;
   const editingMember = editingIndex >= 0 ? profileList[editingIndex] : null;
-  const go = (next: View) => { setView(next); window.scrollTo({ top: 0 }); };
+  const go = (next: View, options: NavigateOptions = {}) => {
+    if (next === view && !options.focusCaseId && !options.addCase && !options.connect) {
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      return;
+    }
+    scrollPositions.current.set(`${profile.id}:${view}`, window.scrollY);
+    setNavigation(options);
+    setView(next);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (options.focusCaseId) return; // CasesView clears search before focusing the card.
+      else if (options.connect) document.getElementById("connect")?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+      else window.scrollTo({ top: options.addCase ? 0 : scrollPositions.current.get(`${profile.id}:${next}`) ?? 0, behavior: "instant" });
+    }));
+  };
   // Both entries (Settings and the switcher's "Manage family members") land on the same page;
   // Back returns to wherever the user came from.
   const openFamily = () => { if (view !== "family" && view !== "member") setFamilyReturn(view); go("family"); };
-  const navButtons = (compact: boolean) => NAV.map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}><Icon name={item.icon} size={compact ? 20 : 18} /><span>{compact ? item.short : item.label}</span></button>);
+  const navButtons = (compact: boolean) => NAV.map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}><Icon name={item.icon} size={compact ? 24 : 18} /><span>{compact ? item.short : item.label}</span></button>);
 
   return (
     <main className="app-shell">
+      <span className="visually-hidden" aria-live="polite">{announcement}</span>
       {/* Desktop: left sidebar (switcher on top, five tabs, Settings at the bottom).
           Phone: the same element is the top bar (switcher left, Settings gear right). */}
       <aside className="app-sidebar">
@@ -284,20 +306,22 @@ export default function Home() {
       </aside>
 
       <div className="app-main">
-        {!profile.isPrimary && (
+        {!profile.isPrimary && profile.id !== primary.id && (
           <div className="viewing-bar" role="status" style={colorVars(colors[activeIndex])} data-testid="viewing-bar">
             <span className="viewing-dot" aria-hidden="true" />
-            <span className="viewing-text">You’re viewing <b>{person.name}</b>’s ({relationshipLabel(profile).toLowerCase()}) records</span>
+            <span className="viewing-text">Viewing <b>{person.name}</b> ({relationshipLabel(profile)})</span>
             <button type="button" disabled={!!switchingTo || !primary.id} onClick={() => { if (primary.id) void selectProfile(primary.id); }}>Back to me</button>
           </div>
         )}
 
         <section className="workspace" aria-busy={switchingTo ? true : undefined}>
-          {view === "home" && <HomeView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} onNavigate={go} />}
+          {view === "home" && <HomeView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} onNavigate={go} onEdit={() => setProfileOpen(true)} />}
           {view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} familyCases={familyCases} profiles={profiles} onOpenCase={(id) => void openCase(id)} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
           {view === "documents" && <DocumentsView key={profile.id ?? "primary"} profileId={profile.id} profile={profile} person={person} documents={documents} cases={cases} caseFilter={docCaseFilter} onFilterConsumed={() => setDocCaseFilter(null)} onChanged={async () => { await refresh(); }} notify={notify} />}
-          {view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
-          {view === "assistant" && <AssistantView key={profile.id ?? "primary"} profileId={profile.id} person={person} plan={plan} />}
+          {view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} navigation={navigation} onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
+          {view === "assistant" && <AssistantView key={profile.id ?? "primary"} profileId={profile.id} person={person} plan={plan} messages={conversations[profile.id ?? "primary"] ?? []}
+            setMessages={(update) => { const id = profile.id ?? "primary"; setConversations((current) => ({ ...current, [id]: update(current[id] ?? []) })); }}
+            onConnect={() => go("settings", { connect: true })} />}
           {view === "extension" && <ExtensionView key={profile.id ?? "primary"} profile={profile} person={person} onBack={() => go("plan")} onEdit={() => setProfileOpen(true)} notify={notify} />}
           {view === "settings" && <SettingsPage memberCount={profileList.length} onManageFamily={openFamily} />}
           {view === "family" && (
@@ -323,7 +347,7 @@ export default function Home() {
                 go("family");
               }}
               onDelete={async () => {
-                if (await handleDeleteProfile(editingMember)) { setEditingMemberId(null); go("family"); }
+                setRemoveMember(editingMember);
               }}
             />
           ) : <FamilyMembersView profiles={profileList} colors={colors} onBack={() => go(familyReturn)} onAdd={() => setAddingProfile(true)} onEdit={(id) => { setEditingMemberId(id); go("member"); }} />)}
@@ -338,7 +362,7 @@ export default function Home() {
           canDelete={!profile.isPrimary && profileList.length > 1}
           onDelete={async () => {
             setProfileOpen(false);
-            await handleDeleteProfile(profile);
+            setRemoveMember(profile);
           }}
           onClose={() => setProfileOpen(false)}
           onSaved={async () => {
@@ -348,6 +372,14 @@ export default function Home() {
           }}
         />
       )}
+      {removeMember && <ActionSheet title="Remove family member?" onClose={() => { if (!removingMember) setRemoveMember(null); }}>
+        <p>Remove {removeMember.displayName || "this family member"} from your family members, with their saved documents, cases, and completed tasks? This cannot be undone.</p>
+        <button type="button" className="primary destructive" disabled={removingMember} onClick={async () => {
+          setRemovingMember(true);
+          if (await handleDeleteProfile(removeMember)) { setRemoveMember(null); setEditingMemberId(null); go("family"); }
+          setRemovingMember(false);
+        }}>{removingMember ? "Removing…" : "Remove"}</button>
+      </ActionSheet>}
       {toastNode}
     </main>
   );
@@ -468,7 +500,8 @@ function FamilySwitcher({ profiles, colors, active, familyCases, switchingTo, on
 function SettingsPage({ memberCount, onManageFamily }: { memberCount: number; onManageFamily: () => void }) {
   const others = memberCount - 1;
   return <div className="page settings-page">
-    <section className="page-intro"><div><p className="eyebrow">Settings</p><h1>Settings</h1><p>Manage your family members and your signed-in account.</p></div></section>
+    <section className="page-intro"><div><h1>Settings</h1><p>Manage your family members and your signed-in account.</p></div></section>
+    <button type="button" className="text-button" onClick={() => document.getElementById("connect")?.scrollIntoView({ behavior: scrollBehavior() })}>Connect your own AI ›</button>
     <section className="settings-card">
       <div><h2>Family members</h2><p>{others > 0 ? `You and ${others} family member${others === 1 ? "" : "s"}.` : "Just you so far."} Add someone, or update a member’s details.</p></div>
       <div className="settings-actions"><button type="button" className="secondary" onClick={onManageFamily}><Icon name="users" /> Manage family members</button></div>
@@ -477,7 +510,8 @@ function SettingsPage({ memberCount, onManageFamily }: { memberCount: number; on
       <div><h2>Account</h2><p>Your files and records are private to your signed-in account. Signing out ends the session for every family member in this account.</p></div>
       <div className="settings-actions"><form action="/auth/logout" method="post"><button type="submit" className="secondary"><Icon name="logout" /> Sign out</button></form></div>
     </section>
-    <p className="legal-note">ImmigrantOS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
+    <section id="connect"><p>Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p><AgentConnect /></section>
+    <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
 }
 
@@ -531,7 +565,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
   const monthYear = (value: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
 
   const sourceLinks = (item: PlanItem) => itemSources(item).length
-    ? itemSources(item).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)
+    ? itemSources(item).map((source) => <a className="plan-source" key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)
     : item.sourceNote ? <p className="source-note">{item.sourceNote}</p> : null;
 
   const details = (item: PlanItem) => <details><summary>Why this date?</summary><ul>{item.basis.map((basis) => <li key={basis}>{basis}</li>)}</ul>{itemSources(item).map((source) => <p className="source-version" key={source.url}>{source.label} · {source.ruleVersion}</p>)}{item.sourceNote ? <p className="source-note">{item.sourceNote}</p> : null}<p className="action-limits">General administrative information only; not legal advice and not an eligibility determination.</p></details>;
@@ -543,7 +577,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
   const missingCard = missing.length ? <section className="missing-card"><div className="missing-icon"><Icon name="alert" /></div><div><h2>{missing.length} date{s(missing.length)} missing from {whose} plan</h2><p>Some actions can’t be shown until these are saved.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button onClick={onEdit}>Add missing dates <Icon name="arrow" /></button></div></section> : null;
 
   return <div className="page plan-page">
-    <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? "Your action plan" : `${person.possessiveCap} action plan`}</h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
+    <section className="page-intro"><div><h1>Action plan<span className="visually-hidden"> for {person.name}</span></h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
     {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
       <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>
@@ -551,11 +585,10 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
         {familyCases.map((item) => {
           const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
           return <button type="button" className="family-case-row" key={item.id} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
-            <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
+            <span className="fc-title">{item.nickname || item.formType || (item.category ? caseCategoryLabel(item.category) : "USCIS case")}</span>
             {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
-            <span className="fc-receipt">···{item.receiptNumber.slice(-4)}</span>
-            <span className="fc-status">{item.statusText}</span>
-            <span className={isStale(item) ? "fc-age stale" : "fc-age"}>{statusAge(item)}</span>
+            <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
+            <span className="fc-status"><span className="fc-receipt">···{item.receiptNumber.slice(-4)} · </span>{isStale(item) && <span className="tag soon">{statusAge(item)}</span>}{item.lastCheckedAt ? <> {item.statusText}</> : null}</span>
           </button>;
         })}
       </div>
@@ -587,7 +620,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
 
     <section className="quick-grid"><button className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add your first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("cases")}><span className="quick-icon"><Icon name="case" /></span><div><small>USCIS receipts</small><strong>{cases.length ? `${cases.length} receipt${s(cases.length)} saved` : "Add a receipt number"}</strong><p>One entry for each filing</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button></section>
 
-    <p className="legal-note">ImmigrantOS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
+    <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
 }
 
@@ -616,25 +649,26 @@ function TagRow({ item }: { item: PlanItem }) {
 }
 
 // Home: a short summary of the person being viewed, linking into the full tabs.
-function HomeView({ profile, person, plan, documents, cases, onNavigate }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; onNavigate: (view: View) => void }) {
+function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; onNavigate: (view: View, options?: NavigateOptions) => void; onEdit: () => void }) {
   const groups = segmentPlan(plan?.items ?? [], localToday());
   const upcoming = [...groups.attention, ...groups.coming];
   const missing = plan?.missingFields ?? [];
   const whose = person.isSelf ? "your" : person.possessive;
+  const hasSavedDates = [profile.programEndDate, profile.eadEndDate, profile.i94ExpirationDate, profile.passportExpirationDate, profile.visaExpirationDate, profile.priorityDate, profile.greenCardSince, profile.greenCardExpirationDate].some(Boolean);
   const s = (count: number) => count === 1 ? "" : "s";
   return <div className="page home-page">
     <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `${person.possessiveCap} overview`}</h1><p>{describeProfile(profile)}</p></div></section>
 
     <section className="home-card" aria-labelledby="home-cases">
       <div className="home-card-head"><h2 id="home-cases">Cases ({cases.length})</h2><button type="button" className="mini-link" onClick={() => onNavigate("cases")}>All <Icon name="chevron" size={16} /></button></div>
-      {cases.length ? <ul className="home-list">{cases.slice(0, 3).map((item) => <li key={item.id}><button type="button" onClick={() => onNavigate("cases")}><span className="home-list-title">{item.nickname || caseCategoryLabel(item.category) || (item.formType ? `Form ${item.formType}` : "Case")}</span><span className="home-list-sub">···{item.receiptNumber.slice(-4)} · {item.statusText}</span></button></li>)}</ul>
-        : <p className="home-empty">No USCIS receipts saved for {person.isSelf ? "you" : person.name} yet.</p>}
+      {cases.length ? <ul className="home-list">{cases.slice(0, 3).map((item) => <li key={item.id}><button type="button" className="home-case-link" aria-label={`Open ${item.nickname || item.formType || item.receiptNumber} in Cases`} onClick={() => onNavigate("cases", { focusCaseId: item.id })}><span className="home-list-title">{item.nickname || caseCategoryLabel(item.category) || (item.formType ? `Form ${item.formType}` : "Case")}</span><span className="home-list-sub">···{item.receiptNumber.slice(-4)} · {item.lastCheckedAt ? item.statusText : <span className="tag soon">Not checked yet</span>}</span><Icon name="chevron" /></button></li>)}</ul>
+        : <><p className="home-empty">No cases yet. Add the receipt number from a USCIS notice to keep its status here.</p><button className="primary" onClick={() => onNavigate("cases", { addCase: true })}>Add a receipt number</button></>}
     </section>
 
     <section className="home-card" aria-labelledby="home-plan">
       <div className="home-card-head"><h2 id="home-plan">Coming up ({upcoming.length})</h2><button type="button" className="mini-link" onClick={() => onNavigate("plan")}>All <Icon name="chevron" size={16} /></button></div>
       {upcoming.length ? <ul className="home-list">{upcoming.slice(0, 3).map((item) => <li key={item.id}><button type="button" onClick={() => onNavigate("plan")}><span className="home-list-title">{item.dueDate ? `${month(item.dueDate)} ${day(item.dueDate)} · ` : ""}{item.title}</span><span className="home-list-sub">{timing(item).label}</span></button></li>)}</ul>
-        : missing.length ? <p className="home-empty">{missing.length} date{s(missing.length)} missing from {whose} plan. <button type="button" className="mini-link" onClick={() => onNavigate("plan")}>Add dates</button></p>
+        : missing.length ? <><p className="home-empty">{hasSavedDates ? `${missing.length} date${s(missing.length)} missing from ${whose} plan.` : "No dates saved yet. Add dates from your documents to build your plan."}</p><button type="button" className="primary" onClick={onEdit}>Add dates</button></>
         : <p className="home-empty">Nothing needs attention right now.</p>}
     </section>
 
@@ -643,7 +677,7 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate }: { pro
       <button type="button" className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add a first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button>
     </section>
 
-    <p className="legal-note">ImmigrantOS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
+    <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
 }
 
@@ -744,6 +778,10 @@ function StageTabs({ draft, setDraft }: { draft: ImmigrationProfile; setDraft: (
 }
 
 function DocumentsView({ profileId, profile, person, documents, cases, caseFilter, onFilterConsumed, onChanged, notify }: { profileId?: string; profile: ImmigrationProfile; person: Person; documents: SavedDocument[]; cases: TrackedCase[]; caseFilter: string | null; onFilterConsumed: () => void; onChanged: () => Promise<void>; notify: Notify }) {
+  const [query, setQuery] = useState("");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<SavedDocument | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const typeRef = useRef<HTMLSelectElement>(null);
   // The file is picked first; the type is chosen afterwards on a pending card, so the user
@@ -752,16 +790,19 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
   const [kind, setKind] = useState("");
   const [linkCaseId, setLinkCaseId] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(caseFilter);
   const [preview, setPreview] = useState<SavedDocument | null>(null);
   const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
   const keyDocs = keyDocuments(documents);
   const filterCase = filter ? cases.find((entry) => entry.id === filter) : undefined;
-  const visibleDocuments = filter ? documents.filter((entry) => entry.caseId === filter) : documents;
+  const searching = !!query.trim() || !!filter;
+  const pinnedIds = new Set(keyDocs.map((slot) => slot.document.id));
+  const visibleDocuments = documents.filter((entry) => (!filter || entry.caseId === filter) && matchesDocument(entry, query, documentKindLabel(entry.kind), cases.find((item) => item.id === entry.caseId)) && (searching || !pinnedIds.has(entry.id)));
+  const matchingCount = documents.filter((entry) => (!filter || entry.caseId === filter) && matchesDocument(entry, query, documentKindLabel(entry.kind), cases.find((item) => item.id === entry.caseId))).length;
+  const downloadUrl = (entry: SavedDocument) => `/api/documents?download=${encodeURIComponent(entry.id)}${profileParam}`;
 
   useEffect(() => {
     if (caseFilter) {
-      setFilter(caseFilter);
       onFilterConsumed();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -793,7 +834,7 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
       if (profileId) form.set("profileId", profileId);
       await api("/api/documents", { method: "POST", body: form });
       const name = pending.name;
-      cancel();
+      cancel(); setUploadOpen(false);
       await onChanged();
       notify(`${name} saved to ${person.possessive} documents.`);
     } catch (error) {
@@ -804,27 +845,29 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
   };
 
   const remove = async (document: SavedDocument) => {
-    if (!window.confirm(`Delete ${document.filename} — ${documentKindLabel(document.kind)}? This cannot be undone.`)) return;
+    setDeleting(true);
     try {
       await api(`/api/documents?id=${encodeURIComponent(document.id)}${profileParam}`, { method: "DELETE" });
       await onChanged();
-      notify(`${document.filename} deleted.`);
+      notify(`${document.filename} deleted.`); setDeleteTarget(null);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Delete failed.", "error");
-    }
+    } finally { setDeleting(false); }
   };
 
   const picker = <input ref={fileRef} className="visually-hidden" type="file" accept="application/pdf,image/jpeg,image/png" tabIndex={-1} aria-hidden="true" onChange={(event) => pick(event.target.files?.[0])} />;
 
-  return <div className="page"><section className="page-intro"><div><p className="eyebrow">Documents</p><h1>{person.possessiveCap} documents</h1><p>Key documents are pinned at the top. Files are private to your signed-in account. Only you can download or delete them.</p></div></section>
-    {!filter && keyDocs.length ? <section className="key-docs" aria-label="Key documents"><h2>Key documents</h2><div className="key-doc-grid">
-      {keyDocs.map(({ kind: slotKind, label, document }) => <article className="key-doc-card" key={slotKind}>
-        <FileBadge mimeType={document.mimeType} filename={document.filename} />
-        <div><h3>{label}</h3><p>{document.filename}</p><p>Uploaded {formatDateTime(document.uploadedAt)}</p>{slotKind === "I-94" && profile.i94ExpirationDate ? <p>Admit until {fmtDate(profile.i94ExpirationDate)} — from your saved dates</p> : null}</div>
-        <div className="key-doc-actions">{document.mimeType.startsWith("image/") ? <button type="button" className="secondary" onClick={() => setPreview(document)}>View</button> : null}<a className="secondary" href={`/api/documents?download=${encodeURIComponent(document.id)}${profileParam}`} download>Download</a></div>
-      </article>)}
+  return <div className="page"><section className="page-intro with-add"><div><h1>Documents<span className="visually-hidden"> for {person.name}</span></h1><p>Key documents are pinned first. Files are private to your account. Only you can download or delete them.</p></div>{!!documents.length && <button type="button" className="secondary" onClick={() => setUploadOpen(!uploadOpen)}>+ Add</button>}</section>
+    {picker}
+    {documents.length >= 5 && <SearchField value={query} onChange={setQuery} label="Search documents" />}
+    {query.trim() && <p className="search-count">{matchingCount} of {documents.length} documents</p>}
+    {!searching && keyDocs.length ? <section className="key-docs" aria-label="Key documents"><h2>Key documents</h2><div className="key-doc-grid">
+      {keyDocs.map(({ kind: slotKind, label, document }) => {
+        const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{label}</h3><p className="document-name">{document.filename}</p><p>{formatDateTime(document.uploadedAt)}</p>{slotKind === "I-94" && profile.i94ExpirationDate ? <p>Admit until {fmtDate(profile.i94ExpirationDate)} — from your saved dates</p> : null}</div><Icon name="chevron" /></>;
+        return <div className="pinned-document" key={slotKind}>{document.mimeType.startsWith("image/") ? <button type="button" className="key-doc-card" onClick={() => setPreview(document)}>{content}</button> : <a className="key-doc-card" href={downloadUrl(document)} download>{content}</a>}<button type="button" className="icon-action" aria-label={`Delete ${document.filename}`} onClick={() => setDeleteTarget(document)}><Icon name="trash" /></button></div>;
+      })}
     </div></section> : null}
-    {filter ? <div className="doc-filter-chip"><span>Showing documents linked to {filterCase ? `receipt ${filterCase.receiptNumber}` : "that case"}</span><button type="button" className="secondary" onClick={() => setFilter(null)}>Show all files</button></div> : null}
+    {filter ? <div className="doc-filter-chip"><span>Showing documents linked to {filterCase ? `receipt ${filterCase.receiptNumber}` : "that case"}</span><button type="button" className="secondary" onClick={() => setFilter(null)}>Show all documents</button></div> : null}
     {pending
       ? <form className="upload-panel pending" onSubmit={(event) => void upload(event)} aria-labelledby="pending-title">
           <FileBadge mimeType={pending.type} filename={pending.name} />
@@ -832,18 +875,22 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
           <label><span>Document type</span><select ref={typeRef} value={kind} required onChange={(event) => setKind(event.target.value)}><option value="" disabled>Choose a type…</option>{DOCUMENT_KIND_OPTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
           {cases.length ? <label><span>Link to a case (optional)</span><select value={linkCaseId} onChange={(event) => setLinkCaseId(event.target.value)}><option value="">No case</option>{cases.map((entry) => <option key={entry.id} value={entry.id}>{entry.receiptNumber}{entry.formType ? ` · ${entry.formType}` : ""}</option>)}</select></label> : null}
           <div className="pending-actions"><button type="button" className="secondary" disabled={uploading} onClick={cancel}>Cancel</button><button type="button" className="secondary" disabled={uploading} onClick={() => fileRef.current?.click()}>Pick another file</button><button className="primary" disabled={uploading || !kind}><Icon name="upload" /> {uploading ? "Saving…" : "Save document"}</button></div>
-          {picker}
         </form>
-      : <section className="upload-panel"><div className="upload-mark"><Icon name="upload" /></div><div><h2>Add a document</h2><p>Pick a PDF, JPEG, or PNG (up to 10 MB), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div>{picker}<button className="primary" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Choose file</button></section>}
+      : uploadOpen && documents.length ? <section className="upload-panel"><div className="upload-mark"><Icon name="upload" /></div><div><h2>Add a document</h2><p>Pick a PDF, JPEG, or PNG (up to 10 MB), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div><button className="primary" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Choose file</button></section> : null}
 
-    <div className="section-heading document-heading"><div><h2>{visibleDocuments.length ? `${visibleDocuments.length} saved document${visibleDocuments.length === 1 ? "" : "s"}` : "Saved documents"}</h2></div></div>
-    {visibleDocuments.length ? <div className="document-list">{visibleDocuments.map((document) => { const linkedCase = document.caseId ? cases.find((entry) => entry.id === document.caseId) : undefined; return <article className="document-row" key={document.id}><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name" title={document.filename}>{document.filename}</p><p>{formatBytes(document.sizeBytes)} · Uploaded {formatDateTime(document.uploadedAt)}{linkedCase ? ` · Case ${linkedCase.receiptNumber}` : ""}</p></div>{document.mimeType.startsWith("image/") ? <button className="icon-action" onClick={() => setPreview(document)} aria-label={`Preview ${document.filename}`}><Icon name="image" /></button> : <span />}<a className="icon-action" href={`/api/documents?download=${encodeURIComponent(document.id)}${profileParam}`} aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button className="icon-action danger" onClick={() => void remove(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>; })}</div> : <EmptyState icon="file" title={filter ? "No documents linked to this case yet" : `No documents saved for ${person.isSelf ? "you" : person.name} yet`} copy={filter ? "Upload the receipt notice or approval letter for this case and link it while saving." : "Choose a file above, then say what it is. A passport photo page or the latest USCIS notice is a good place to start."} />}
+    {!!visibleDocuments.length && <div className="section-heading document-heading"><h2>{searching ? "Documents" : `Other documents (${visibleDocuments.length})`}</h2></div>}
+    {visibleDocuments.length ? <div className="document-list">{visibleDocuments.map((document) => {
+      const linkedCase = cases.find((entry) => entry.id === document.caseId);
+      const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name" title={document.filename}>{document.filename}</p><p>{formatDateTime(document.uploadedAt)}{linkedCase ? ` · ${linkedCase.receiptNumber}` : ""}</p></div></>;
+      return <article className="document-row" key={document.id}>{document.mimeType.startsWith("image/") ? <button type="button" className="document-open" onClick={() => setPreview(document)}>{content}</button> : <a className="document-open" href={downloadUrl(document)} download>{content}</a>}<a className="icon-action" href={downloadUrl(document)} download aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button type="button" className="icon-action" onClick={() => setDeleteTarget(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>;
+    })}</div> : searching ? <EmptyState icon="file" title={query ? `No matches for “${query}”` : "No documents linked to this case yet"} copy={`Search checks ${person.possessive} file names, document types and linked cases.`} action={<>{query && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}{filter && <button className="secondary" onClick={() => { setQuery(""); setFilter(null); }}>Show all documents</button>}</>} /> : !documents.length && !pending ? <EmptyState icon="file" title="No documents yet" copy="Keep I-94s, USCIS notices and ID copies here. PDF, JPEG or PNG, up to 10 MB." action={<button className="primary" onClick={() => fileRef.current?.click()}>Choose a file</button>} /> : null}
+    {deleteTarget && <ActionSheet title="Delete this document?" onClose={() => { if (!deleting) setDeleteTarget(null); }}><p>{deleteTarget.filename} will be removed from Immigrant OS.</p><button className="primary destructive" disabled={deleting} onClick={() => void remove(deleteTarget)}>{deleting ? "Deleting…" : "Delete"}</button></ActionSheet>}
     <section className="security-strip"><Icon name="shield" /><div><strong>Use the minimum data needed.</strong><p>Do not upload Social Security cards, payment cards, or unrelated financial records. You can download or permanently delete each file.</p></div></section>
     {preview ? <div className="doc-preview" role="dialog" aria-modal="true" aria-label={preview.filename} onClick={() => setPreview(null)}>
       <div className="doc-preview-box" onClick={(event) => event.stopPropagation()}>
         <img src={`/api/documents?download=${encodeURIComponent(preview.id)}&inline=1${profileParam}`} alt={preview.filename} />
         <p>{preview.filename}</p>
-        <button type="button" className="secondary" onClick={() => setPreview(null)}>Close</button>
+        <div className="preview-actions"><a className="secondary" href={downloadUrl(preview)} download>Download</a><button type="button" className="secondary" onClick={() => setPreview(null)}>Close</button></div>
       </div>
     </div> : null}
   </div>;
@@ -855,7 +902,7 @@ function FileBadge({ mimeType, filename }: { mimeType: string; filename: string 
   return <span className={`document-icon ${ext === "PDF" ? "pdf" : "image"}`} aria-hidden="true"><Icon name={ext === "PDF" ? "file" : "image"} size={18} /><small>{ext}</small></span>;
 }
 
-function CasesView({ profileId, person, cases, documents, onChanged, onOpenDocuments, notify }: { profileId?: string; person: Person; cases: TrackedCase[]; documents: SavedDocument[]; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
+function CasesView({ profileId, person, cases, documents, navigation, onChanged, onOpenDocuments, notify }: { profileId?: string; person: Person; cases: TrackedCase[]; documents: SavedDocument[]; navigation: NavigateOptions; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
   const [receiptNumber, setReceiptNumber] = useState("");
   const [formType, setFormType] = useState("");
   const [nickname, setNickname] = useState("");
@@ -865,138 +912,169 @@ function CasesView({ profileId, person, cases, documents, onChanged, onOpenDocum
   // With cases already saved, the add form starts collapsed behind one button
   // so the case list is the first thing on the page.
   const [formOpen, setFormOpen] = useState(false);
-  const showForm = formOpen || !cases.length;
+  const showForm = formOpen;
+  const [query, setQuery] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const receiptRef = useRef<HTMLInputElement>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const visibleCases = cases.filter((item) => matchesCase(item, query, caseCategoryLabel(item.category)));
+  const openForm = (item?: TrackedCase) => {
+    setReceiptNumber(item?.receiptNumber ?? ""); setFormType(item?.formType ?? ""); setNickname(item?.nickname ?? ""); setCategory(item?.category ?? ""); setFiledDate(item?.filedDate ?? "");
+    setSaveError(""); setFormOpen(true);
+    requestAnimationFrame(() => { receiptRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); receiptRef.current?.focus({ preventScroll: true }); });
+  };
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (navigation.addCase) openForm();
+      if (navigation.focusCaseId) { setQuery(""); requestAnimationFrame(() => focusCase(navigation.focusCaseId!)); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [navigation]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setSaveError("");
+    if (!/^[A-Z]{3}\d{10}$/.test(receiptNumber)) {
+      setSaveError("Receipt numbers are 3 letters and 10 digits, like IOE1234567890.");
+      receiptRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); receiptRef.current?.focus({ preventScroll: true });
+      return;
+    }
     setSaving(true);
     try {
-      await api("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, category: category || undefined, filedDate: filedDate || undefined, profileId }) });
-      setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false);
+      const result = await api<{ case: TrackedCase }>("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, category: category || undefined, filedDate: filedDate || undefined, profileId }) });
+      setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false); setQuery("");
       await onChanged();
-      notify(`USCIS receipt saved to ${person.possessive} cases.`);
+      notify("Case saved");
+      requestAnimationFrame(() => focusCase(result.case.id));
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Unable to save case.", "error");
+      const message = error instanceof Error ? error.message : "Unable to save case.";
+      setSaveError(message);
+      if (detailsRef.current) detailsRef.current.open = true;
+      const target = /filed|date/i.test(message) ? document.getElementById("case-filed") : /category/i.test(message) ? document.getElementById("case-category") : receiptRef.current;
+      target?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); target?.focus({ preventScroll: true });
     } finally { setSaving(false); }
   };
 
-  return <div className="page"><section className="page-intro"><div><p className="eyebrow">Cases</p><h1>{person.possessiveCap} USCIS cases</h1><p>Save the receipt number from each USCIS notice, check its status on the official USCIS site, then record the status here — every case and its history stays in one place.</p></div></section>
-    {showForm ? <form className="case-form" onSubmit={submit}>
-      <div><label htmlFor="case-receipt">Receipt number</label><input id="case-receipt" aria-describedby="case-receipt-hint" value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value.toUpperCase())} placeholder="IOE1234567890" maxLength={15} required /><small id="case-receipt-hint">3 letters + 10 digits, printed as “Receipt Number” near the top of the notice</small></div>
+  return <div className="page"><section className="page-intro with-add"><div><h1>Cases<span className="visually-hidden"> for {person.name}</span></h1><p>Check each case on the official USCIS site, then record the status you saw.</p></div><button type="button" className="secondary" onClick={() => openForm()}>+ Add</button></section>
+    {cases.length >= 4 && <SearchField value={query} onChange={setQuery} label="Search cases" />}
+    {query.trim() && <p className="search-count">{visibleCases.length} of {cases.length} cases</p>}
+    {showForm ? <form className="case-form" onSubmit={submit} noValidate>
+      <div><label htmlFor="case-receipt">Receipt number</label><input ref={receiptRef} id="case-receipt" aria-invalid={!!saveError} aria-describedby={saveError ? "case-receipt-error case-receipt-hint" : "case-receipt-hint"} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={receiptNumber} onChange={(event) => setReceiptNumber(normalizeReceipt(event.target.value))} placeholder="IOE1234567890" maxLength={20} required /><small id="case-receipt-hint">Receipt numbers are 3 letters and 10 digits, like IOE1234567890.</small></div>
+      {saveError && <p className="form-error" role="alert" id="case-receipt-error">{saveError}</p>}
+      <details ref={detailsRef}><summary>More details (optional)</summary><div>
       <div><label htmlFor="case-form-type">Form <em>(optional)</em></label><input id="case-form-type" aria-describedby="case-form-hint" list="case-form-options" value={formType} onChange={(event) => setFormType(event.target.value)} placeholder="I-765" /><datalist id="case-form-options">{COMMON_FORMS.map((form) => <option key={form} value={form} />)}</datalist><small id="case-form-hint">Shown on the notice as “Form Type”, e.g. I-765</small></div>
       <div><label htmlFor="case-nickname">Nickname <em>(optional)</em></label><input id="case-nickname" aria-describedby="case-nickname-hint" value={nickname} onChange={(event) => setNickname(event.target.value)} placeholder="Work permit renewal" /><small id="case-nickname-hint">Only you see this. To change a saved case, enter its receipt number again with the new details; fields you leave blank keep their saved values.</small></div>
       <div><label htmlFor="case-category">Case type <em>(optional)</em></label><select id="case-category" aria-describedby="case-category-hint" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Auto / keep saved type</option>{CASE_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small id="case-category-hint">For a new receipt, Auto uses the form. For a saved receipt, it keeps the saved case type.</small></div>
       <div><label htmlFor="case-filed">Filed on <em>(optional)</em></label><input id="case-filed" aria-describedby="case-filed-hint" type="date" value={filedDate} onChange={(event) => setFiledDate(event.target.value)} /><small id="case-filed-hint">The “Received Date” on the notice, if shown.</small></div>
+      </div></details>
       <button className="primary" disabled={saving}><Icon name="plus" /> {saving ? "Saving…" : "Save case"}</button>
-      {cases.length ? <button type="button" className="secondary" onClick={() => setFormOpen(false)}>Cancel</button> : null}
-    </form> : <div className="case-form-toggle"><button type="button" className="secondary" onClick={() => setFormOpen(true)}><Icon name="plus" /> Add or update a case</button></div>}
+      <button type="button" className="secondary" onClick={() => setFormOpen(false)}>Cancel</button>
+    </form> : null}
 
-    <div className="case-list">{cases.map((item) => <CaseCard key={item.id} item={item} profileId={profileId} person={person} docCount={documents.filter((entry) => entry.caseId === item.id).length} onChanged={onChanged} onOpenDocuments={onOpenDocuments} notify={notify} />)}</div>
+    <div className="case-list">{visibleCases.map((item) => <CaseCard key={item.id} item={item} profileId={profileId} onEdit={() => openForm(item)} docCount={documents.filter((entry) => entry.caseId === item.id).length} onChanged={onChanged} onOpenDocuments={onOpenDocuments} notify={notify} />)}</div>
 
-    {!cases.length && <EmptyState icon="case" title="No USCIS cases saved yet" copy={`Add the receipt number from ${person.possessive} USCIS receipt notice. Immigrant OS keeps the number with the case; status checks always happen on the official USCIS site.`} />}
+    {!cases.length && !showForm && <EmptyState icon="case" title="No cases yet" copy="Add the receipt number from a USCIS notice. You check status on the USCIS site and record it here." action={<button className="primary" onClick={() => openForm()}>Add a receipt number</button>} />}
+    {!!cases.length && !visibleCases.length && <EmptyState icon="case" title={`No matches for “${query}”`} copy={`Search checks ${person.possessive} receipt numbers, nicknames, forms and statuses.`} action={<button className="secondary" onClick={() => setQuery("")}>Clear search</button>} />}
 
     <section className="info-strip"><Icon name="shield" /><p><strong>How status checking works.</strong> Use “Check on USCIS” to open the official case-status page with this receipt number. Read the status there, then use “Record status” to save it here — your status history builds up in one place, and every case shows how long it has been since its last check. Immigrant OS never asks for your USCIS account password.</p></section>
   </div>;
 }
 
-function CaseCard({ item, profileId, person, docCount, onChanged, onOpenDocuments, notify }: { item: TrackedCase; profileId?: string; person: Person; docCount: number; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
+function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocuments, notify }: { item: TrackedCase; profileId?: string; onEdit: () => void; docCount: number; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
   const [editingStatus, setEditingStatus] = useState(false);
   const [statusDraft, setStatusDraft] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
+  const [statusError, setStatusError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
-  const [events, setEvents] = useState<CaseEvent[] | null>(null);
-  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [history, setHistory] = useState<HistoryState<CaseEvent>>({ state: "idle", events: [] });
+  const [sheet, setSheet] = useState<"actions" | "remove" | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [returnPrompt, setReturnPrompt] = useState(false);
   const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
   const statusUrl = `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${encodeURIComponent(item.receiptNumber)}`;
-
+  const loadHistory = async () => {
+    setHistory({ state: "loading", events: [] });
+    setHistory(await requestHistory(() => api<{ events: CaseEvent[] }>(`/api/cases?history=${encodeURIComponent(item.id)}${profileParam}`)));
+  };
   const remove = async () => {
-    const label = item.nickname ? `“${item.nickname}” (${item.receiptNumber})` : item.receiptNumber;
-    if (!window.confirm(`Remove receipt ${label} from ${person.possessive} cases? This only removes it from Immigrant OS; nothing changes at USCIS.`)) return;
+    setRemoving(true);
     try {
       await api(`/api/cases?id=${encodeURIComponent(item.id)}${profileParam}`, { method: "DELETE" });
-      await onChanged();
-      notify(`Receipt ${item.receiptNumber} removed.`);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Unable to remove case.", "error");
-    }
+      await onChanged(); notify(`Receipt ${item.receiptNumber} removed.`); setSheet(null);
+    } catch (error) { notify(error instanceof Error ? error.message : "Unable to remove case.", "error"); }
+    finally { setRemoving(false); }
   };
-
+  const record = () => { setStatusDraft(item.statusText === "Not checked" ? "" : item.statusText); setStatusError(""); setEditingStatus(true); };
   const saveStatus = async (event: FormEvent) => {
     event.preventDefault();
     if (!statusDraft.trim()) return;
-    setSavingStatus(true);
+    setSavingStatus(true); setStatusError("");
     try {
       await api("/api/cases", { method: "PATCH", body: JSON.stringify({ id: item.id, statusText: statusDraft.trim(), profileId }) });
-      setEditingStatus(false);
-      setStatusDraft("");
-      setEvents(null);
+      setEditingStatus(false); setStatusDraft(""); setReturnPrompt(false);
+      setHistory({ state: "idle", events: [] });
       await onChanged();
-      notify(`Status recorded for ${item.receiptNumber}.`);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Unable to record status.", "error");
-    } finally {
-      setSavingStatus(false);
-    }
+      if (showHistory) void loadHistory();
+      notify("Status saved");
+    } catch (error) { setStatusError(error instanceof Error ? error.message : "Unable to record status."); }
+    finally { setSavingStatus(false); }
   };
-
-  const toggleHistory = async () => {
-    if (showHistory) { setShowHistory(false); return; }
-    setShowHistory(true);
-    if (events === null && !loadingEvents) {
-      setLoadingEvents(true);
-      try {
-        const data = await api<{ events: CaseEvent[] }>(`/api/cases?history=${encodeURIComponent(item.id)}${profileParam}`);
-        setEvents(data.events);
-      } catch {
-        setEvents([]);
-      } finally {
-        setLoadingEvents(false);
-      }
-    }
-  };
-
-  const copyReceipt = async () => {
-    try {
-      await navigator.clipboard.writeText(item.receiptNumber);
-      notify("Receipt number copied.");
-    } catch {
-      notify(item.receiptNumber);
-    }
-  };
-
-  return <article className="case-card case-detail">
+  return <article id={`case-${item.id}`} tabIndex={-1} className="case-card case-detail">
     <div className="case-top">
       <div className="case-form-badge">{item.formType || <Icon name="case" />}</div>
-      <div className="case-head">
-        <span>{item.nickname || (item.formType ? `Form ${item.formType}` : "USCIS filing")}{item.category ? ` · ${caseCategoryLabel(item.category)}` : ""}</span>
-        <h2>{item.receiptNumber}</h2>
-        <p>Saved {formatDateTime(item.createdAt)}{item.filedDate ? ` · Filed ${fmtDate(item.filedDate)}` : ""}</p>
-      </div>
-      <button className="icon-action danger" onClick={() => void remove()} aria-label={`Remove receipt ${item.receiptNumber}`}><Icon name="trash" /></button>
+      <div className="case-head"><h2>{item.nickname || (item.formType ? `Form ${item.formType}` : "USCIS filing")}</h2><p>{item.receiptNumber}{item.category ? ` · ${caseCategoryLabel(item.category)}` : ""}</p>{item.filedDate && <p>Filed {fmtDate(item.filedDate)}</p>}</div>
+      <button type="button" className="icon-action" aria-label={`More actions for ${item.receiptNumber}`} onClick={() => setSheet("actions")}>⋯</button>
     </div>
     <div className="case-status-box">
-      <p className="case-status-label">Latest status {item.statusSource === "uscis_api" ? <span className="tag accent">From USCIS</span> : <span className="tag neutral">Entered by you</span>} <span className={isStale(item) ? "status-age stale" : "status-age"}>{statusAge(item)}</span></p>
-      <p className="case-status-text">{item.statusText}</p>
-      {editingStatus ? <form className="status-form" onSubmit={(event) => void saveStatus(event)}>
-        <label><span>Status shown on the official USCIS page</span><input value={statusDraft} onChange={(event) => setStatusDraft(event.target.value)} placeholder="e.g. Case Was Received" maxLength={300} required /></label>
-        <div className="pending-actions"><button type="button" className="secondary" disabled={savingStatus} onClick={() => setEditingStatus(false)}>Cancel</button><button className="primary" disabled={savingStatus || !statusDraft.trim()}>{savingStatus ? "Saving…" : "Save status"}</button></div>
-      </form> : null}
+      {(!item.lastCheckedAt || isStale(item)) && <span className="tag soon">{item.lastCheckedAt ? statusAge(item) : "Not checked yet"}</span>}
+      <p className="case-status-text">{item.lastCheckedAt ? item.statusText : "No status recorded yet."}</p>
+      {item.lastCheckedAt && <p className="case-status-label">{item.statusSource === "uscis_api" ? "From USCIS" : "Entered by you"} · {statusAge(item)}</p>}
+      {editingStatus && <form className="status-form" onSubmit={(event) => void saveStatus(event)}>
+        <label><span>Status you saw on USCIS</span><input autoFocus enterKeyHint="done" autoCapitalize="words" value={statusDraft} onChange={(event) => setStatusDraft(event.target.value)} placeholder="e.g. Case Was Received" maxLength={300} required onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center", behavior: scrollBehavior() })} /><small>Copy the bold headline from the USCIS page.</small></label>
+        {statusError && <p className="form-error" role="alert">{statusError}</p>}
+        <div className="pending-actions"><button className="primary" disabled={savingStatus || !statusDraft.trim()}>{savingStatus ? "Saving…" : "Save status"}</button><button type="button" className="text-button" disabled={savingStatus} onClick={() => setEditingStatus(false)}>Cancel</button></div>
+      </form>}
     </div>
-    <div className="case-actions">
-      <a className="secondary" href={statusUrl} target="_blank" rel="noreferrer">Check on USCIS <Icon name="external" /></a>
-      {!editingStatus && <button type="button" className="secondary" onClick={() => { setStatusDraft(item.statusText === "Not checked" ? "" : item.statusText); setEditingStatus(true); }}>Record status</button>}
-      <button type="button" className="secondary" onClick={() => void toggleHistory()}>{showHistory ? "Hide history" : "History"}</button>
-      <button type="button" className="secondary" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button>
-      <button type="button" className="secondary" onClick={() => void copyReceipt()}>Copy receipt</button>
-    </div>
-    {showHistory ? <div className="case-history">{loadingEvents ? <p>Loading…</p> : events && events.length ? <ol className="event-list">{events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "USCIS" : "You"}</span></li>)}</ol> : <p>No status history yet.</p>}</div> : null}
+    <div className="case-actions"><a className="primary" href={statusUrl} target="_blank" rel="noreferrer" onClick={() => setReturnPrompt(true)}>Check on USCIS <Icon name="external" /></a><button type="button" className="secondary" onClick={record}>Record status</button></div>
+    <div className="case-tertiary"><button type="button" className="text-button" aria-expanded={showHistory} onClick={() => { setShowHistory(!showHistory); if (!showHistory && (history.state === "idle" || history.state === "error")) void loadHistory(); }}>History</button><button type="button" className="text-button" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button></div>
+    {returnPrompt && !editingStatus && <div className="case-return"><p>Back from USCIS? Record the status you saw.</p><div><button type="button" className="primary" onClick={record}>Record status</button><button type="button" className="text-button" onClick={() => setReturnPrompt(false)}>Not now</button></div></div>}
+    {showHistory && <div className="case-history" aria-live="polite">
+      {history.state === "loading" || history.state === "idle" ? <p>Loading history…</p> : history.state === "error" ? <><p>{"Couldn't load history."}</p><button type="button" className="secondary" onClick={() => void loadHistory()}>Try again</button></> : history.events.length ? <ol className="event-list">{history.events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "USCIS" : "You"}</span></li>)}</ol> : <p>No status history yet. Statuses you record will appear here.</p>}
+    </div>}
+    {sheet && <ActionSheet title={sheet === "remove" ? "Remove this case?" : item.receiptNumber} onClose={() => { if (!removing) setSheet(null); }}>
+      {sheet === "actions" ? <><button className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(item.receiptNumber); notify("Receipt number copied"); } catch { notify(item.receiptNumber); } setSheet(null); }}>Copy receipt number</button><button className="secondary" onClick={() => { setSheet(null); requestAnimationFrame(onEdit); }}>Edit case details</button><button className="secondary danger-text" onClick={() => setSheet("remove")}>Remove case</button></> : <><p>This removes {item.receiptNumber} and its saved history from Immigrant OS. It does not change anything with USCIS. Files you uploaded stay in Documents, but they are no longer linked to this case.</p><button className="primary destructive" disabled={removing} onClick={() => void remove()}>{removing ? "Removing…" : "Remove"}</button></>}
+    </ActionSheet>}
   </article>;
 }
 
-function AssistantView({ profileId, person, plan }: { profileId?: string; person: Person; plan: PlanResult | null }) {
+function AssistantView({ profileId, person, plan, messages, setMessages, onConnect }: { profileId?: string; person: Person; plan: PlanResult | null; messages: ChatMessage[]; setMessages: (update: (current: ChatMessage[]) => ChatMessage[]) => void; onConnect: () => void }) {
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [asking, setAsking] = useState(false);
+  const asking = messages.some((message) => message.pending);
+  const [pendingVisible, setPendingVisible] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const logEnd = useRef<HTMLDivElement>(null);
+  const previousMessages = useRef(messages);
+  useEffect(() => {
+    if (!asking) return;
+    const timer = window.setTimeout(() => setPendingVisible(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [asking]);
+  useEffect(() => {
+    if (messages !== previousMessages.current) logEnd.current?.scrollIntoView({ block: "end", behavior: scrollBehavior() });
+    previousMessages.current = messages;
+  }, [messages]);
+  useEffect(() => {
+    const node = field.current;
+    if (node) { node.style.height = "auto"; node.style.height = `${Math.min(node.scrollHeight, 112)}px`; }
+  }, [question]);
+  useEffect(() => {
+    if (!focused || !window.matchMedia("(max-width: 860px)").matches) return;
+    const viewport = window.visualViewport;
+    const update = () => document.documentElement.style.setProperty("--kb", `${Math.max(0, window.innerHeight - (viewport?.height ?? window.innerHeight) - (viewport?.offsetTop ?? 0))}px`);
+    update(); viewport?.addEventListener("resize", update); viewport?.addEventListener("scroll", update);
+    return () => { viewport?.removeEventListener("resize", update); viewport?.removeEventListener("scroll", update); document.documentElement.style.removeProperty("--kb"); };
+  }, [focused]);
   const openPlanItems = (plan?.items ?? []).filter((item) => !item.completed);
   const dynamicSuggestions = [
     openPlanItems.some((item) => item.id.startsWith("universal-passport-expiry:")) ? "When does my passport expire?" : "",
@@ -1005,23 +1083,36 @@ function AssistantView({ profileId, person, plan }: { profileId?: string; person
     openPlanItems.some((item) => item.id.startsWith("f1-program-end:")) ? "When does my I-20 program end?" : "",
     openPlanItems.some((item) => item.id.startsWith("ead-expiry:")) ? "When does my work permit expire?" : "",
   ].filter(Boolean);
-  const suggestions = dynamicSuggestions.length >= 2 ? [...dynamicSuggestions.slice(0, 3), "What information is missing?"] : ["What should I do next?", "What information is missing?", "What dates have I saved?"];
+  const suggestions = dynamicSuggestions.length >= 2 ? dynamicSuggestions.slice(0, 3) : ["What should I do next?", "What information is missing?", "What dates have I saved?"];
 
-  const ask = async (value?: string) => {
+  const ask = async (value?: string, retryIndex?: number) => {
     const text = (value ?? question).trim();
     if (!text || asking) return;
-    setMessages((current) => [...current, { role: "user", text }]);
-    setQuestion(""); setAsking(true);
+    setPendingVisible(false);
+    const keepFocus = document.activeElement === field.current;
+    const pending: ChatMessage = { role: "assistant", text: "Looking at saved details…", pending: true };
+    setMessages((current) => retryIndex === undefined ? [...current, { role: "user", text }, pending] : current.map((message, index) => index === retryIndex ? pending : message));
+    setQuestion("");
+    if (keepFocus) field.current?.focus({ preventScroll: true });
     try {
-      const historyCount = messages.filter((message) => message.role === "assistant").length;
-      const response = await api<{ answer: string; sources: Source[]; limitations?: string; suggestions?: string[] }>("/api/assistant", { method: "POST", body: JSON.stringify({ question: text, profileId, historyCount }) });
-      setMessages((current) => [...current, { role: "assistant", text: response.answer, sources: response.sources, limitations: response.limitations, suggestions: response.suggestions }]);
-    } catch (error) {
-      setMessages((current) => [...current, { role: "assistant", text: error instanceof Error ? error.message : "Unable to answer." }]);
-    } finally { setAsking(false); }
+      const historyCount = messages.filter((message) => message.role === "assistant" && !message.errorQuestion && !message.pending).length;
+      const response = await api<{ answer: string; sources: Source[]; limitations?: string; suggestions?: string[]; mode?: "llm" | "fallback" }>("/api/assistant", { method: "POST", body: JSON.stringify({ question: text, profileId, historyCount }) });
+      setMessages((current) => current.map((message) => message.pending ? { role: "assistant", text: response.answer, sources: response.sources, limitations: response.limitations, suggestions: response.suggestions, mode: response.mode } : message));
+    } catch {
+      setMessages((current) => current.map((message) => message.pending ? { role: "assistant", text: "Couldn't get an answer. Check your connection and try again.", errorQuestion: text } : message));
+    }
   };
-
-  return <div className="page assistant-page"><section className="assistant-intro"><span className="assistant-mark"><Icon name="spark" /></span><p className="eyebrow">Assistant</p><h1>Ask about {person.possessive} action plan</h1><p>Quick answers use {person.possessive} saved dates, cases, document names and checklist. This is a simple guide, not an AI chat or a legal eligibility assessment.</p>{plan?.stageLabel && <div className="assistant-status"><span className="coverage-dot" /><b>{plan.stageLabel}</b><em>Beta</em></div>}</section><section className="chat-card"><div className="chat-log" aria-live="polite">{!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => <div className={`message ${message.role}`} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? <Icon name="spark" /> : "You"}</span><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.suggestions?.length ? <span className="message-suggestions">{message.suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}</button>)}</span> : null}</div></div>)}</div><p className="composer-context" data-testid="assistant-profile-context">Asking about <b>{person.isSelf && !person.named ? "your profile" : person.name}</b>{plan?.stageLabel ? <> · {plan.stageLabel}</> : null}. Answers use only this profile; switch family members to ask about someone else.</p><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about dates, next steps, or missing information…" aria-label="Ask ImmigrantOS" /><button disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section><AgentConnect /></div>;
+  const mode = [...messages].reverse().find((message) => message.role === "assistant" && !message.errorQuestion && !message.pending)?.mode;
+  return <div className="page assistant-page">
+    <section className="assistant-intro"><div className="assistant-title"><h1>Assistant<span className="visually-hidden"> for {person.name}</span></h1><span className="tag">Beta</span><button type="button" className="text-button" onClick={onConnect}>Connect your own AI</button></div>
+      <p>{mode === "llm" ? `An AI assistant answering from ${person.possessive} saved records — not a legal eligibility assessment.` : `A simple guide using ${person.possessive} saved dates, cases, document names and checklist — not an AI chat or a legal eligibility assessment.`}</p>
+    </section>
+    <p className="composer-context" data-testid="assistant-profile-context">Asking about <b>{person.isSelf && !person.named ? "your profile" : person.name}</b>{plan?.stageLabel ? <> · {plan.stageLabel}</> : null}<span className="visually-hidden">. Answers use only this profile; switch family members to ask about someone else.</span></p>
+    <section className="chat-card"><div className="chat-log" aria-live="polite">
+      {!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => message.pending && !pendingVisible ? null : <div className={`message ${message.role}${message.errorQuestion ? " error" : ""}`} key={index}><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.errorQuestion && <button type="button" className="secondary" disabled={asking} onClick={() => void ask(message.errorQuestion, index)}>Try again</button>}{message.suggestions?.length ? <span className="message-suggestions">{message.suggestions.map((suggestion) => <button type="button" disabled={asking} onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}</button>)}</span> : null}</div></div>)}
+      <div ref={logEnd} />
+    </div><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><textarea ref={field} rows={1} value={question} onChange={(event) => setQuestion(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(); } }} placeholder="Ask a question" aria-label="Ask a question" enterKeyHint="send" autoComplete="off" /><button type="submit" disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section>
+  </div>;
 }
 
 function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" | "add"; onCancel?: () => void; onSaved: (createdProfileId?: string) => void }) {
@@ -1110,14 +1201,14 @@ function DateField({ label, hint, value, onChange, required = false }: { label: 
   return <label className="field"><span>{label}</span><input type="date" value={value ?? ""} onInput={(event) => onChange(event.currentTarget.value || null)} required={required} aria-describedby={`${id}-hint`} /><small id={`${id}-hint`}>{hint}</small></label>;
 }
 
-function EmptyState({ icon, title, copy }: { icon: string; title: string; copy: string }) { return <div className="empty-state"><span><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p></div>; }
+function EmptyState({ icon, title, copy, action }: { icon: string; title: string; copy: string; action?: React.ReactNode }) { return <div className="empty-state"><span><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p>{action}</div>; }
 function LoadingScreen() { return <main className="center-screen"><Brand /><span className="large-spinner" /><p>Loading your immigration workspace…</p></main>; }
 // When the session has ended, "Sign in" is the main action; for other failures it is "Try again".
 function ErrorScreen({ message, signIn, onRetry }: { message: string; signIn: boolean; onRetry: () => void }) {
   return <main className="center-screen error-screen"><span className="error-mark"><Icon name="alert" /></span><h1>{signIn ? "Please sign in again" : "Workspace unavailable"}</h1><p>{message}</p>
     {signIn ? <><a className="primary" href="/auth/login">Sign in</a><button type="button" className="secondary" onClick={onRetry}>Try again</button></> : <><button type="button" className="primary" onClick={onRetry}>Try again</button><a href="/auth/login">Sign in</a></>}</main>;
 }
-function Brand({ mobile = false }: { mobile?: boolean }) { return <div className={mobile ? "brand mobile-brand" : "brand"}><span className="brand-mark">I</span><span>Immigrant<b>OS</b></span></div>; }
+function Brand({ mobile = false }: { mobile?: boolean }) { return <div className={mobile ? "brand mobile-brand" : "brand"}><span className="brand-mark">I</span><span>Immigrant <b>OS</b></span></div>; }
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = "ApiError"; }

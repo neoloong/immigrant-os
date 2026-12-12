@@ -109,9 +109,9 @@ test("sign-out lives only in Settings", () => {
 test("a context bar shows while viewing someone other than you", () => {
   const bar = source.indexOf('className="viewing-bar"');
   assert.ok(bar > 0, "viewing bar is rendered");
-  assert.ok(source.slice(bar - 80, bar).includes("{!profile.isPrimary && ("), "only for non-primary members");
+  assert.ok(source.slice(bar - 120, bar).includes("{!profile.isPrimary && profile.id !== primary.id && ("), "only for non-primary members");
   const markup = source.slice(bar, bar + 600);
-  assert.ok(markup.includes("You’re viewing <b>{person.name}</b>’s ("), "names whose records are on screen");
+  assert.ok(markup.includes("Viewing <b>{person.name}</b> ("), "names whose records are on screen");
   assert.ok(markup.includes("Back to me</button>"), "one-tap return to the account holder");
   assert.ok(markup.includes("selectProfile(primary.id)"), "Back to me switches to the primary member");
 });

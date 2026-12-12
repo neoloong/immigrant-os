@@ -70,12 +70,12 @@ function escapeHtml(value: string): string {
 }
 
 const STYLE = `
-:root{--ink:#17231f;--muted:#5d6b65;--line:#e2e7e2;--paper:#f8f9f6;--green:#174f3e;--green-2:#2f725c;--green-soft:#e8f1ec;--cream:#f5f0e6;--orange:#b8552d}
+:root{color-scheme:light;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--tabbar-h:56px;--topbar-h:52px;--gutter:16px;--hit:44px;--btn-h:44px;--fs-xs:12px;--fs-sm:14px;--fs-base:16px;--fs-md:17px;--fs-lg:20px;--fs-xl:26px;--faint:#59635e;--ink:#17231f;--muted:#5d6b65;--line:#e2e7e2;--paper:#f8f9f6;--green:#174f3e;--green-2:#2f725c;--green-soft:#e8f1ec;--cream:#f5f0e6;--orange:#b8552d}
 *{box-sizing:border-box}html{background:var(--paper)}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 a{color:var(--green)}a:focus-visible{outline:3px solid var(--green-2);outline-offset:3px;border-radius:6px}
-.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
-header{border-bottom:1px solid var(--line);background:rgba(248,249,246,.92)}
-header .wrap{display:flex;align-items:center;justify-content:space-between;height:68px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(20px,var(--sar)) 0 max(20px,var(--sal))}
+header{border-bottom:1px solid var(--line);background:#fff;padding-top:var(--sat)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;min-height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.4px;text-decoration:none;color:var(--ink)}
 .brand-mark{display:grid;place-items:center;width:31px;height:31px;background:var(--green);color:#fff;border-radius:9px;font-family:Georgia,serif;font-size:18px;font-style:italic}
 .signin{font-size:15px;font-weight:600;text-decoration:none;padding:8px 16px;border:1px solid #cbd7cd;border-radius:10px;background:#fff}
@@ -89,16 +89,16 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:0;margin:0;list-style:none}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 18px 55px rgba(26,43,35,.05)}
 .card h3{margin:0 0 8px;font-size:1.05rem}.card p{margin:0;color:var(--muted);font-size:.97rem}
-.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--green-2);background:var(--green-soft);border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--green-2);background:var(--green-soft);border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
 .boundaries{background:var(--cream);border:1px solid #e6dcc8;border-radius:16px;padding:26px 28px}
 .boundaries ul{margin:0;padding-left:20px}.boundaries li{margin:.45em 0}
-.prose{max-width:760px;padding:56px 0}.prose h1{font-size:2.4rem}.prose h2{font-size:1.25rem;margin-top:2rem}.prose li{margin:.4em 0}
-.login-shell{max-width:540px;margin:0 auto;padding:56px 0 24px}.login-shell h1{font-size:clamp(1.85rem,4vw,2.35rem);margin:0 0 12px}.login-shell .lead{font-size:1.02rem;margin:0 0 22px}
-.login-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:0 18px 55px rgba(26,43,35,.06);margin-bottom:24px}
+.prose{max-width:720px;padding:56px max(20px,var(--sar)) 56px max(20px,var(--sal))}.prose h1{font-size:2.4rem}.prose h2{font-size:1.25rem;margin-top:2rem}.prose li{margin:.4em 0}
+.login-shell{max-width:540px;margin:0 auto;padding:20px 0 24px}.login-shell h1{font-size:26px;margin:0 0 12px}.login-shell .lead{font-size:1.02rem;margin:0 0 22px}
+.login-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 18px 55px rgba(26,43,35,.06);margin-bottom:24px}
 .field{margin-bottom:16px}.field label{display:block;font-size:.92rem;font-weight:650;margin-bottom:6px;color:var(--ink)}
 .field input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1px solid #cbd7cd;border-radius:10px;background:#fff;color:var(--ink)}
 .field input:focus{outline:3px solid var(--green-2);outline-offset:1px;border-color:var(--green)}
-.code-input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1.4rem;letter-spacing:.35em;text-align:center}
+.field input.code-input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;height:56px;font-size:22px;letter-spacing:.3em;text-align:center}
 .btn-submit{width:100%;border:0;cursor:pointer;font:inherit;font-weight:650;background:var(--green);color:#fff;padding:13px 20px;border-radius:11px}
 .btn-submit:hover{background:var(--green-2)}.btn-submit:focus-visible{outline:3px solid var(--green-2);outline-offset:3px}
 .auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:.86rem}
@@ -115,13 +115,15 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .waitlist-zh{color:var(--muted);font-size:.98rem;margin:-4px 0 18px}
 .field .optional{color:var(--muted);font-weight:400}
 .hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
-footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 40px;color:var(--muted);font-size:14px}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 calc(24px + var(--sab));color:var(--muted);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}footer nav{display:flex;gap:18px}
+.agent-guide pre,.agent-guide textarea{box-sizing:border-box;width:100%;padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.5 ui-monospace,monospace}.agent-guide textarea{height:360px}.agent-guide code{overflow-wrap:anywhere}.agent-guide summary{min-height:44px;cursor:pointer;align-content:center}.agent-guide details{margin-top:2rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}.back,.agent-links a{display:inline-flex;min-height:44px;align-items:center}.back{padding:0 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none}
+input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-links a,.access-links a,footer a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}button{min-width:44px}.btn-submit{min-height:48px}.login-links form{margin:0}.login-links button{font:inherit;color:var(--green);background:none;border:0;padding:0}.login-card>p{font-size:14px}.login-shell .lead{overflow-wrap:anywhere}.wrap{overflow-wrap:anywhere}footer nav{flex-wrap:wrap}.brand{flex-shrink:0}.signin{white-space:nowrap}.field input{scroll-margin-block:24px}
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px}.login-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}.access-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}}
 `;
 
-function page(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents."): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#f8f7f3"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
+export function publicPage(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents."): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">Sign in</a></div></header>
 ${body}
 <footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Join open beta</a></nav></div></footer>
@@ -154,7 +156,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
     ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}<br><a class="notice-signin" href="${SIGN_IN_HREF}">Sign in</a></div>`
     : "";
   const waitlistErrorHtml = options.waitlistError ? `\n<div class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
-  return page("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
+  return publicPage("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Open beta</p>
 <h1>Your family's immigration dates, receipts and documents, in one private place.</h1>
@@ -202,7 +204,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 }
 
 export function privacyPage(): string {
-  return page("Privacy · Immigrant OS", `<main class="wrap prose">
+  return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
@@ -233,6 +235,8 @@ export function privacyPage(): string {
 export const GOOGLE_LOGIN_ERROR_CODE = "google";
 export const UNIFORM_GOOGLE_LOGIN_ERROR =
   "Unable to sign in with Google. Please try again or sign in with an email code.";
+export const UNIFORM_CODE_SENT_MESSAGE =
+  "If your email is authorized for Immigrant OS, we sent a 6-digit sign-in code. It expires in 10 minutes.";
 
 export type BrandedLoginPageOptions = {
   step?: "email" | "verify";
@@ -245,7 +249,7 @@ export type BrandedLoginPageOptions = {
 export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string {
   const step = options.step === "verify" ? "verify" : "email";
   const safeEmail = options.email ? escapeHtml(options.email) : "";
-  const noticeHtml = options.notice ? `<div class="notice" role="status">${escapeHtml(options.notice)}</div>` : "";
+  const noticeHtml = step === "email" && options.notice ? `<div class="notice" role="status">${escapeHtml(options.notice)}</div>` : "";
   const errorHtml = options.error ? `<div class="alert-error" role="alert">${escapeHtml(options.error)}</div>` : "";
   const googleHtml = options.googleLogin
     ? `\n<div class="auth-divider" role="separator"><span>or</span></div>\n<a class="btn-google" href="/auth/google/start">Continue with Google</a>`
@@ -253,34 +257,33 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
 
   const formHtml = step === "verify"
     ? `<form method="post" action="/auth/login/verify">
-<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required></div>
-<div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus></div>
-<button class="btn-submit" type="submit">Verify and sign in</button>
+${safeEmail ? `<input name="email" type="hidden" value="${safeEmail}">` : `<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>`}
+<div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required></div>
+<button class="btn-submit" type="submit">Sign in</button>
 </form>${googleHtml}
 <p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. If it has expired, request a new code below. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>
-<div class="login-links"><a href="/auth/login">Request a new code</a><a href="${WAITLIST_HREF}">Join open beta</a></div>`
+<div class="login-links">${safeEmail ? `<form method="post" action="/auth/login/code"><input type="hidden" name="email" value="${safeEmail}"><button type="submit">Resend code</button></form>` : `<a href="/auth/login">Resend code</a>`}<a href="/auth/login">Use a different email</a></div>`
     : `<form method="post" action="/auth/login/code">
-<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required autofocus></div>
+<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
 </form>${googleHtml}
 <div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>`;
 
-  return page("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell">
-<p class="eyebrow">Open beta</p>
-<h1>Sign in to Immigrant OS</h1>
+  return publicPage("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell">
+<h1>${step === "verify" ? "Enter your code" : "Sign in to Immigrant OS"}</h1>
 <p class="lead">${step === "verify"
-  ? "Enter the 6-digit code sent to your email address. Codes expire after 10 minutes."
+  ? escapeHtml(options.notice || UNIFORM_CODE_SENT_MESSAGE)
   : "Enter your email address and we will send a one-time 6-digit sign-in code."}</p>
 <div class="login-card">
-<p>First time here? <a href="/#access">Start on the home page</a> to join the open beta, then request a code with the same email address.</p>
 ${noticeHtml}${errorHtml}${formHtml}
+${step === "email" ? `<p>First time here? <a href="/#access">Start on the home page</a> to join the open beta, then request a code with the same email address.</p>` : ""}
 </div>
-<div class="boundaries">
+${step === "email" ? `<div class="boundaries">
 <ul>
 <li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
 </ul>
-</div>
+</div>` : ""}
 </div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.");
 }

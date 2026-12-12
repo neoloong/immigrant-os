@@ -197,9 +197,15 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     const htmlEligible = await formEligible.text();
     assert.match(htmlUnknown, /action="\/auth\/login\/verify"/);
     assert.match(htmlEligible, /action="\/auth\/login\/verify"/);
+    for (const html of [htmlUnknown, htmlEligible]) {
+      assert.match(html, /If your email is authorized for Immigrant OS/);
+      assert.equal((html.match(/10 minutes/g) ?? []).length, 1);
+      assert.doesNotMatch(html, /We sent a 6-digit code to|class="notice"/);
+      assert.match(html, /action="\/auth\/login\/code".*Resend code/s);
+    }
     assert.equal(
-      htmlUnknown.replace("other-stranger@example.test", "EMAIL"),
-      htmlEligible.replace("second-invite@example.test", "EMAIL"),
+      htmlUnknown.replaceAll("other-stranger@example.test", "EMAIL"),
+      htmlEligible.replaceAll("second-invite@example.test", "EMAIL"),
     );
     assert.doesNotMatch(htmlEligible, /cloudflare/i);
   });

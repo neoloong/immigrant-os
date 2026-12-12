@@ -45,8 +45,8 @@ for (const fixture of fixtures) {
     const reply = deterministicAnswer(q, 0, plan, snapshot);
     assert.match(reply.answer, expected);
     assert.ok(reply.limitations);
-    if (/case|receipt|案件|收据|visa|签证|document|文件/.test(q)) assert.doesNotMatch(reply.answer, /2031-05-01|I-94.*2027-03-01/, "no unrelated date substitution");
-    if (q === "When does my visa expire?" && fixture.name === "visitor") assert.match(reply.answer, /2030-04-01/);
+    if (/case|receipt|案件|收据|visa|签证|document|文件/.test(q)) assert.doesNotMatch(reply.answer, /May 1, 2031|I-94.*Mar 1, 2027/, "no unrelated date substitution");
+    if (q === "When does my visa expire?" && fixture.name === "visitor") assert.match(reply.answer, /Apr 1, 2030/);
     if (/eligible|资格/.test(q)) { assert.ok(reply.sources.some((s) => s.url.includes("find-legal-services"))); assert.doesNotMatch(reply.answer, /Visa Bulletin|2031/); }
     if (q === "What should I do next?" && fixture.name !== "visitor") assert.match(reply.answer, /No dated tasks/);
     if (fixture.name === "empty F-1" && /next|你好/.test(q)) assert.match(reply.answer, /I-20/);
@@ -88,10 +88,10 @@ test("round1 assistant endpoint uses only selected profile metadata, with no LLM
   await DB.prepare("INSERT INTO documents (id, owner, profile_id, kind, filename, object_key, mime_type, size_bytes, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind("metadata-only", owner, a.id, "Other", "saved-notice.pdf", "must-never-read", "application/pdf", 100, "2026-12-01T00:00:00Z").run();
   const ask = (profile, question) => call("/api/assistant", "POST", { profileId: profile.id, question });
   const cases = await ask(a, "What is my case status?");
-  assert.match(cases.answer, /IOE1231231234: Case Was Received \(recorded: \d{4}-\d{2}-\d{2}/);
+  assert.match(cases.answer, /IOE1231231234: Case Was Received \(recorded: [A-Z][a-z]{2} \d{1,2}, \d{4}/);
   assert.match(cases.answer, /not live USCIS status/);
-  assert.match((await ask(a, "What documents have I uploaded?")).answer, /saved-notice.pdf.*2026-12-01/);
-  assert.match((await ask(a, "When does my visa expire?")).answer, /2030-04-01/);
+  assert.match((await ask(a, "What documents have I uploaded?")).answer, /saved-notice.pdf.*Dec 1, 2026/);
+  assert.match((await ask(a, "When does my visa expire?")).answer, /Apr 1, 2030/);
   assert.match((await ask(b, "What is my case status?")).answer, /No receipts/);
   assert.match((await ask(b, "What documents have I uploaded?")).answer, /No documents/);
   const foreign = await worker.fetch(new Request("https://test.local/api/assistant", { method: "POST", headers: { "content-type": "application/json", "oai-authenticated-user-email": "stranger@example.test" }, body: JSON.stringify({ profileId: a.id, question: "What dates have I saved?" }) }), env, { waitUntil() {}, passThroughOnException() {} });
