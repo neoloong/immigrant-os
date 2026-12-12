@@ -11,7 +11,10 @@ export type CalendarEvent = {
 };
 
 // All-day dates avoid timezone shifts. This is a snapshot, not a calendar subscription.
-export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: CalendarEvent[] = []) {
+export function calendarFile(profileId: string, plan: Pick<PlanResult, "items">, extraEvents: CalendarEvent[] = []) {
+  // Profile IDs are random UUIDs, not names/emails. Encoded fields separated by
+  // raw colons cannot collide, even if a future ID contains separators.
+  const namespace = `:profile:${encodeURIComponent(profileId)}@immigrantos`;
   const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
   // Validate at the serialization boundary: Date otherwise normalizes impossible
   // days (e.g. February 30), or throws later when formatting a malformed date.
@@ -55,12 +58,12 @@ export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: Calen
   for (const { kind, item } of events) {
     if (!isDate(item.dueDate)) continue;
     const sources = (("sources" in item && item.sources?.length) ? item.sources : item.source ? [item.source] : []).map((source) => source.url);
-    emit(`${encodeURIComponent(item.id)}@immigrantos`, item.dueDate, item.title,
+    emit(`${encodeURIComponent(item.id)}${namespace}`, item.dueDate, item.title,
       [item.description, ...sources].join("\n"), dueAlarms);
     if (kind === "plan" && isDate(item.opensAt) && item.opensAt < item.dueDate) {
       // Raw ':' cannot appear in encodeURIComponent(id), so this namespace
       // cannot collide with any existing due UID, even an id ending in ':window'.
-      emit(`${encodeURIComponent(item.id)}:window@immigrantos`, item.opensAt,
+      emit(`${encodeURIComponent(item.id)}:window${namespace}`, item.opensAt,
         `${item.title} — planning window opens`,
         [`Immigrant OS's planning window opens for: ${item.title}`,
           `Saved plan date: ${item.dueDate}`,
@@ -68,6 +71,8 @@ export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: Calen
           ...sources].join("\n"), ["PT9H"]);
     }
   }
+  // RFC 5545 requires a component; callers must not download an empty calendar.
+  if (seen.size === 0) return null;
   lines.push("END:VCALENDAR");
   // Fold at 75 UTF-8 octets, as required by iCalendar.
   return lines.map((line) => {

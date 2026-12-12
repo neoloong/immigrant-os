@@ -223,7 +223,7 @@ export function privacyPage(): string {
 <h2>What we don't do</h2>
 <ul>
 <li>Your data is never sold.</li>
-<li>We do not add advertising trackers or analytics scripts ourselves. Cloudflare hosts the app and may inject its Web Analytics beacon script. Our public pages’ Content Security Policy blocks that script; we have not verified whether it runs on signed-in pages. A sign-in cookie keeps you signed in. A separate, HttpOnly cookie remembers your sign-in email for up to ten minutes so you do not need to retype it.</li>
+<li>We do not add advertising trackers or analytics ourselves. Cloudflare, which hosts the app, adds its Web Analytics code to web pages to help measure visits. Our public pages, including this privacy page and the sign-in page, block that code from running. We have not yet checked whether it runs on pages you use after signing in, so we cannot promise that those visits are not measured. A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
 </ul>
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>

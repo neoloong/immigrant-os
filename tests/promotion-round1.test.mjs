@@ -173,8 +173,16 @@ test("round1 honest copy and connector recovery instructions", async () => {
   const { landingPage, privacyPage, brandedLoginPage } = await importTs("lib/public-pages.ts");
   for (const page of [landingPage(), privacyPage(), brandedLoginPage(), guide]) assert.doesNotMatch(page, /Request access|Join the waitlist|Private beta|third-party analytics on the app|sources for each task|Each task links/);
   assert.doesNotMatch(landingPage().match(/<h1>.*?<\/h1>/)[0], /deadline/);
-  assert.match(privacyPage(), /Cloudflare.*may inject.*Web Analytics/);
-  assert.match(privacyPage(), /have not verified whether it runs on signed-in pages/);
+  const privacy = privacyPage();
+  assert.match(privacy, /We do not add advertising trackers or analytics ourselves/);
+  assert.match(privacy, /Cloudflare.*adds its Web Analytics code/);
+  assert.match(privacy, /public pages.*block that code from running/);
+  assert.match(privacy, /not yet checked whether it runs.*after signing in/);
+  assert.match(privacy, /cannot promise that those visits are not measured/);
+  assert.match(privacy, /sign-in cookie keeps you signed in/);
+  assert.match(privacy, /separate cookie remembers your sign-in email for up to ten minutes/);
+  assert.match(privacy, /code running on the page cannot read that cookie/);
+  assert.doesNotMatch(privacy, /beacon|Content Security Policy|HttpOnly/);
   const ui = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(ui, /get reminders|Actions and reminders|tracked with USCIS|Date of birth: Not recorded|When does my status expire/);
 });

@@ -8,7 +8,8 @@ const load = async (path) => {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 };
-const { calendarFile } = await load("../lib/calendar.ts");
+const { calendarFile: scopedCalendarFile } = await load("../lib/calendar.ts");
+const calendarFile = (plan, extras) => scopedCalendarFile("test-profile", plan, extras);
 const ext = await load("../lib/extension.ts");
 
 const unfold = (ics) => ics.replace(/\r\n /g, "");
