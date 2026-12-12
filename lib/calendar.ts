@@ -12,7 +12,14 @@ export type CalendarEvent = {
 
 // All-day dates avoid timezone shifts. This is a snapshot, not a calendar subscription.
 export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: CalendarEvent[] = []) {
-  const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  // Validate at the serialization boundary: Date otherwise normalizes impossible
+  // days (e.g. February 30), or throws later when formatting a malformed date.
+  const isDate = (value: string | null | undefined): value is string => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T12:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Immigrant OS//Action plan//EN", "CALSCALE:GREGORIAN"];
   const seen = new Set<string>();
@@ -27,8 +34,13 @@ export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: Calen
     const end = new Date(`${day}T12:00:00Z`);
     end.setUTCDate(end.getUTCDate() + 1);
     lines.push("BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${day.replace(/-/g, "")}`,
-      `DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, "")}`,
+      `DTSTART;VALUE=DATE:${day.replace(/-/g, "")}`);
+    // 9999-12-31 has no representable next day in RFC 5545's four-digit DATE.
+    // Omitting DTEND/DURATION preserves its implicit one-day length (§3.6.1).
+    if (end.getUTCFullYear() <= 9999) {
+      lines.push(`DTEND;VALUE=DATE:${end.toISOString().slice(0, 10).replace(/-/g, "")}`);
+    }
+    lines.push(
       `SUMMARY:${escape(title)}`, `DESCRIPTION:${escape(description)}`, "TRANSP:TRANSPARENT");
     for (const trigger of alarms) {
       lines.push("BEGIN:VALARM", `TRIGGER;RELATED=START:${trigger}`, "ACTION:DISPLAY",
@@ -41,10 +53,11 @@ export function calendarFile(plan: Pick<PlanResult, "items">, extraEvents: Calen
     ...extraEvents.map((item) => ({ kind: "extra" as const, item })),
   ];
   for (const { kind, item } of events) {
+    if (!isDate(item.dueDate)) continue;
     const sources = (("sources" in item && item.sources?.length) ? item.sources : item.source ? [item.source] : []).map((source) => source.url);
-    emit(`${encodeURIComponent(item.id)}@immigrantos`, item.dueDate!, item.title,
+    emit(`${encodeURIComponent(item.id)}@immigrantos`, item.dueDate, item.title,
       [item.description, ...sources].join("\n"), dueAlarms);
-    if (kind === "plan" && item.opensAt && item.opensAt < item.dueDate!) {
+    if (kind === "plan" && isDate(item.opensAt) && item.opensAt < item.dueDate) {
       // Raw ':' cannot appear in encodeURIComponent(id), so this namespace
       // cannot collide with any existing due UID, even an id ending in ':window'.
       emit(`${encodeURIComponent(item.id)}:window@immigrantos`, item.opensAt,
