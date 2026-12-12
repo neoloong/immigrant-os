@@ -102,6 +102,6 @@ test("Assistant shows an accessible composer, three suggestions, and a retryable
   assert.match(error, /class="message assistant error"/);
   assert.match(error, /Try again/);
   const llm = render("AssistantView", { ...props, messages: [{ role: "assistant", text: "Synthetic answer", mode: "llm" }] });
-  assert.match(llm, /An AI assistant answering from/);
+  assert.match(llm, /AI answers from saved records — not legal advice or an eligibility assessment/);
   assert.doesNotMatch(llm, /not an AI chat/);
 });

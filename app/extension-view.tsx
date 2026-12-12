@@ -28,6 +28,7 @@ import {
   type StatementInput,
 } from "../lib/extension-letter";
 import Icon from "./icon";
+import { ActionSheet } from "./ui-interactions";
 
 type Person = { name: string; possessive: string; possessiveCap: string; isSelf: boolean };
 type Notify = (message: string, tone?: "success" | "error") => void;
@@ -234,6 +235,7 @@ function loadDraft(key: string): DraftState | null {
 }
 
 function StatementDrafter({ profile, data, notify }: { profile: ImmigrationProfile; data: Available; notify: Notify }) {
+  const [confirmRebuild, setConfirmRebuild] = useState(false);
   const key = storageKey(profile.id, data.timeline.i94ExpirationDate);
   const [state, setState] = useState<DraftState>(() => {
     const saved = typeof window === "undefined" ? null : loadDraft(key);
@@ -260,8 +262,8 @@ function StatementDrafter({ profile, data, notify }: { profile: ImmigrationProfi
   const toggleTheme = (theme: ReasonTheme) => set("themes", input.themes.includes(theme) ? input.themes.filter((item) => item !== theme) : [...input.themes, theme]);
 
   const rebuild = () => {
-    if (state.edited && !window.confirm("Replace your edited letter with a fresh draft built from the answers? Your edits to the letter text will be lost.")) return;
     setState((current) => ({ ...current, letter: "", edited: false }));
+    setConfirmRebuild(false);
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(letter); notify("Draft copied. Review it carefully before use — this is not legal advice."); }
@@ -348,7 +350,8 @@ function StatementDrafter({ profile, data, notify }: { profile: ImmigrationProfi
           </div>
         </div>
         <textarea id={ids.letter} className="ext-letter-text" value={letter} spellCheck onChange={(e) => setState((current) => ({ ...current, letter: e.target.value, edited: true }))} />
-        {state.edited && <button type="button" className="secondary ext-rebuild" onClick={rebuild}>Rebuild from answers</button>}
+        {state.edited && <button type="button" className="secondary ext-rebuild" onClick={() => setConfirmRebuild(true)}>Rebuild from answers</button>}
+        {confirmRebuild && <ActionSheet title="Replace your edited letter?" onClose={() => setConfirmRebuild(false)}><p>Replace your edited letter with a fresh draft built from the answers? Your edits to the letter text will be lost.</p><button type="button" className="primary destructive" onClick={rebuild}>Replace letter</button></ActionSheet>}
         {placeholders.length > 0 && <div className="ext-placeholders"><Icon name="alert" size={18} /><div><strong>{placeholders.length} placeholder{placeholders.length === 1 ? "" : "s"} still to fill</strong><ul>{placeholders.map((item) => <li key={item}>{item}</li>)}</ul></div></div>}
       </div>
     </div>

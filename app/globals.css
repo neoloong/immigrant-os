@@ -625,8 +625,10 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .later-starts{color:var(--muted)}
 .ongoing-details>summary{cursor:pointer;font-weight:650;font-size:var(--fs-lg);padding:4px 0 12px}
 .ongoing-details .action-list{margin-top:4px}
-.message-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.message-suggestions button{border:1px solid var(--line-strong);background:#fff;color:var(--ink);border-radius:var(--r-pill);padding:8px 12px;font-size:var(--fs-sm);cursor:pointer;min-height:44px}
+.filter-chips,.composer-chips{display:flex;gap:8px;overflow-x:auto;min-width:0;max-width:100%;padding:2px 0}
+.filter-chips{margin-bottom:12px}
+.filter-chips button{flex:none;min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:#fff;color:var(--ink);font-size:14px}
+.filter-chips button[aria-pressed=true]{background:var(--green-soft);border-color:var(--green-2);color:var(--green)}
 
 /* ---- Case center (first-principles redesign, slice 1) ---- */
 .family-cases{margin:0 0 18px;background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm);padding:16px 18px}
@@ -768,10 +770,18 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .composer-context{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .suggestion-grid{margin:0;grid-template-columns:1fr;max-width:none}.suggestion-grid button{min-height:48px;font-size:14px}
 .composer textarea{flex:1;min-width:0;resize:none;min-height:44px;max-height:112px;line-height:24px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:22px;background:#fff;font-size:16px}
-.composer{border:0;box-shadow:none;padding:8px;align-items:flex-end}.composer button{width:44px;height:44px;flex:none;border-radius:50%}
+.composer{border:0;box-shadow:none;padding:8px;flex-direction:column;align-items:stretch;gap:4px}.composer button{width:44px;height:44px;flex:none;border-radius:50%}
+.composer-input{display:flex;gap:8px;align-items:flex-end;min-width:0}
+.composer .composer-chips button{width:auto;min-width:44px;height:44px;padding:4px 0;background:transparent;color:var(--ink);border-radius:var(--r-pill);font-size:14px;white-space:nowrap}
+.composer-chips button span{display:flex;align-items:center;height:36px;padding:0 12px;background:#fff;border:1px solid var(--line-strong);border-radius:var(--r-pill)}
+.kb-open .composer-chips{display:none}
 .message>div{overflow-wrap:anywhere}.message small{font-size:14px;color:var(--muted)}.message.error>div{background:var(--warn-soft);border-color:var(--warn-line)}
 #connect{scroll-margin-top:calc(var(--sat) + var(--topbar-h) + 56px)}
 .family-case-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}.fc-title{min-width:0;font-weight:700;overflow-wrap:anywhere}.fc-person{grid-column:1/-1;min-width:0;font-size:14px;font-weight:400;color:var(--muted);white-space:normal;overflow-wrap:anywhere}.fc-status{white-space:normal;overflow:visible;grid-column:1/-1;font-size:14px}.fc-receipt{font-size:14px}.fc-age{grid-column:1/-1}
+.family-case-toggle{display:none}
+/* display:none excludes collapsed rows from focus and AT on mobile screens.
+   Print and desktop keep every row without overriding the HTML hidden state. */
+@media screen and (max-width:860px){.family-case-collapsed{display:none}}
 @media(max-width:860px){
   :root{--gutter:16px}
   .app-sidebar{top:0;padding-top:var(--sat);background:#fff;border-bottom:0}
@@ -792,17 +802,23 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
   .profile-dialog{padding-bottom:calc(20px + var(--sab));max-height:calc(100vh - var(--sat) - 12px);max-height:calc(100dvh - var(--sat) - 12px)}
   .onboarding-shell{padding:calc(20px + var(--sat)) max(16px,var(--sar)) calc(24px + var(--sab)) max(16px,var(--sal))}
   .assistant-page{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 128px)}
+  .chat-end{scroll-margin-bottom:calc(var(--tabbar-h) + var(--sab) + 128px)}
+  .kb-open .chat-end{scroll-margin-bottom:calc(var(--kb,0px) + 128px)}
   .chat-card{min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none}.chat-log{padding:0}
   .message>span{display:none}.message>div{max-width:92%;background:#fff}.message.user>div{max-width:80%;background:var(--green-2)}
   .composer{position:fixed;z-index:31;left:0;right:0;bottom:calc(var(--tabbar-h) + var(--sab));border-top:1px solid var(--line);border-radius:0;background:var(--paper);padding:8px max(12px,var(--sar)) 8px max(12px,var(--sal))}
   .kb-open .bottom-nav{display:none}.kb-open .composer{bottom:var(--kb,0px)}
   .plan-page .intro-actions{display:grid;width:100%;grid-template-columns:1fr 1fr}.plan-page .intro-actions .icon-action{display:none}.plan-page .intro-actions .secondary{padding:0 8px;white-space:normal}
+  .family-cases{padding:10px 14px;margin-bottom:16px}.family-cases-head{flex-wrap:wrap;gap:4px 8px;margin-bottom:4px}
+  .family-case-row{padding:8px 0;min-height:44px}
+  .family-case-toggle{display:flex;min-height:44px;margin-top:4px}
   .event-list li{flex-wrap:wrap}.event-date{min-width:0}.event-text{min-width:60%}
   .case-detail{padding:14px}.case-top{gap:8px}.case-form-badge{min-width:40px;height:40px}
   .status-form .pending-actions{flex-direction:row;justify-content:flex-start}
 }
 @media(prefers-reduced-motion:reduce){.case-highlight{animation:none;background:var(--green-soft)}}
 @media print{.composer,.action-sheet,.switcher-panel,.doc-preview,.dialog-backdrop{display:none!important}.page{padding:0!important}}
+@media print{.family-case-toggle{display:none!important}}
 
 .pinned-document{display:flex;align-items:center;gap:8px}.pinned-document .key-doc-card{flex:1;min-width:0}
 
