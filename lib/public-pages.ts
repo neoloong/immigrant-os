@@ -117,7 +117,7 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
 footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 calc(24px + var(--sab));color:var(--muted);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}footer nav{display:flex;gap:18px}
-.agent-guide pre,.agent-guide textarea{box-sizing:border-box;width:100%;padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.5 ui-monospace,monospace}.agent-guide textarea{height:360px}.agent-guide code{overflow-wrap:anywhere}.agent-guide summary{min-height:44px;cursor:pointer;align-content:center}.agent-guide details{margin-top:2rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}.back,.agent-links a{display:inline-flex;min-height:44px;align-items:center}.back{padding:0 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none}
+.agent-guide pre,.agent-guide textarea{box-sizing:border-box;width:100%;padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.5 ui-monospace,monospace}.agent-guide textarea{height:360px}.agent-guide code{overflow-wrap:anywhere}.agent-guide summary{min-height:44px;cursor:pointer;align-content:center}.agent-guide details{margin-top:2rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}.back,.agent-links a,.standalone-link,.notice-signin{display:inline-flex;min-height:44px;min-width:44px;align-items:center}.back{padding:0 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none}
 input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-links a,.access-links a,footer a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}button{min-width:44px}.btn-submit{min-height:48px}.login-links form{margin:0}.login-links button{font:inherit;color:var(--green);background:none;border:0;padding:0}.login-card>p{font-size:14px}.login-shell .lead{overflow-wrap:anywhere}.wrap{overflow-wrap:anywhere}footer nav{flex-wrap:wrap}.brand{flex-shrink:0}.signin{white-space:nowrap}.field input{scroll-margin-block:24px}
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px}.login-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}.access-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}}
 `;
@@ -169,7 +169,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <li class="card"><h3>Key dates in one place</h3><p>Keep the dates you enter, like I-94, visa, passport, work permit and green card expirations, together for each person in your family.</p></li>
 <li class="card"><h3>An action plan with sources</h3><p>See upcoming review tasks based on the dates you saved. Tasks link to official sources where available, so you can check the guidance yourself.</p></li>
 <li class="card"><h3>Documents organized per person</h3><p>Upload copies of PDFs and photos and keep them filed under the right family member, available only to your account.</p></li>
-<li class="card"><h3>Connect your own AI agent<span class="tag">Optional</span></h3><p>If you use an AI assistant that supports MCP connectors, you can give it access to your saved records with a token you control. <a href="/agents">How it works</a></p></li>
+<li class="card"><h3>Connect your own AI agent<span class="tag">Optional</span></h3><p>If you use an AI assistant that supports MCP connectors, you can give it access to your saved records with a token you control. <a class="standalone-link" href="/agents">How it works</a></p></li>
 </ul>
 </section>
 <section aria-labelledby="who">
@@ -228,7 +228,7 @@ export function privacyPage(): string {
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
 <h2>Deleting your data</h2>
 <p>You can delete uploaded documents in the app at any time. To delete your account and all of its data, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from the address you sign in with.</p>
-<p><a href="/">Back to Immigrant OS</a></p>
+<p><a class="back" href="/">Back to Immigrant OS</a></p>
 </main>`, "A private tracker for your and your family's US immigration dates and documents.");
 }
 

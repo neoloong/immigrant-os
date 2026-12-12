@@ -7,6 +7,19 @@ export function scrollBehavior(): ScrollBehavior {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
 }
 
+// One bookmarkable Settings anchor, not tab routing or a new back-stack entry.
+export function setConnectAnchor(active: boolean) {
+  const url = new URL(window.location.href);
+  if (active) url.hash = "connect";
+  else if (url.hash === "#connect") url.hash = "";
+  else return;
+  window.history.replaceState(window.history.state, "", url);
+}
+
+export function scrollToConnect() {
+  document.getElementById("connect")?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+}
+
 export function focusCase(id: string) {
   const card = document.getElementById(`case-${id}`);
   if (!card) return;

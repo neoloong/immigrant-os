@@ -4,9 +4,10 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ImmigrationProfile, LifecycleStage } from "../lib/profile";
 import type { PlanItem, PlanResult, Source } from "../lib/rules";
 import { itemSources, segmentPlan } from "../lib/rules";
-import { ActionSheet, SearchField, focusCase, scrollBehavior, useKeyboard } from "./ui-interactions";
+import { ActionSheet, SearchField, focusCase, scrollBehavior, scrollToConnect, setConnectAnchor, useKeyboard } from "./ui-interactions";
 import { requestHistory, type HistoryState } from "../lib/ui-history";
 import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search";
+import { initialSuggestions, remainingSuggestions } from "../lib/ui-suggestions";
 import AgentConnect from "./agent-settings";
 import Icon from "./icon";
 import ExtensionView from "./extension-view";
@@ -104,7 +105,9 @@ export default function Home() {
   const [announcement, setAnnouncement] = useState("");
   const [removeMember, setRemoveMember] = useState<ImmigrationProfile | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
-  const [view, setView] = useState<View>("home");
+  // Both server and client initially render LoadingScreen; resolve the one
+  // supported bookmark before the workspace loads, without persisting a tab.
+  const [view, setView] = useState<View>(() => typeof window !== "undefined" && window.location.hash === "#connect" ? "settings" : "home");
   const [familyReturn, setFamilyReturn] = useState<View>("home");
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [profile, setProfile] = useState<ImmigrationProfile | null>(null);
@@ -266,6 +269,8 @@ export default function Home() {
   const editingIndex = editingMemberId ? profileList.findIndex((item) => item.id === editingMemberId) : -1;
   const editingMember = editingIndex >= 0 ? profileList[editingIndex] : null;
   const go = (next: View, options: NavigateOptions = {}) => {
+    if (options.connect) setConnectAnchor(true);
+    else if (next !== "settings") setConnectAnchor(false);
     if (next === view && !options.focusCaseId && !options.addCase && !options.connect) {
       window.scrollTo({ top: 0, behavior: scrollBehavior() });
       return;
@@ -275,7 +280,7 @@ export default function Home() {
     setView(next);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (options.focusCaseId) return; // CasesView clears search before focusing the card.
-      else if (options.connect) document.getElementById("connect")?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+      else if (options.connect) scrollToConnect();
       else window.scrollTo({ top: options.addCase ? 0 : scrollPositions.current.get(`${profile.id}:${next}`) ?? 0, behavior: "instant" });
     }));
   };
@@ -498,10 +503,15 @@ function FamilySwitcher({ profiles, colors, active, familyCases, switchingTo, on
 
 // Account-holder settings: family members, the signed-in account and sign-out.
 function SettingsPage({ memberCount, onManageFamily }: { memberCount: number; onManageFamily: () => void }) {
+  useEffect(() => {
+    if (window.location.hash !== "#connect") return;
+    const frame = requestAnimationFrame(scrollToConnect);
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const others = memberCount - 1;
   return <div className="page settings-page">
     <section className="page-intro"><div><h1>Settings</h1><p>Manage your family members and your signed-in account.</p></div></section>
-    <button type="button" className="text-button" onClick={() => document.getElementById("connect")?.scrollIntoView({ behavior: scrollBehavior() })}>Connect your own AI ›</button>
+    <button type="button" className="text-button" onClick={() => { setConnectAnchor(true); scrollToConnect(); }}>Connect your own AI ›</button>
     <section className="settings-card">
       <div><h2>Family members</h2><p>{others > 0 ? `You and ${others} family member${others === 1 ? "" : "s"}.` : "Just you so far."} Add someone, or update a member’s details.</p></div>
       <div className="settings-actions"><button type="button" className="secondary" onClick={onManageFamily}><Icon name="users" /> Manage family members</button></div>
@@ -517,6 +527,8 @@ function SettingsPage({ memberCount, onManageFamily }: { memberCount: number; on
 
 function PlanView({ profile, person, plan, documents, cases, familyCases, profiles, onOpenCase, onEdit, onNavigate, onRefresh, notify }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; profiles: ImmigrationProfile[]; onOpenCase: (profileId: string) => void; onEdit: () => void; onNavigate: (view: View) => void; onRefresh: () => Promise<void>; notify: Notify }) {
   const [busy, setBusy] = useState("");
+  const [showAllCases, setShowAllCases] = useState(false);
+  const moreCasesId = useId();
   const items = plan?.items ?? [];
   const missing = plan?.missingFields ?? [];
   // Urgency segmentation (UX audit spec A): the hero is gated on the
@@ -581,10 +593,10 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
 
     {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
       <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>
-      <div className="family-case-rows">
-        {familyCases.map((item) => {
+      <div className="family-case-rows" id={moreCasesId}>
+        {familyCases.map((item, index) => {
           const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
-          return <button type="button" className="family-case-row" key={item.id} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
+          return <button type="button" className={`family-case-row${index >= 2 && !showAllCases ? " family-case-collapsed" : ""}`} key={item.id} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
             <span className="fc-title">{item.nickname || item.formType || (item.category ? caseCategoryLabel(item.category) : "USCIS case")}</span>
             {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
             <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
@@ -592,14 +604,15 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
           </button>;
         })}
       </div>
+      {familyCases.length > 2 && <button type="button" className="text-button family-case-toggle" aria-expanded={showAllCases} aria-controls={moreCasesId} onClick={() => setShowAllCases((value) => !value)}>{showAllCases ? "Show fewer cases" : `Show all ${familyCases.length} cases (${familyCases.length - 2} more)`}</button>}
     </section> : null}
 
     {hero ? <>
-      {missingCard}
       <section className={`next-action ${timing(hero).tone}`} aria-labelledby="next-action-title"><div className="next-date">{hero.dueDate ? <><span>{month(hero.dueDate)}</span><strong>{day(hero.dueDate)}</strong><small>{year(hero.dueDate)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">Next up</p><TagRow item={hero} /><h2 id="next-action-title">{hero.title}</h2><p>{hero.description}</p><div className="basis"><span>Based on</span>{hero.basis.map((value) => <b key={value}>{value}</b>)}</div>{sourceLinks(hero)}</div><button className="secondary complete-button" disabled={busy === hero.id} onClick={() => toggle(hero)}><Icon name="check" /> Mark done</button></section>
-    </> : nextFuture || groups.ongoing.length ? <>
       {missingCard}
+    </> : nextFuture || groups.ongoing.length ? <>
       <section className="next-action calm" aria-labelledby="next-action-title"><div className="next-date">{nextFuture?.opensAt ? <><span>{month(nextFuture.opensAt)}</span><strong>{day(nextFuture.opensAt)}</strong><small>{year(nextFuture.opensAt)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">All quiet</p><h2 id="next-action-title">Nothing needs attention right now</h2><p>{nextFuture ? <>Next: {nextFuture.title} — starts {monthYear(nextFuture.opensAt as string)}. {nextFuture.description}</> : "Ongoing reviews are listed below — open one whenever you want to check in."}</p></div></section>
+      {missingCard}
     </> : missing.length ? <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>{addDatesTitle}</h2><p>Review tasks appear once these dates are saved. Each one shows where to find it.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button className="primary" onClick={onEdit}><Icon name="plus" /> Add dates</button></section>
       : items.length ? <section className="all-done"><Icon name="check" /><h2>All caught up</h2><p>Every action in {whose} plan is marked done. New actions appear when {person.isSelf ? "you update your" : `you update ${person.possessive}`} dates.</p></section>
       : <section className="plan-empty"><span className="plan-empty-icon"><Icon name="plan" /></span><h2>Nothing to schedule yet</h2><p>Add more dates, such as a passport or work-permit expiration, to see review tasks here.</p><button className="primary" onClick={onEdit}><Icon name="edit" /> Edit details</button></section>}
@@ -779,6 +792,7 @@ function StageTabs({ draft, setDraft }: { draft: ImmigrationProfile; setDraft: (
 
 function DocumentsView({ profileId, profile, person, documents, cases, caseFilter, onFilterConsumed, onChanged, notify }: { profileId?: string; profile: ImmigrationProfile; person: Person; documents: SavedDocument[]; cases: TrackedCase[]; caseFilter: string | null; onFilterConsumed: () => void; onChanged: () => Promise<void>; notify: Notify }) {
   const [query, setQuery] = useState("");
+  const [selectedType, setSelectedType] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SavedDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -795,10 +809,15 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
   const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
   const keyDocs = keyDocuments(documents);
   const filterCase = filter ? cases.find((entry) => entry.id === filter) : undefined;
-  const searching = !!query.trim() || !!filter;
+  const types = [...new Set(documents.map((entry) => entry.kind))];
+  const showTypes = documents.length >= 5 && types.length >= 2;
+  // Deleting the last file of a type must not leave an invisible active filter.
+  const typeFilter = showTypes && types.includes(selectedType) ? selectedType : "";
+  const searching = !!query.trim() || !!filter || !!typeFilter;
   const pinnedIds = new Set(keyDocs.map((slot) => slot.document.id));
-  const visibleDocuments = documents.filter((entry) => (!filter || entry.caseId === filter) && matchesDocument(entry, query, documentKindLabel(entry.kind), cases.find((item) => item.id === entry.caseId)) && (searching || !pinnedIds.has(entry.id)));
-  const matchingCount = documents.filter((entry) => (!filter || entry.caseId === filter) && matchesDocument(entry, query, documentKindLabel(entry.kind), cases.find((item) => item.id === entry.caseId))).length;
+  const matchingDocuments = documents.filter((entry) => (!filter || entry.caseId === filter) && (!typeFilter || entry.kind === typeFilter) && matchesDocument(entry, query, documentKindLabel(entry.kind), cases.find((item) => item.id === entry.caseId)));
+  const visibleDocuments = matchingDocuments.filter((entry) => searching || !pinnedIds.has(entry.id));
+  const showAllDocuments = () => { setQuery(""); setFilter(null); setSelectedType(""); };
   const downloadUrl = (entry: SavedDocument) => `/api/documents?download=${encodeURIComponent(entry.id)}${profileParam}`;
 
   useEffect(() => {
@@ -860,14 +879,15 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
   return <div className="page"><section className="page-intro with-add"><div><h1>Documents<span className="visually-hidden"> for {person.name}</span></h1><p>Key documents are pinned first. Files are private to your account. Only you can download or delete them.</p></div>{!!documents.length && <button type="button" className="secondary" onClick={() => setUploadOpen(!uploadOpen)}>+ Add</button>}</section>
     {picker}
     {documents.length >= 5 && <SearchField value={query} onChange={setQuery} label="Search documents" />}
-    {query.trim() && <p className="search-count">{matchingCount} of {documents.length} documents</p>}
+    {showTypes && <div className="filter-chips" role="group" aria-label="Document type">{["", ...types].map((type) => <button type="button" key={type} aria-pressed={typeFilter === type} onClick={() => setSelectedType(type)}>{type ? documentKindLabel(type) : "All"}</button>)}</div>}
+    {searching && <p className="search-count" role="status">{matchingDocuments.length} of {documents.length} documents</p>}
     {!searching && keyDocs.length ? <section className="key-docs" aria-label="Key documents"><h2>Key documents</h2><div className="key-doc-grid">
       {keyDocs.map(({ kind: slotKind, label, document }) => {
         const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{label}</h3><p className="document-name">{document.filename}</p><p>{formatDateTime(document.uploadedAt)}</p>{slotKind === "I-94" && profile.i94ExpirationDate ? <p>Admit until {fmtDate(profile.i94ExpirationDate)} — from your saved dates</p> : null}</div><Icon name="chevron" /></>;
         return <div className="pinned-document" key={slotKind}>{document.mimeType.startsWith("image/") ? <button type="button" className="key-doc-card" onClick={() => setPreview(document)}>{content}</button> : <a className="key-doc-card" href={downloadUrl(document)} download>{content}</a>}<button type="button" className="icon-action" aria-label={`Delete ${document.filename}`} onClick={() => setDeleteTarget(document)}><Icon name="trash" /></button></div>;
       })}
     </div></section> : null}
-    {filter ? <div className="doc-filter-chip"><span>Showing documents linked to {filterCase ? `receipt ${filterCase.receiptNumber}` : "that case"}</span><button type="button" className="secondary" onClick={() => setFilter(null)}>Show all documents</button></div> : null}
+    {filter ? <div className="doc-filter-chip"><span>Showing documents linked to {filterCase ? `receipt ${filterCase.receiptNumber}` : "that case"}</span><button type="button" className="secondary" onClick={showAllDocuments}>Show all documents</button></div> : null}
     {pending
       ? <form className="upload-panel pending" onSubmit={(event) => void upload(event)} aria-labelledby="pending-title">
           <FileBadge mimeType={pending.type} filename={pending.name} />
@@ -883,7 +903,7 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
       const linkedCase = cases.find((entry) => entry.id === document.caseId);
       const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name" title={document.filename}>{document.filename}</p><p>{formatDateTime(document.uploadedAt)}{linkedCase ? ` · ${linkedCase.receiptNumber}` : ""}</p></div></>;
       return <article className="document-row" key={document.id}>{document.mimeType.startsWith("image/") ? <button type="button" className="document-open" onClick={() => setPreview(document)}>{content}</button> : <a className="document-open" href={downloadUrl(document)} download>{content}</a>}<a className="icon-action" href={downloadUrl(document)} download aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button type="button" className="icon-action" onClick={() => setDeleteTarget(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>;
-    })}</div> : searching ? <EmptyState icon="file" title={query ? `No matches for “${query}”` : "No documents linked to this case yet"} copy={`Search checks ${person.possessive} file names, document types and linked cases.`} action={<>{query && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}{filter && <button className="secondary" onClick={() => { setQuery(""); setFilter(null); }}>Show all documents</button>}</>} /> : !documents.length && !pending ? <EmptyState icon="file" title="No documents yet" copy="Keep I-94s, USCIS notices and ID copies here. PDF, JPEG or PNG, up to 10 MB." action={<button className="primary" onClick={() => fileRef.current?.click()}>Choose a file</button>} /> : null}
+    })}</div> : searching ? <EmptyState icon="file" title={query.trim() ? `No matches for “${query}”` : typeFilter ? "No documents match these filters" : "No documents linked to this case yet"} copy={`Search checks ${person.possessive} file names, document types and linked cases.`} action={<>{query.trim() && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}{(filter || typeFilter) && <button className="secondary" onClick={showAllDocuments}>Show all documents</button>}</>} /> : !documents.length && !pending ? <EmptyState icon="file" title="No documents yet" copy="Keep I-94s, USCIS notices and ID copies here. PDF, JPEG or PNG, up to 10 MB." action={<button className="primary" onClick={() => fileRef.current?.click()}>Choose a file</button>} /> : null}
     {deleteTarget && <ActionSheet title="Delete this document?" onClose={() => { if (!deleting) setDeleteTarget(null); }}><p>{deleteTarget.filename} will be removed from Immigrant OS.</p><button className="primary destructive" disabled={deleting} onClick={() => void remove(deleteTarget)}>{deleting ? "Deleting…" : "Delete"}</button></ActionSheet>}
     <section className="security-strip"><Icon name="shield" /><div><strong>Use the minimum data needed.</strong><p>Do not upload Social Security cards, payment cards, or unrelated financial records. You can download or permanently delete each file.</p></div></section>
     {preview ? <div className="doc-preview" role="dialog" aria-modal="true" aria-label={preview.filename} onClick={() => setPreview(null)}>
@@ -1075,15 +1095,8 @@ function AssistantView({ profileId, person, plan, messages, setMessages, onConne
     update(); viewport?.addEventListener("resize", update); viewport?.addEventListener("scroll", update);
     return () => { viewport?.removeEventListener("resize", update); viewport?.removeEventListener("scroll", update); document.documentElement.style.removeProperty("--kb"); };
   }, [focused]);
-  const openPlanItems = (plan?.items ?? []).filter((item) => !item.completed);
-  const dynamicSuggestions = [
-    openPlanItems.some((item) => item.id.startsWith("universal-passport-expiry:")) ? "When does my passport expire?" : "",
-    openPlanItems.some((item) => item.id.includes("i94")) ? "When does my I-94 admission end?" : "",
-    openPlanItems.some((item) => item.id.startsWith("lpr-card-expiry:")) ? "When does my Green Card expire?" : "",
-    openPlanItems.some((item) => item.id.startsWith("f1-program-end:")) ? "When does my I-20 program end?" : "",
-    openPlanItems.some((item) => item.id.startsWith("ead-expiry:")) ? "When does my work permit expire?" : "",
-  ].filter(Boolean);
-  const suggestions = dynamicSuggestions.length >= 2 ? dynamicSuggestions.slice(0, 3) : ["What should I do next?", "What information is missing?", "What dates have I saved?"];
+  const suggestions = initialSuggestions(plan?.items ?? []);
+  const chips = remainingSuggestions(suggestions, messages);
 
   const ask = async (value?: string, retryIndex?: number) => {
     const text = (value ?? question).trim();
@@ -1105,13 +1118,15 @@ function AssistantView({ profileId, person, plan, messages, setMessages, onConne
   const mode = [...messages].reverse().find((message) => message.role === "assistant" && !message.errorQuestion && !message.pending)?.mode;
   return <div className="page assistant-page">
     <section className="assistant-intro"><div className="assistant-title"><h1>Assistant<span className="visually-hidden"> for {person.name}</span></h1><span className="tag">Beta</span><button type="button" className="text-button" onClick={onConnect}>Connect your own AI</button></div>
-      <p>{mode === "llm" ? `An AI assistant answering from ${person.possessive} saved records — not a legal eligibility assessment.` : `A simple guide using ${person.possessive} saved dates, cases, document names and checklist — not an AI chat or a legal eligibility assessment.`}</p>
+      <p>{mode === "llm" ? "AI answers from saved records — not legal advice or an eligibility assessment." : "A simple guide to saved records — not an AI chat or a legal eligibility assessment."}</p>
     </section>
     <p className="composer-context" data-testid="assistant-profile-context">Asking about <b>{person.isSelf && !person.named ? "your profile" : person.name}</b>{plan?.stageLabel ? <> · {plan.stageLabel}</> : null}<span className="visually-hidden">. Answers use only this profile; switch family members to ask about someone else.</span></p>
     <section className="chat-card"><div className="chat-log" aria-live="polite">
-      {!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => message.pending && !pendingVisible ? null : <div className={`message ${message.role}${message.errorQuestion ? " error" : ""}`} key={index}><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.errorQuestion && <button type="button" className="secondary" disabled={asking} onClick={() => void ask(message.errorQuestion, index)}>Try again</button>}{message.suggestions?.length ? <span className="message-suggestions">{message.suggestions.map((suggestion) => <button type="button" disabled={asking} onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}</button>)}</span> : null}</div></div>)}
-      <div ref={logEnd} />
-    </div><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}><textarea ref={field} rows={1} value={question} onChange={(event) => setQuestion(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(); } }} placeholder="Ask a question" aria-label="Ask a question" enterKeyHint="send" autoComplete="off" /><button type="submit" disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></form></section>
+      {!messages.length ? <div className="suggestion-grid">{suggestions.map((suggestion) => <button type="button" onClick={() => void ask(suggestion)} key={suggestion}>{suggestion}<Icon name="arrow" /></button>)}</div> : messages.map((message, index) => message.pending && !pendingVisible ? null : <div className={`message ${message.role}${message.errorQuestion ? " error" : ""}`} key={index}><div><p>{message.text}</p>{message.sources?.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label} <Icon name="external" /></a>)}{message.limitations && <small>{message.limitations}</small>}{message.errorQuestion && <button type="button" className="secondary" disabled={asking} onClick={() => void ask(message.errorQuestion, index)}>Try again</button>}</div></div>)}
+      <div className="chat-end" ref={logEnd} />
+    </div><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
+      {!question.trim() && !focused && !asking && chips.length > 0 && <div className="composer-chips" role="group" aria-label="Suggested questions">{chips.map((suggestion) => <button type="button" key={suggestion} onClick={() => void ask(suggestion)}><span>{suggestion}</span></button>)}</div>}
+      <div className="composer-input"><textarea ref={field} rows={1} value={question} onChange={(event) => setQuestion(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(); } }} placeholder="Ask a question" aria-label="Ask a question" enterKeyHint="send" autoComplete="off" /><button type="submit" disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></div></form></section>
   </div>;
 }
 
