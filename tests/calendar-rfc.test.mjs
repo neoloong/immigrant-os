@@ -7,7 +7,8 @@ const source = await readFile(new URL("../lib/calendar.ts", import.meta.url), "u
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { calendarFile } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { calendarFile: scopedCalendarFile } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const calendarFile = (plan, extras) => scopedCalendarFile("test-profile", plan, extras);
 
 const action = (changes = {}) => ({
   id: "action:2028-03-01", dueDate: "2028-03-01", opensAt: "2028-02-29",
@@ -148,7 +149,7 @@ test("UIDs remain stable across snapshots and text edits, and distinct across ac
   assert.deepEqual(first, edited);
   assert.equal(first.length, ids.length * 2);
   assert.equal(new Set(first).size, first.length);
-  assert.ok(first.every((uid) => uid.endsWith("@immigrantos")));
+  assert.ok(first.every((uid) => uid.endsWith(":profile:test-profile@immigrantos")));
 });
 
 test("DATE events have an exclusive next-day end across leap, month, year and DST boundaries", () => {
@@ -176,21 +177,21 @@ const invalidDates = [null, undefined, "", "not-a-date", "2027-02-29", "2028-02-
 test("invalid/missing due dates are omitted with their windows, without throwing or losing valid events", () => {
   for (const dueDate of invalidDates) {
     const all = events(calendarFile({ items: [action({ id: "invalid", dueDate }), action({ id: "valid", opensAt: null })] }));
-    assert.deepEqual(all.map((event) => property(event, "UID")), ["valid@immigrantos"], String(dueDate));
+    assert.deepEqual(all.map((event) => property(event, "UID")), ["valid:profile:test-profile@immigrantos"], String(dueDate));
   }
 });
 
 test("invalid/missing extra dates are omitted without throwing or losing valid plan events", () => {
   for (const dueDate of invalidDates) {
     const output = calendarFile({ items: [action({ id: "valid", opensAt: null })] }, [action({ id: "invalid-extra", dueDate })]);
-    assert.deepEqual(uids(output), ["valid@immigrantos"], String(dueDate));
+    assert.deepEqual(uids(output), ["valid:profile:test-profile@immigrantos"], String(dueDate));
   }
 });
 
 test("invalid, equal and later planning-window dates never emit a window", () => {
   for (const opensAt of [...invalidDates, "2028-03-01", "2028-03-02"]) {
     const output = calendarFile({ items: [action({ opensAt })] });
-    assert.deepEqual(uids(output), ["action%3A2028-03-01@immigrantos"], String(opensAt));
+    assert.deepEqual(uids(output), ["action%3A2028-03-01:profile:test-profile@immigrantos"], String(opensAt));
   }
 });
 
@@ -212,9 +213,8 @@ test("duplicate plan and extra UIDs collapse first-wins while distinct same-day 
 
 test("empty, completed and dateless plans contain no invented events or alarms; extras still export", () => {
   for (const items of [[], [action({ completed: true })], [action({ dueDate: null })]]) {
-    // This locks the event selection behavior only. A component-free VCALENDAR
-    // is a known strict RFC 5545 §3.6 gap, recorded in the audit (not a PASS).
-    assert.equal(events(calendarFile({ items })).length, 0);
+    // No component means no export.
+    assert.equal(calendarFile({ items }), null);
     const all = events(calendarFile({ items }, [action({ id: "extra" })]));
     assert.equal(all.length, 1);
     assert.equal(all[0].children.length, 2);

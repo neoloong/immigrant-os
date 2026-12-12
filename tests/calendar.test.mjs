@@ -5,7 +5,8 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../lib/calendar.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { calendarFile } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { calendarFile: scopedCalendarFile } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const calendarFile = (plan, extras) => scopedCalendarFile("test-profile", plan, extras);
 
 test("calendar is an all-day snapshot of open dated actions with safe UTF-8 folding", () => {
   const base = { id: "ead:2028-02-29", dueDate: "2028-02-29", title: "Date, review; needed", description: "文件".repeat(60) + "\nReview", source: { url: "https://www.uscis.gov/" }, completed: false };
@@ -25,16 +26,16 @@ const base = {
   sources: [{ url: "https://www.uscis.gov/i-765" }, { url: "https://www.uscis.gov/forms" }],
   completed: false,
 };
-const events = (value) => value.replace(/\r\n /g, "").match(/BEGIN:VEVENT\r\n[\s\S]*?END:VEVENT/g) ?? [];
+const events = (value) => (value ?? "").replace(/\r\n /g, "").match(/BEGIN:VEVENT\r\n[\s\S]*?END:VEVENT/g) ?? [];
 const uid = (event) => event.match(/\r\nUID:([^\r]+)/)[1];
 const triggers = (event) => [...event.matchAll(/TRIGGER;RELATED=START:([^\r]+)/g)].map((m) => m[1]);
 
-test("due UIDs and event text stay unchanged; window UIDs are stable and cannot collide with encoded due ids", () => {
+test("profile-scoped UIDs and event text stay stable; window UIDs are stable and cannot collide with encoded due ids", () => {
   const collision = { ...base, id: `${base.id}:window`, opensAt: null };
   const first = events(calendarFile({ items: [base, collision] }));
   const second = events(calendarFile({ items: [base, collision] }));
   assert.deepEqual(first.map(uid), second.map(uid));
-  assert.deepEqual(first.map(uid), ["ead%3A2028-03-01@immigrantos", "ead%3A2028-03-01:window@immigrantos", "ead%3A2028-03-01%3Awindow@immigrantos"]);
+  assert.deepEqual(first.map(uid), ["ead%3A2028-03-01:profile:test-profile@immigrantos", "ead%3A2028-03-01:window:profile:test-profile@immigrantos", "ead%3A2028-03-01%3Awindow:profile:test-profile@immigrantos"]);
   assert.ok(first[0].includes("SUMMARY:Review\\, 文件\\; \\\\record\\nnext\r\n"));
   assert.ok(first[0].includes("DESCRIPTION:Saved\\, date\\; \\\\record\\nreview\\nhttps://www.uscis.gov/i-765\\nhttps://www.uscis.gov/forms\r\n"));
   assert.ok(first[1].includes("SUMMARY:Review\\, 文件\\; \\\\record\\nnext — planning window opens\r\n"));
@@ -83,9 +84,9 @@ test("extra events never emit planning windows even when they carry opensAt", ()
   const extra = { ...base, id: "extra-with-opensAt" };
   const all = events(calendarFile({ items: [base] }, [extra]));
   assert.deepEqual(all.map(uid), [
-    "ead%3A2028-03-01@immigrantos",
-    "ead%3A2028-03-01:window@immigrantos",
-    "extra-with-opensAt@immigrantos",
+    "ead%3A2028-03-01:profile:test-profile@immigrantos",
+    "ead%3A2028-03-01:window:profile:test-profile@immigrantos",
+    "extra-with-opensAt:profile:test-profile@immigrantos",
   ]);
   assert.deepEqual(triggers(all[2]), ["-P6DT15H", "PT9H"]);
 });

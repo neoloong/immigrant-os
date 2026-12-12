@@ -60,7 +60,7 @@ test("explicit card-validity answer overrides the date estimate", () => {
 
 test("calendar export for a 10-year card contains the I-90 URL only", () => {
   const plan = buildPlan({ displayName: "Test", lifecycleStage: "LPR", greenCardSince: "2020-01-01", greenCardExpirationDate: "2030-01-01" });
-  const ics = calendarFile(plan).replace(/\r\n /g, "");
+  const ics = (calendarFile("test-profile", plan) ?? "").replace(/\r\n /g, "");
   const event = ics.split("BEGIN:VEVENT").find((block) => block.includes("UID:lpr-card-expiry"));
   assert.ok(event, ics);
   const description = event.split("\r\n").find((line) => line.startsWith("DESCRIPTION:"));

@@ -554,10 +554,17 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     .filter((item) => item.opensAt)
     .sort((a, b) => (a.opensAt as string).localeCompare(b.opensAt as string))[0];
   const extensionEvents = extensionCalendarEvents(profile);
-  const canExport = items.some((item) => item.dueDate && !item.completed) || extensionEvents.length > 0;
   const exportCalendar = () => {
-    if (!plan) return;
-    const url = URL.createObjectURL(new Blob([calendarFile(plan, extensionEvents)], { type: "text/calendar;charset=utf-8" }));
+    if (!profile.id) {
+      notify("Save your details before exporting dates to your calendar.");
+      return;
+    }
+    const calendar = calendarFile(profile.id, plan ?? { items: [] }, extensionEvents);
+    if (calendar === null) {
+      notify("No dates to export yet. Add a date to your plan or check whether your dated tasks are already marked done.");
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([calendar], { type: "text/calendar;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url; link.download = "immigrant-os-dates.ics"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -601,7 +608,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
   const missingCard = missing.length ? <section className="missing-card"><div className="missing-icon"><Icon name="alert" /></div><div><h2>{missing.length} date{s(missing.length)} missing from {whose} plan</h2><p>Some actions can’t be shown until these are saved.</p><ul>{missing.map((field) => <li key={field}>{field}</li>)}</ul><button onClick={onEdit}>Add missing dates <Icon name="arrow" /></button></div></section> : null;
 
   return <div className="page plan-page">
-    <section className="page-intro"><div><h1>Action plan<span className="visually-hidden"> for {person.name}</span></h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar} disabled={!canExport} title={canExport ? undefined : "No dated actions to export yet"}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
+    <section className="page-intro"><div><h1>Action plan<span className="visually-hidden"> for {person.name}</span></h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
     {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
       <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>

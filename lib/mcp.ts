@@ -37,7 +37,7 @@ export const AGENT_TOOLS = [
   tool("list_profiles", "List the profiles in your account (id, display name, lifecycle stage, and whether it is the primary profile)."),
   tool("get_profile", "Read your saved profile fields; these are user-entered records, not verified findings.", false, { profile: profileProperty }),
   tool("get_action_plan", "Read open and completed tasks, explanations, missing required dates, and official rule sources from your web action plan. Planning reminders are not legal filing deadlines.", false, { profile: profileProperty }),
-  tool("get_calendar_export", "Export open dated tasks for the selected or primary profile as an iCalendar (.ics) snapshot matching the web calendar download.", false, { profile: profileProperty }),
+  tool("get_calendar_export", "Export open dated tasks for the selected or primary profile as an iCalendar (.ics) snapshot matching the web calendar download. If there are no exportable dates, returns { available: false, reason: 'no-dated-events' } without a file; otherwise returns filename, mimeType, ics and calendar.", false, { profile: profileProperty }),
   tool("get_extension_helper", "Read the Extension of stay (Form I-539) workspace for a visitor (B-1/B-2) profile: dates computed from the saved I-94 date (suggested window, recommended 45-day file-by date, I-94 date, requested-until date), checklist items with done/not-done state, and official USCIS sources. Checklist ids can be passed to set_action_completed. The statement letter draft stays on the user's device and is not returned. The filing fee is not stated; check the USCIS I-539 page.", false, { profile: profileProperty }),
   tool("list_documents", "List document type, name and upload date only. Does not read file contents.", false, { profile: profileProperty }),
   tool("list_cases", "List your saved USCIS cases: receipt, category, filed date, the latest saved status text, who entered it (user or uscis_api) and when. Does not fetch live statuses.", false, { profile: profileProperty }),
@@ -162,7 +162,8 @@ async function executeTool(name: string, owner: string, args: Record<string, unk
       items: [],
       missingFields: [],
     };
-    const ics = calendarFile(plan, profile ? extensionCalendarEvents(profile) : []);
+    const ics = profile ? calendarFile(profile.id, plan, extensionCalendarEvents(profile)) : null;
+    if (ics === null) return { available: false, reason: "no-dated-events" };
     return {
       filename: "immigrant-os-dates.ics",
       mimeType: "text/calendar;charset=utf-8",

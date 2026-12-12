@@ -64,6 +64,9 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.ok(!JSON.stringify(listed).includes(row.token_hash));
       assert.equal((await good(web(b, "/api/agent-tokens"))).tokens.length, 1);
     });
+    await t.test("calendar without a profile returns an explicit no-export result", async () => {
+      assert.deepEqual(await call(read.token, "get_calendar_export"), { available: false, reason: "no-dated-events" });
+    });
     await t.test("missing, malformed, spoofed, unknown, expired and revoked credentials fail", async () => {
       for (const token of [null, "bad", `ios_${"a".repeat(64)}`]) {
         const response = await rpc(token, "tools/list", {}, { "oai-authenticated-user-email": a });
@@ -284,8 +287,24 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.equal((calBefore.ics.match(/BEGIN:VEVENT/g) ?? []).length, 5);
       const calText = calBefore.ics.replace(/\r\n /g, "");
       assert.match(calText, /DTSTART;VALUE=DATE:20270901/);
-      assert.match(calText, /UID:i539-recommended-file-by%3A2027-07-18@immigrantos\r\nDTSTAMP:\d+T\d+Z\r\nDTSTART;VALUE=DATE:20270718\r\n/);
-      assert.match(calText, /UID:i539-deadline%3A2027-09-01@immigrantos\r\nDTSTAMP:\d+T\d+Z\r\nDTSTART;VALUE=DATE:20270901\r\n/);
+      assert.ok(calText.includes(`UID:i539-recommended-file-by%3A2027-07-18:profile:${created.id}@immigrantos\r\n`));
+      assert.ok(calText.includes(`UID:i539-deadline%3A2027-09-01:profile:${created.id}@immigrantos\r\n`));
+
+      for (const [id, date] of [["i539-recommended-file-by%3A2027-07-18", "20270718"], ["i539-deadline%3A2027-09-01", "20270901"]]) {
+        const event = calText.split("BEGIN:VEVENT\r\n").find((part) => part.startsWith(`UID:${id}:profile:${created.id}@immigrantos\r\n`));
+        assert.match(event, /\r\nDTSTAMP:\d+T\d+Z\r\n/);
+        assert.ok(event.includes(`DTSTART;VALUE=DATE:${date}\r\n`));
+      }
+      assert.deepEqual(Object.keys(calBefore).sort(), ["calendar", "filename", "ics", "mimeType"]);
+      assert.equal(calBefore.calendar, calBefore.ics);
+      const twin = (await good(web(a, "/api/profile", "POST", { displayName: "Same dates", lifecycleStage: "VISITOR", i94ExpirationDate: "2027-09-01", passportExpirationDate: "2029-12-31", visaExpirationDate: "2031-01-01" }))).profile;
+      const uids = (ics) => [...ics.replace(/\r\n /g, "").matchAll(/^UID:(.+)$/gm)].map((m) => m[1].trim());
+      const twinCalendar = await call(read.token, "get_calendar_export", { profile: twin.id });
+      assert.equal(uids(twinCalendar.ics).length, uids(calBefore.ics).length);
+      assert.ok(uids(twinCalendar.ics).every((uid) => !uids(calBefore.ics).includes(uid)));
+      assert.deepEqual(uids((await call(read.token, "get_calendar_export", { profile: created.id })).ics), uids(calBefore.ics));
+      const empty = (await good(web(a, "/api/profile", "POST", { displayName: "No dates", lifecycleStage: "VISITOR" }))).profile;
+      assert.deepEqual(await call(read.token, "get_calendar_export", { profile: empty.id }), { available: false, reason: "no-dated-events" });
 
       const visitorActions = (await call(read.token, "get_action_plan", { profile: "Visitor MCP" })).actions;
       assert.equal(visitorActions.length, 2);

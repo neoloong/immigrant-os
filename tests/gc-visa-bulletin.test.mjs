@@ -51,7 +51,7 @@ test("gc-visa-bulletin completion uses the :review key", () => {
 test("calendar export contains no dated event for gc-visa-bulletin", () => {
   for (const priorityDate of ["2020-03-15", undefined]) {
     const plan = buildPlan({ displayName: "Test", lifecycleStage: "GREEN_CARD", priorityDate });
-    const ics = calendarFile(plan).replace(/\r\n /g, "");
+    const ics = (calendarFile("test-profile", plan) ?? "").replace(/\r\n /g, "");
     assert.ok(!ics.includes("gc-visa-bulletin"));
     assert.ok(!ics.includes("Visa Bulletin"));
   }
