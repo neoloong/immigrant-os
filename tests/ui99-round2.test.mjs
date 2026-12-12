@@ -20,7 +20,7 @@ const temp = await mkdtemp(join(cache, "ui99-round2-"));
 let components;
 try {
   await build({
-    stdin: { contents: `${source}\nexport { DocumentsView, PlanView, AssistantView, SettingsPage };\nexport { StatementDrafter } from './extension-view';\nexport { setConnectAnchor } from './ui-interactions';`, loader: "tsx", resolveDir: join(root, "app") },
+    stdin: { contents: `${source}\nexport { DocumentsView, PlanView, AssistantView, SettingsPage };\nexport { StatementDrafter } from './extension-view';`, loader: "tsx", resolveDir: join(root, "app") },
     bundle: true, platform: "node", format: "esm", jsx: "automatic", packages: "external", outfile: join(temp, "components.mjs"),
     plugins: [{ name: "component-state", setup(builder) {
       builder.onResolve({ filter: /^react$/ }, () => ({ path: "hooks", namespace: "test-hooks" }));
@@ -208,35 +208,13 @@ test("extension rebuild requires explicit sheet confirmation, cancel preserves e
   assert.equal(button(tree, "Rebuild from answers"), undefined);
 });
 
-test("Connect replaces only its anchor, preserves URL/state, and Settings reads the bookmark on mount", (t) => {
-  const oldWindow = globalThis.window;
-  const oldDocument = globalThis.document;
-  const oldFrame = globalThis.requestAnimationFrame;
-  const oldCancel = globalThis.cancelAnimationFrame;
-  t.after(() => { globalThis.window = oldWindow; globalThis.document = oldDocument; globalThis.requestAnimationFrame = oldFrame; globalThis.cancelAnimationFrame = oldCancel; });
-  let url = new URL("https://example.test/?preview=1");
-  let replaced = 0;
-  const state = { preserved: true };
-  let scrolled = 0;
-  globalThis.window = { get location() { return url; }, matchMedia: () => ({ matches: true }), history: { state, replaceState(next, _, value) { assert.equal(next, state); url = new URL(value); replaced++; } } };
-  globalThis.document = { getElementById(id) { assert.equal(id, "connect"); return { scrollIntoView(options) { assert.equal(options.block, "start"); assert.equal(options.behavior, "instant"); scrolled++; } }; } };
-  globalThis.requestAnimationFrame = (fn) => { fn(); return 1; };
-  globalThis.cancelAnimationFrame = noop;
-  components.setConnectAnchor(true);
-  assert.equal(url.href, "https://example.test/?preview=1#connect");
-  const settings = mount("SettingsPage", { memberCount: 1, onManageFamily: noop });
-  settings.render();
-  settings.effects()[0]();
-  assert.equal(scrolled, 1);
-  components.setConnectAnchor(false);
-  assert.equal(url.href, "https://example.test/?preview=1");
-  const count = replaced;
-  url.hash = "unrelated";
-  components.setConnectAnchor(false);
-  assert.equal(replaced, count);
-  assert.equal(url.hash, "#unrelated");
-  assert.match(source, /window.location.hash === "#connect" \? "settings" : "home"/);
-  assert.match(source, /else if \(next !== "settings"\) setConnectAnchor\(false\)/);
+test("Settings Connect uses the shared router callback", () => {
+  let calls = 0;
+  const settings = mount("SettingsPage", { memberCount: 1, onManageFamily: noop, onConnect: () => calls++ });
+  const tree = settings.render();
+  button(tree, "Connect your own AI ›").props.onClick();
+  assert.equal(calls, 1);
+  assert.match(source, /onConnect=\{\(\) => go\("settings", \{ connect: true \}\)\}/);
 });
 
 test("privacy Back link uses the shared 44px standalone treatment", () => {
