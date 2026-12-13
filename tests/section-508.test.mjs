@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { importTs } from "./helpers/ts-module.mjs";
 
+const root = resolve(import.meta.dirname, "..");
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 const [appCss, publicPagesSrc, pageTsx, agentSettingsTsx, extensionViewTsx, interactionsTsx] = await Promise.all([
@@ -388,7 +392,10 @@ test("public pages include skip link, main-content target, :focus-visible, place
 test("app shell has skip link, main-content landmark, :focus-visible, placeholder style, and underlined body links", () => {
   // Landmark structure: outer wrapper is div.app-shell, content region is main#main-content
   assert.match(pageTsx, /<div className="app-shell">/);
-  assert.match(pageTsx, /<a className="skip-link" href="#main-content">Skip to main content<\/a>/);
+  assert.match(
+    pageTsx,
+    /<a className="skip-link" href="#main-content" onClick=\{\(event\) => \{ event\.preventDefault\(\); document\.getElementById\("main-content"\)\?\.focus\(\); \}\}>Skip to main content<\/a>/,
+  );
   assert.match(pageTsx, /<main id="main-content" tabIndex=\{-1\} className="app-main">/);
   assert.match(pageTsx, /<nav className="primary-nav" aria-label="Primary navigation">/);
   assert.match(pageTsx, /<nav className="bottom-nav" aria-label="Main navigation">/);
@@ -396,6 +403,7 @@ test("app shell has skip link, main-content landmark, :focus-visible, placeholde
   // Skip link, focus-visible, placeholder, and underlined inline links in app/globals.css
   assert.match(appCss, /\.skip-link\{/);
   assert.match(appCss, /\.skip-link:focus\{/);
+  assert.match(appCss, /main#main-content:focus\{outline-color:transparent\}/);
   assert.match(appCss, /:focus-visible\{/);
   assert.match(appCss, /input::placeholder,textarea::placeholder\{color:var\(--muted\);opacity:1\}/);
   assert.match(appCss, /(?:^|\n)a\{color:var\(--green-2\);text-decoration:underline;text-underline-offset:2px\}/);
@@ -410,10 +418,11 @@ test("app shell has skip link, main-content landmark, :focus-visible, placeholde
 // ---------------------------------------------------------------------------
 
 test("modal dialogs use native <dialog> or aria-modal with Escape and focus restoration", () => {
-  // ProfileDialog & DocPreviewDialog use native <dialog>.showModal() + onCancel + focus restore
-  assert.match(pageTsx, /<dialog ref=\{dialogRef\} className="dialog-backdrop native-modal" aria-labelledby="profile-title" onCancel=/);
+  // ProfileDialog & DocPreviewDialog use native <dialog>.showModal() (with open fallback) + onCancel + focus restore
+  assert.match(pageTsx, /<dialog ref=\{dialogRef\} className="dialog-backdrop native-modal" aria-labelledby="profile-title" onCancel=\{\(event\) => \{ event\.preventDefault\(\); onClose\(\); \}\} onMouseDown=\{/);
   assert.match(pageTsx, /<dialog ref=\{ref\} className="doc-preview native-modal" aria-label=\{doc\.filename\} onCancel=/);
-  assert.ok((pageTsx.match(/\.showModal\?\.\(\)/g) ?? []).length >= 2, "ProfileDialog and DocPreviewDialog call showModal()");
+  assert.ok((pageTsx.match(/typeof node\.showModal === "function"/g) ?? []).length >= 2, "ProfileDialog and DocPreviewDialog check showModal()");
+  assert.ok((pageTsx.match(/node\.setAttribute\("open", ""\)/g) ?? []).length >= 2, "ProfileDialog and DocPreviewDialog fall back to open attribute");
   assert.ok((pageTsx.match(/\.focus\(\{ preventScroll: true \}\)/g) ?? []).length >= 2, "native dialogs restore focus on unmount");
 
   // FamilySwitcher anchored popover keeps aria-modal="true", Escape, Tab trap, and focus restore
@@ -449,20 +458,302 @@ test("form errors use role=alert (and aria-describedby on public forms), plus st
 
   // Status announcements & decorative spinner / brand mark hygiene
   assert.match(pageTsx, /className="search-count" role="status"/);
-  assert.match(pageTsx, /className="center-screen" role="status" aria-live="polite"/);
+  // LoadingScreen keeps <main> landmark intact and places role="status" on inner <p>
+  assert.doesNotMatch(pageTsx, /<main\b[^>]*className="center-screen"[^>]*role=/);
+  assert.match(pageTsx, /<main className="center-screen"><Brand \/><span className="large-spinner" aria-hidden="true" \/><p role="status">Loading your immigration workspace…<\/p><\/main>/);
   assert.match(pageTsx, /className="brand-mark" aria-hidden="true"/);
   assert.match(pageTsx, /autoComplete=\{draft\.isPrimary \? "name" : undefined\}/);
   assert.match(extensionViewTsx, /className="ext-loading" role="status"/);
 
-  // Planning date tag is a keyboard-focusable button disclosure (not hover-only span[title])
+  // Planning date tag is a keyboard-focusable button disclosure (not hover-only span[title]) with >=44px hit target
   assert.match(pageTsx, /<button type="button" className="tag estimate" aria-expanded=\{showNote\} aria-controls=\{noteId\}/);
   assert.doesNotMatch(pageTsx, /<span className="tag estimate"[^>]*title=/);
+  assert.match(appCss, /\.tag\.estimate\{[^}]*min-height:44px/);
 
   // Heading hierarchy fixes in agent-settings and extension-view
   assert.doesNotMatch(agentSettingsTsx, /<div className="agent-secret"[\s\S]*?<h2>Copy your token now<\/h2>/);
   assert.match(agentSettingsTsx, /<h3>Copy your token now<\/h3>/);
   assert.match(agentSettingsTsx, /<h4>\{token\.label\}<\/h4>/);
   assert.match(extensionViewTsx, /<h4>\{item\.title\}<\/h4>/);
+});
+
+// ---------------------------------------------------------------------------
+// 4b. Behavioral tests on compiled app components and router hook
+// ---------------------------------------------------------------------------
+
+const cache = join(root, "node_modules/.cache");
+await mkdir(cache, { recursive: true });
+const tempDir = await mkdtemp(join(cache, "section-508-"));
+let appComponents;
+try {
+  await build({
+    stdin: {
+      contents: `${pageTsx}\nexport { ProfileDialog, DocPreviewDialog, LoadingScreen };\nexport { useViewRouter } from './use-view-router';`,
+      loader: "tsx",
+      resolveDir: join(root, "app"),
+    },
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    jsx: "automatic",
+    packages: "external",
+    outfile: join(tempDir, "components.mjs"),
+    plugins: [{
+      name: "hooks-508",
+      setup(builder) {
+        builder.onResolve({ filter: /^react$/ }, () => ({ path: "hooks-508", namespace: "hooks-508" }));
+        builder.onLoad({ filter: /.*/, namespace: "hooks-508" }, () => ({
+          contents: `
+            export const useState = (...args) => globalThis.__s508.useState(...args);
+            export const useEffect = (...args) => globalThis.__s508.useEffect(...args);
+            export const useRef = (...args) => globalThis.__s508.useRef(...args);
+            export const useId = () => globalThis.__s508.useId();
+            export const useMemo = (fn) => fn();
+          `,
+        }));
+      },
+    }],
+  });
+  appComponents = await import(pathToFileURL(join(tempDir, "components.mjs")).href);
+} finally {
+  await rm(tempDir, { recursive: true, force: true });
+}
+
+function mountHook(renderFn) {
+  const slots = [];
+  let cursor = 0;
+  let dirty = true;
+  let value;
+  let effects = [];
+  const hooks = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
+      return [
+        slots[i],
+        (next) => {
+          const v = typeof next === "function" ? next(slots[i]) : next;
+          if (!Object.is(v, slots[i])) { slots[i] = v; dirty = true; }
+        },
+      ];
+    },
+    useRef(initial) { return hooks.useState(() => ({ current: initial }))[0]; },
+    useId() { return hooks.useState(() => `s508-${cursor}`)[0]; },
+    useEffect(effect, deps) {
+      const i = cursor++;
+      const old = slots[i];
+      if (!old || !deps || deps.some((d, n) => !Object.is(d, old.deps[n]))) {
+        effects.push(() => { old?.cleanup?.(); slots[i] = { deps, cleanup: effect() }; });
+      }
+    },
+  };
+  return {
+    render() {
+      dirty = true;
+      for (let i = 0; dirty && i < 20; i++) {
+        dirty = false;
+        cursor = 0;
+        effects = [];
+        globalThis.__s508 = hooks;
+        value = renderFn();
+        for (const effect of effects) effect();
+      }
+      assert.equal(dirty, false, "effects settle");
+      return value;
+    },
+    dispose() { for (const slot of slots) slot?.cleanup?.(); },
+  };
+}
+
+function mockBrowser(t, hash = "") {
+  const saved = Object.fromEntries(["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "fetch"].map((k) => [k, globalThis[k]]));
+  const cleanups = [];
+  t.after(() => { cleanups.forEach((fn) => fn()); Object.assign(globalThis, saved); });
+  const entries = [new URL(`https://example.test/${hash}`)];
+  let index = 0;
+  let frame = 0;
+  let timer = 0;
+  const events = new Map();
+  const frames = new Map();
+  const timers = new Map();
+  const focusedIds = [];
+  const history = {
+    state: { framework: true },
+    scrollRestoration: "auto",
+    replaceState(_state, _title, nextHash) { entries[index] = new URL(nextHash, entries[index]); },
+    pushState(_state, _title, nextHash) { entries.splice(index + 1); entries.push(new URL(nextHash, entries[index])); index++; },
+  };
+  const win = {
+    get location() { return entries[index]; },
+    history,
+    scrollY: 0,
+    matchMedia: () => ({ matches: true }),
+    scrollTo(opts) { win.scrollY = opts?.top ?? 0; },
+    addEventListener(type, fn) { if (!events.has(type)) events.set(type, new Set()); events.get(type).add(fn); },
+    removeEventListener(type, fn) { events.get(type)?.delete(fn); },
+    setTimeout(fn) { const id = ++timer; timers.set(id, fn); return id; },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  globalThis.window = win;
+  globalThis.document = {
+    activeElement: null,
+    addEventListener() {},
+    removeEventListener() {},
+    documentElement: { classList: { remove() {}, toggle() {} } },
+    getElementById(id) { return { focus() { focusedIds.push(id); }, scrollIntoView() {} }; },
+  };
+  globalThis.requestAnimationFrame = (fn) => { frames.set(++frame, fn); return frame; };
+  globalThis.cancelAnimationFrame = (id) => frames.delete(id);
+  return {
+    window: win,
+    entries,
+    focusedIds,
+    dispose: (fn) => cleanups.push(fn),
+    timers() { const work = [...timers.values()]; timers.clear(); work.forEach((fn) => fn()); },
+    dispatchHash() { for (const type of ["popstate", "hashchange"]) for (const fn of events.get(type) ?? []) fn(); },
+  };
+}
+
+const walkTree = (tree) => Array.isArray(tree)
+  ? tree.flatMap(walkTree)
+  : tree && typeof tree === "object"
+    ? [tree, ...walkTree(tree.props?.children)]
+    : [];
+
+test("app skip link prevents default hash navigation, focuses #main-content, and router never resets view on #main-content", async (t) => {
+  const b = mockBrowser(t, "#/cases");
+  const syntheticProfile = {
+    id: "self-1",
+    isPrimary: true,
+    displayName: "Alex",
+    lifecycleStage: "F1",
+    statusSubtype: "STUDENT",
+    admissionBasis: "DS_TRANSITION",
+    programEndDate: null,
+    eadEndDate: null,
+    i94ExpirationDate: null,
+    passportExpirationDate: null,
+    visaExpirationDate: null,
+    priorityDate: null,
+    greenCardSince: null,
+    greenCardExpirationDate: null,
+    naturalizationBasis: "five_year",
+  };
+  globalThis.fetch = async (url) => {
+    const path = String(url);
+    const json = path.includes("/api/profile")
+      ? { profile: syntheticProfile, profiles: [syntheticProfile] }
+      : path.includes("/api/plan")
+        ? { plan: { items: [], missingFields: [] } }
+        : path.includes("/api/documents")
+          ? { documents: [] }
+          : { cases: [] };
+    return { ok: true, status: 200, async json() { return json; } };
+  };
+
+  const app = mountHook(() => appComponents.default());
+  b.dispose(() => app.dispose());
+
+  // Initial render is LoadingScreen: main landmark preserved, role="status" on inner <p>
+  const loadingTree = app.render();
+  assert.equal(loadingTree.type, appComponents.LoadingScreen);
+  const loadingEl = appComponents.LoadingScreen();
+  assert.equal(loadingEl.type, "main");
+  assert.equal(loadingEl.props.role, undefined, "LoadingScreen <main> must not override main landmark with role");
+  const statusNode = walkTree(loadingEl).find((n) => n.type === "p" && n.props?.role === "status");
+  assert.ok(statusNode, "LoadingScreen renders inner <p role='status'>");
+
+  // Finish loading workspace on #/cases
+  b.timers();
+  await new Promise((r) => setTimeout(r, 0));
+  const shellTree = app.render();
+  assert.equal(b.window.location.hash, "#/cases");
+  assert.equal(b.entries.length, 1);
+
+  const skipLink = walkTree(shellTree).find((n) => n.type === "a" && n.props?.className === "skip-link");
+  assert.ok(skipLink, "rendered app shell includes a.skip-link");
+  assert.equal(skipLink.props.href, "#main-content");
+  assert.equal(typeof skipLink.props.onClick, "function", "app skip link must handle onClick to avoid hash router");
+
+  let defaultPrevented = false;
+  skipLink.props.onClick({ preventDefault() { defaultPrevented = true; } });
+  assert.equal(defaultPrevented, true, "skip link onClick calls preventDefault()");
+  assert.deepEqual(b.focusedIds, ["main-content"], "skip link focuses #main-content directly");
+  assert.equal(b.window.location.hash, "#/cases", "skip link leaves hash untouched");
+  assert.equal(b.entries.length, 1, "skip link adds no history entry");
+
+  // Defense-in-depth: even if #main-content hits the hash router directly after start, view stays on cases
+  const routerHook = mountHook(() => appComponents.useViewRouter(true, "self-1"));
+  b.dispose(() => routerHook.dispose());
+  let routeState = routerHook.render();
+  assert.equal(routeState.view, "cases");
+  b.window.history.pushState(b.window.history.state, "", "#main-content");
+  b.dispatchHash();
+  routeState = routerHook.render();
+  assert.equal(routeState.view, "cases", "hashchange to #main-content must not fall back to home");
+  assert.equal(b.window.location.hash, "#/cases", "router restores current view hash");
+  assert.equal(b.focusedIds.at(-1), "main-content", "router focuses #main-content");
+});
+
+test("ProfileDialog uses mousedown-on-backdrop (ignoring drags from inputs) and supports open-attribute fallback", (t) => {
+  const b = mockBrowser(t, "#/plan");
+  let closed = 0;
+  const profile = {
+    id: "self-1",
+    isPrimary: true,
+    displayName: "Alex",
+    lifecycleStage: "F1",
+    statusSubtype: "STUDENT",
+    admissionBasis: "DS_TRANSITION",
+    programEndDate: null,
+    eadEndDate: null,
+    i94ExpirationDate: null,
+    passportExpirationDate: null,
+    visaExpirationDate: null,
+    priorityDate: null,
+    greenCardSince: null,
+    greenCardExpirationDate: null,
+    naturalizationBasis: "five_year",
+  };
+  const mounted = mountHook(() => appComponents.ProfileDialog({
+    profile,
+    onClose: () => { closed++; },
+    onSaved: async () => {},
+  }));
+  b.dispose(() => mounted.dispose());
+
+  const dialogEl = mounted.render();
+  assert.equal(dialogEl.type, "dialog");
+  assert.equal(dialogEl.props.onClick, undefined, "ProfileDialog must not close on click (drag-outside loses edits)");
+  assert.equal(typeof dialogEl.props.onMouseDown, "function", "ProfileDialog closes via onMouseDown on backdrop");
+
+  const dialogNode = { tag: "dialog" };
+  const inputNode = { tag: "input" };
+  // Mousedown inside input (e.g., selecting text and dragging outside) must NOT close
+  dialogEl.props.onMouseDown({ target: inputNode, currentTarget: dialogNode });
+  assert.equal(closed, 0, "mousedown starting inside dialog does not close");
+  // Mousedown directly on backdrop closes
+  dialogEl.props.onMouseDown({ target: dialogNode, currentTarget: dialogNode });
+  assert.equal(closed, 1, "mousedown directly on backdrop closes");
+
+  // Fallback when showModal is absent (older engines): sets/removes open attribute
+  const attrs = new Map();
+  const fallbackNode = {
+    open: false,
+    setAttribute(k, v) { attrs.set(k, v); this.open = k === "open"; },
+    removeAttribute(k) { attrs.delete(k); if (k === "open") this.open = false; },
+  };
+  dialogEl.props.ref.current = fallbackNode;
+  // Re-mount effect with ref attached by creating a fresh instance whose ref we populate via render
+  const fallbackMounted = mountHook(() => {
+    const el = appComponents.ProfileDialog({ profile, onClose: () => {}, onSaved: async () => {} });
+    el.props.ref.current = fallbackNode;
+    return el;
+  });
+  fallbackMounted.render();
+  assert.equal(attrs.get("open"), "", "dialog fallback sets open attribute when showModal is missing");
+  fallbackMounted.dispose();
+  assert.equal(attrs.has("open"), false, "dialog fallback removes open attribute on unmount");
 });
 
 // ---------------------------------------------------------------------------

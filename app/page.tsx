@@ -300,7 +300,7 @@ export default function Home() {
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to main content</a>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
       {/* Desktop: left sidebar (switcher on top, five tabs, Settings at the bottom).
           Phone: the same element is the top bar (switcher left, Settings gear right). */}
@@ -978,8 +978,17 @@ function DocPreviewDialog({ document: doc, profileParam, downloadHref, onClose }
   useEffect(() => {
     const node = ref.current;
     const previous = document.activeElement as HTMLElement | null;
-    node?.showModal?.();
-    return () => { if (node?.open) node.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
+    if (node) {
+      if (typeof node.showModal === "function") { if (!node.open) node.showModal(); }
+      else node.setAttribute("open", "");
+    }
+    return () => {
+      if (node) {
+        if (typeof node.close === "function" && node.open) node.close();
+        else node.removeAttribute("open");
+      }
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
   }, []);
   return <dialog ref={ref} className="doc-preview native-modal" aria-label={doc.filename} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="doc-preview-box">
@@ -1284,15 +1293,24 @@ function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { pro
   useEffect(() => {
     const node = dialogRef.current;
     const previous = document.activeElement as HTMLElement | null;
-    node?.showModal?.();
-    return () => { if (node?.open) node.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
+    if (node) {
+      if (typeof node.showModal === "function") { if (!node.open) node.showModal(); }
+      else node.setAttribute("open", "");
+    }
+    return () => {
+      if (node) {
+        if (typeof node.close === "function" && node.open) node.close();
+        else node.removeAttribute("open");
+      }
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
   }, []);
   const save = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError("");
     try { await api("/api/profile", { method: "PUT", body: JSON.stringify({ ...draft, profileId: profile.id }) }); await onSaved(); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to save profile."); setSaving(false); }
   };
-  return <dialog ref={dialogRef} className="dialog-backdrop native-modal" aria-labelledby="profile-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className="profile-dialog" onSubmit={save}><div className="dialog-head"><div><p className="eyebrow">Edit details</p><h2 id="profile-title">{profile.displayName.trim() ? `${profile.displayName.trim()}’s details` : profile.isPrimary ? "Your details" : "Profile details"}</h2><p className="dialog-sub">Change the stage or dates. The action plan updates when you save.</p></div><button type="button" className="icon-action" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div><StageTabs draft={draft} setDraft={setDraft} />{draft.lifecycleStage !== profile.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}<ProfileFields draft={draft} setDraft={setDraft} nameLabel={profile.isPrimary ? "Your name" : "Name"} />{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions">{canDelete && onDelete && <button type="button" className="secondary danger-text" onClick={() => void onDelete()} disabled={saving}>Delete profile</button>}<button type="button" className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save and update plan"}</button></div></form></dialog>;
+  return <dialog ref={dialogRef} className="dialog-backdrop native-modal" aria-labelledby="profile-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className="profile-dialog" onSubmit={save}><div className="dialog-head"><div><p className="eyebrow">Edit details</p><h2 id="profile-title">{profile.displayName.trim() ? `${profile.displayName.trim()}’s details` : profile.isPrimary ? "Your details" : "Profile details"}</h2><p className="dialog-sub">Change the stage or dates. The action plan updates when you save.</p></div><button type="button" className="icon-action" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div><StageTabs draft={draft} setDraft={setDraft} />{draft.lifecycleStage !== profile.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}<ProfileFields draft={draft} setDraft={setDraft} nameLabel={profile.isPrimary ? "Your name" : "Name"} />{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions">{canDelete && onDelete && <button type="button" className="secondary danger-text" onClick={() => void onDelete()} disabled={saving}>Delete profile</button>}<button type="button" className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save and update plan"}</button></div></form></dialog>;
 }
 
 // Where-to-find hints describe where a date is printed. They are not advice about what the date means.
@@ -1344,7 +1362,7 @@ function DateField({ label, hint, value, onChange, required = false }: { label: 
 }
 
 function EmptyState({ icon, title, copy, action }: { icon: string; title: string; copy: string; action?: React.ReactNode }) { return <div className="empty-state"><span><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p>{action}</div>; }
-function LoadingScreen() { return <main className="center-screen" role="status" aria-live="polite"><Brand /><span className="large-spinner" aria-hidden="true" /><p>Loading your immigration workspace…</p></main>; }
+function LoadingScreen() { return <main className="center-screen"><Brand /><span className="large-spinner" aria-hidden="true" /><p role="status">Loading your immigration workspace…</p></main>; }
 // When the session has ended, "Sign in" is the main action; for other failures it is "Try again".
 function ErrorScreen({ message, signIn, onRetry }: { message: string; signIn: boolean; onRetry: () => void }) {
   return <main className="center-screen error-screen"><span className="error-mark"><Icon name="alert" /></span><h1>{signIn ? "Please sign in again" : "Workspace unavailable"}</h1><p>{message}</p>
