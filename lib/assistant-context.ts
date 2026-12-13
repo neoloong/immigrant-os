@@ -39,7 +39,7 @@ export const EXTRA_REFERENCE_SOURCES: Record<string, Source> = {
   },
   legalHelp: {
     label: "USCIS: Find legal services",
-    url: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services",
+    url: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services",
     ruleVersion: "Official reference · check current instructions",
   },
 };

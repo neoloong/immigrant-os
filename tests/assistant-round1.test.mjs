@@ -47,7 +47,7 @@ for (const fixture of fixtures) {
     assert.ok(reply.limitations);
     if (/case|receipt|案件|收据|visa|签证|document|文件/.test(q)) assert.doesNotMatch(reply.answer, /May 1, 2031|I-94.*Mar 1, 2027/, "no unrelated date substitution");
     if (q === "When does my visa expire?" && fixture.name === "visitor") assert.match(reply.answer, /Apr 1, 2030/);
-    if (/eligible|资格/.test(q)) { assert.ok(reply.sources.some((s) => s.url.includes("find-legal-services"))); assert.doesNotMatch(reply.answer, /Visa Bulletin|2031/); }
+    if (/eligible|资格/.test(q)) { assert.ok(reply.sources.some((s) => s.url.includes("avoid-scams/legal-services"))); assert.doesNotMatch(reply.answer, /Visa Bulletin|2031/); }
     if (q === "What should I do next?" && fixture.name !== "visitor") assert.match(reply.answer, /No dated tasks/);
     if (fixture.name === "empty F-1" && /next|你好/.test(q)) assert.match(reply.answer, /I-20/);
     for (const suggestion of reply.suggestions ?? []) {

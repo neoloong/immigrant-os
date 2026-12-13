@@ -131,7 +131,7 @@ const MISSING_ZH: Record<string, string> = {
   "Priority date": "优先日", "Resident since date": "永久居民起始日期",
   "Green Card expiration date": "绿卡到期日期",
 };
-const LEGAL_SOURCE: Source = { label: "USCIS: Find legal services", url: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services", ruleVersion: "Official reference · check current instructions" };
+const LEGAL_SOURCE: Source = { label: "USCIS: Find legal services", url: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services", ruleVersion: "Official reference · check current instructions" };
 const CASE_SOURCE: Source = { label: "USCIS: Check case status", url: "https://egov.uscis.gov/", ruleVersion: "Official reference · check current instructions" };
 
 // Intent order is deliberate: legal judgments, product usage, cases/documents,

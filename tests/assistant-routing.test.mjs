@@ -49,7 +49,7 @@ test("assistant routing, language, and session behavior", async (t) => {
       assert.match(reply.answer, /cannot judge eligibility.*when you should file/);
       assert.doesNotMatch(reply.answer, /2027/, "saved dates do not answer a filing decision");
       assert.ok(reply.sources.length > 0, "selected actions carry their existing sources");
-      assert.ok(reply.sources.some((s) => s.url.includes("find-legal-services")));
+      assert.ok(reply.sources.some((s) => s.url.includes("avoid-scams/legal-services")));
       assert.match(reply.limitations, /eligibility determination/);
     });
 
