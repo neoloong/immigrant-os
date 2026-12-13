@@ -29,9 +29,15 @@ export function httpBoundary(request: Request): Response | null {
     return new Response(request.method === "HEAD" ? null : body, { headers: { "content-type": robots ? "text/plain; charset=utf-8" : "image/svg+xml", "x-content-type-options": "nosniff" } });
   }
   if (!EXACT_ROUTES.has(url.pathname) && !ROUTE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
-    const html = (request.headers.get("accept") ?? "").includes("text/html");
+    const accept = (request.headers.get("accept") ?? "").toLowerCase();
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    const wantsJson =
+      (request.method !== "GET" && request.method !== "HEAD") ||
+      contentType.includes("application/json") ||
+      (accept.includes("application/json") && !accept.includes("text/html"));
+    const html = !wantsJson;
     return new Response(request.method === "HEAD" ? null : html
-      ? publicPage("Page not found · Immigrant OS", '<main class="wrap prose"><h1>Page not found</h1><p>This address does not lead to a page in Immigrant OS.</p><a class="secondary" href="/">Return home</a></main>')
+      ? publicPage("Page not found · Immigrant OS", '<main class="wrap prose"><h1>Page not found</h1><p>This address does not lead to a page in Immigrant OS.</p><a class="secondary standalone-link" href="/">Return home</a></main>')
       : JSON.stringify({ error: "Not found." }), {
       status: 404, headers: html ? PUBLIC_PAGE_HEADERS : { "content-type": "application/json", "cache-control": "no-store" },
     });

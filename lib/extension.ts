@@ -40,7 +40,7 @@ const cite = (base: ExtensionSource, section?: string): ExtensionSource =>
   section ? { ...base, section } : { ...base };
 
 export const DRAFT_LABEL = "User-entered dates and app-generated planning references only. Not legal advice, a legal deadline determination, or an eligibility determination. Checklist completion does not establish filing readiness.";
-export const TIMING_NOTE = "USCIS generally requires an extension request before the current authorized stay expires. A mailed application generally must be received at the designated filing location; mailing it is not enough. A rejected request does not retain its filing date. Do not assume weekends or holidays extend your applicable deadline. If the date is near or has passed, consult an immigration attorney or accredited representative promptly.";
+export const TIMING_NOTE = "USCIS generally requires an extension request before the current authorized stay expires. A mailed application generally must be received at the designated filing location; mailing it is not enough. A rejected request does not retain its filing date. Do not assume weekends or holidays extend any filing cutoff or authorized stay; this app does not determine your legal deadline. If the date is near or has passed, consult an immigration attorney or accredited representative promptly.";
 
 export function visitorAdmissionClass(value: string | null | undefined): "B1" | "B2" | "WT" | "WB" | "unconfirmed" {
   const key = String(value ?? "").toUpperCase().replace(/[\s_\-/\u2010-\u2015]/g, "");

@@ -30,6 +30,7 @@ const ZH_NEXT_STEP: Record<string, string> = {
   "lpr-card-expiry": "请到 USCIS 官网查看当前适用的表格说明，临近时咨询合格律师。",
   "lpr-n400-review": "请打开 USCIS 的 Form N-400 官方指引，对照居留与出行要求自查。",
   "ead-expiry": "请到 USCIS 官网按你的类别查看 Form I-765 的现行说明。",
+  "visa-expiration-info": "签证有效期仅用于前往美国入境口岸申请入境，不代表在美合法停留期限；具体停留期限以 CBP 入境决定及 I-94 记录为准。",
 };
 
 const ZH_TITLE: Record<string, string> = {
@@ -44,6 +45,7 @@ const ZH_TITLE: Record<string, string> = {
   "lpr-card-expiry": "绿卡到期",
   "lpr-n400-review": "查阅官方入籍资格指引",
   "ead-expiry": "工作许可（EAD）到期",
+  "visa-expiration-info": "签证到期日说明（仅供入境参考，非合法停留期限）",
 };
 
 const EXAMPLES: { match: (item: PlanItem) => boolean; en: string; zh: string }[] = [
@@ -216,12 +218,14 @@ export function deterministicAnswer(question: string, historyCount: number, plan
         i94_admit_until_date: /^(f1-i94-end|h1b-i94-end|visitor-i94-end):/,
         i20_program_end_date: /^f1-program-end:/,
         ead_end_date: /^ead-expiry:/,
+        visa_expiration_date: /^visa-expiration-info:/,
       };
       if (dates[key] && ruleForDate[key]) relevant = plan.items.filter((i) => ruleForDate[key].test(i.id));
       const label = DATE_LABELS[key][zh ? 1 : 0];
       answer = dates[key] ? choose(`Saved ${label}: ${displayDate(dates[key])}.`, `已保存的${label}：${displayDate(dates[key])}。`)
         : choose(`No ${label} is saved. Edit this person’s details in Family members to add it from their records.`, `尚未保存${label}。请在家庭成员页面编辑此人资料，填写其记录上的日期。`);
       if (key === "passport_expiration_date") answer += choose(" Check renewal instructions with the passport’s issuing authority.", "请查护照签发机关的续期说明。");
+      if (key === "visa_expiration_date" && dates[key]) answer += choose(" Visa validity is the period to travel to a U.S. port of entry and does not reflect authorized stay; CBP determines length of stay at entry (shown on your I-94 or admission record).", "签证有效期仅用于前往美国入境口岸申请入境，不代表合法停留期限；停留期限由 CBP 在入境时决定并显示在 I-94 或入境记录上。");
       if (key === "i94_admit_until_date" && snapshot?.profile.admission_basis.startsWith("D/S")) answer = choose("Your saved I-94 admission basis is D/S, not a fixed end date. Check the official record and ask your DSO about your situation.", "你保存的 I-94 准入方式是 D/S，没有固定截止日期。请核对官方记录并向 DSO 咨询。");
     } else {
       suggestions = examples();

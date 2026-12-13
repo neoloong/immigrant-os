@@ -37,7 +37,7 @@ export const AGENT_TOOLS = [
   tool("list_profiles", "List the profiles in your account (id, display name, lifecycle stage, and whether it is the primary profile)."),
   tool("get_profile", "Read your saved profile fields; these are user-entered records, not verified findings.", false, { profile: profileProperty }),
   tool("get_action_plan", "Read open and completed tasks, explanations, missing required dates, and official rule sources from your web action plan. Planning reminders are not legal filing deadlines.", false, { profile: profileProperty }),
-  tool("get_calendar_export", "Export open dated tasks for the selected or primary profile as an iCalendar (.ics) snapshot matching the web calendar download. If there are no exportable dates, returns { available: false, reason: 'no-dated-events' } without a file; otherwise returns filename, mimeType, ics and calendar.", false, { profile: profileProperty }),
+  tool("get_calendar_export", "Export open dated tasks for the selected or primary profile as an iCalendar (.ics) snapshot matching the web calendar download. If there are no exportable dates, returns { available: false, reason: 'no-dated-events' } without a file; otherwise returns filename, mimeType, ics and calendar (legacy alias of ics).", false, { profile: profileProperty }),
   tool("get_extension_helper", "Read the Extension of stay (Form I-539) workspace for a visitor (B-1/B-2) profile: dates computed from the saved I-94 date (six-month and 45-day suggestion references, entered I-94 date, and requested-until date only if entered), checklist items with done/not-done state, and official USCIS sources. Checklist ids can be passed to set_action_completed. The statement drafter is unavailable and no draft is returned. Only explicitly confirmed B-1/B-2 admission classes unlock the helper; WT/WB and unconfirmed classes are blocked. The filing fee is not stated; check the USCIS I-539 page.", false, { profile: profileProperty }),
   tool("list_documents", "List document type, name and upload date only. Does not read file contents.", false, { profile: profileProperty }),
   tool("list_cases", "List your saved USCIS cases: receipt, category, filed date, the latest saved status text, its recorded source label (user for typed text, user-pasted for text the user copied from the official page and confirmed, or a legacy label; none is evidence of a live USCIS connection) and when. Does not fetch live statuses.", false, { profile: profileProperty }),
@@ -171,6 +171,7 @@ async function executeTool(name: string, owner: string, args: Record<string, unk
       filename: "immigrant-os-dates.ics",
       mimeType: "text/calendar;charset=utf-8",
       ics,
+      // Retained as a backwards-compatible alias of `ics` for existing MCP clients.
       calendar: ics,
     };
   }

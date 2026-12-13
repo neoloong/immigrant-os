@@ -288,10 +288,13 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
 
       const calBefore = await call(read.token, "get_calendar_export", { profile: "Visitor MCP" });
       assert.match(calBefore.ics, /^BEGIN:VCALENDAR\r\n/);
-      // 2 plan actions + 1 passport planning window + 2 export-only I-539 events (recommended file-by, stay ends).
-      assert.equal((calBefore.ics.match(/BEGIN:VEVENT/g) ?? []).length, 5);
+      // 2 dated plan actions + 2 planning windows (visitor I-94 6mo + passport 12mo) + 2 export-only I-539 events (45-day suggestion, entered I-94).
+      // Dateless visa-expiration-info item is intentionally excluded from calendar export.
+      assert.equal((calBefore.ics.match(/BEGIN:VEVENT/g) ?? []).length, 6);
       const calText = calBefore.ics.replace(/\r\n /g, "");
       assert.match(calText, /DTSTART;VALUE=DATE:20270901/);
+      assert.ok(calText.includes(`UID:visitor-i94-end%3A2027-09-01:window:profile:${created.id}@immigrantos\r\n`));
+      assert.ok(!calText.includes("visa-expiration-info"), "visa expiration informational note never creates a calendar due date");
       assert.ok(calText.includes(`UID:i539-recommended-file-by%3A2027-07-18:profile:${created.id}@immigrantos\r\n`));
       assert.ok(calText.includes(`UID:i539-deadline%3A2027-09-01:profile:${created.id}@immigrantos\r\n`));
 
@@ -312,13 +315,14 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.deepEqual(await call(read.token, "get_calendar_export", { profile: empty.id }), { available: false, reason: "no-dated-events", limitation: LIMITATION });
 
       const visitorActions = (await call(read.token, "get_action_plan", { profile: "Visitor MCP" })).actions;
-      assert.equal(visitorActions.length, 2);
+      assert.equal(visitorActions.length, 3);
       const extKey = visitorActions.find((item) => item.id.startsWith("visitor-i94-end:")).id;
       await call(write.token, "set_action_completed", { profile: "Visitor MCP", actionId: extKey, completed: true });
       const afterVisitorComplete = (await call(read.token, "get_action_plan", { profile: created.id })).actions;
-      assert.equal(afterVisitorComplete.length, 2);
+      assert.equal(afterVisitorComplete.length, 3);
       assert.equal(afterVisitorComplete.find((item) => item.id === extKey).status, "completed");
       assert.equal(afterVisitorComplete.find((item) => item.id.startsWith("universal-passport-expiry:")).status, "open");
+      assert.equal(afterVisitorComplete.find((item) => item.id === "visa-expiration-info:review").dueDate, null);
 
       // Extension of stay (I-539) workspace: read-only summary; checklist ids toggle via set_action_completed.
       const ext = await call(read.token, "get_extension_helper", { profile: "Visitor MCP" });
@@ -335,16 +339,16 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.equal(extAfter.checklist.find((item) => item.id === letterItem.id).status, "completed");
       assert.equal(extAfter.progress.done, 1);
       assert.equal((await call(read.token, "get_extension_helper", {})).reason, "not-visitor");
-      assert.equal((await call(read.token, "get_action_plan", { profile: created.id })).actions.length, 2, "checklist does not alter the plan");
+      assert.equal((await call(read.token, "get_action_plan", { profile: created.id })).actions.length, 3, "checklist does not alter the plan");
 
       const calAfter = await call(read.token, "get_calendar_export", { profile: created.id });
-      assert.equal((calAfter.ics.match(/BEGIN:VEVENT/g) ?? []).length, 4, "completed plan action drops; export-only I-539 events stay");
+      assert.equal((calAfter.ics.match(/BEGIN:VEVENT/g) ?? []).length, 4, "completed plan action and its window drop; export-only I-539 events stay");
       const primaryCal = await call(read.token, "get_calendar_export", {});
       assert.doesNotMatch(primaryCal.ics, /UID:i539-/, "non-visitor export has no I-539 events");
 
       const updated = await call(write.token, "update_profile_dates", { profile: "Visitor MCP", i94ExpirationDate: "2028-03-01" });
       assert.equal(updated.profile.i94ExpirationDate, "2028-03-01");
-      assert.equal(updated.actions.length, 2);
+      assert.equal(updated.actions.length, 3);
       const reopenedVisitor = updated.actions.find((item) => item.id.startsWith("visitor-i94-end:"));
       assert.equal(reopenedVisitor.dueDate, "2028-03-01");
       assert.equal(reopenedVisitor.status, "open");

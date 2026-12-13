@@ -62,10 +62,14 @@ test("round1 HTTP boundary preserves routing and authentication", async (t) => {
   const mcp = await call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }, session);
   assert.equal(mcp.status, 401); assert.equal(mcp.headers.get("strict-transport-security"), "max-age=86400");
   const missing = await call("/nope", { headers: { accept: "text/html" } }, session);
-  assert.equal(missing.status, 404); assert.match(await missing.text(), /Page not found.*Immigrant OS/s);
+  assert.equal(missing.status, 404); assert.match(missing.headers.get("content-type"), /^text\/html/);
+  assert.match(await missing.text(), /Page not found.*href="\/"[^>]*>Return home/s);
+  const missingDefault = await call("/nope", {}, session);
+  assert.equal(missingDefault.status, 404); assert.match(missingDefault.headers.get("content-type"), /^text\/html/);
+  assert.match(await missingDefault.text(), /Page not found.*href="\/"[^>]*>Return home/s);
   const missingHead = await call("/nope", { method: "HEAD" }, session);
   assert.equal(missingHead.status, 404); assert.equal(await missingHead.text(), "");
-  const missingJson = await call("/nope", {}, session);
+  const missingJson = await call("/nope", { headers: { accept: "application/json" } }, session);
   assert.equal(missingJson.status, 404); assert.deepEqual(await missingJson.json(), { error: "Not found." });
   const { httpBoundary } = await importTs("lib/http-boundary.ts");
   for (const path of ["/", "/api/actions", "/api/extension", "/auth/google/callback", "/_vinext/image", "/_next/static/a.js", "/assets/a.css", "/manifest.webmanifest", "/file.svg", "/signin-with-chatgpt", "/cdn-cgi/access/logout"]) assert.equal(httpBoundary(new Request(`https://immigrantos.com${path}`)), null, path);

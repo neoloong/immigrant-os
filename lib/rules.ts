@@ -127,11 +127,33 @@ const SOURCES = {
     url: "https://www.uscis.gov/visit-united-states/extend-your-stay",
     ruleVersion: "Official reference · check current instructions",
   },
+  visaExpiration: {
+    label: "Department of State: Visa Expiration Date",
+    url: "https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/visa-expiration-date.html",
+    ruleVersion: "Official reference · check current guidance",
+  },
 };
 
 // Only an explicit saved category selects category-specific references.
 function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" | "unconfirmed" {
   return profile.statusSubtype === "CARD_2_YEAR" ? "conditional" : profile.statusSubtype === "CARD_10_YEAR" ? "regular" : "unconfirmed";
+}
+
+// Suppress applicant-only Visa Bulletin / Priority date prompts when saved profile
+// fields unambiguously indicate the person already holds a Green Card (Form I-551
+// dates or an explicit LPR/card-holder subtype).
+function hasExistingGreenCard(profile: ImmigrationProfile): boolean {
+  if (profile.greenCardSince || profile.greenCardExpirationDate) return true;
+  const subtype = String(profile.statusSubtype ?? "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  return [
+    "CARD_2_YEAR",
+    "CARD_10_YEAR",
+    "LPR",
+    "PERMANENT_RESIDENT",
+    "GREEN_CARD_HOLDER",
+    "CONDITIONAL_LPR",
+    "CONDITIONAL_RESIDENT",
+  ].includes(subtype);
 }
 
 export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = [], options: { hasSavedCases?: boolean } = {}): PlanResult {
@@ -217,27 +239,32 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
         dueDate: profile.i94ExpirationDate,
         severity: "critical",
         confidence: "needs-review",
-        basis: [`I-94 admit-until date: ${formatDate(profile.i94ExpirationDate)}`],
+        basis: [
+          `I-94 admit-until date: ${formatDate(profile.i94ExpirationDate)}`,
+          "App planning preference: planning window opens six months before the saved date (not a legal filing window)",
+        ],
         source: SOURCES.i539,
-        leadMonths: 0,
+        leadMonths: 6,
       });
     }
   }
 
   if (profile.lifecycleStage === "GREEN_CARD") {
-    if (!profile.priorityDate) missingFields.push("Priority date");
-    add({
-      id: "gc-visa-bulletin",
-      title: "Review the current Visa Bulletin",
-      description: profile.priorityDate
-        ? "Open the current month's official Visa Bulletin and compare it with your saved priority date."
-        : "Open the official Visa Bulletin for a general review; save a priority date in your profile to compare against it.",
-      dueDate: null,
-      severity: "important",
-      confidence: "needs-review",
-      basis: profile.priorityDate ? [`Priority date: ${formatDate(profile.priorityDate)}`] : ["Priority date missing"],
-      source: SOURCES.visaBulletin,
-    });
+    if (!hasExistingGreenCard(profile)) {
+      if (!profile.priorityDate) missingFields.push("Priority date");
+      add({
+        id: "gc-visa-bulletin",
+        title: "Review the current Visa Bulletin",
+        description: profile.priorityDate
+          ? "Open the current month's official Visa Bulletin and compare it with your saved priority date."
+          : "Open the official Visa Bulletin for a general review; save a priority date in your profile to compare against it.",
+        dueDate: null,
+        severity: "important",
+        confidence: "needs-review",
+        basis: profile.priorityDate ? [`Priority date: ${formatDate(profile.priorityDate)}`] : ["Priority date missing"],
+        source: SOURCES.visaBulletin,
+      });
+    }
     if (!options.hasSavedCases) add({
       id: "gc-case-receipts",
       title: "Track your USCIS receipts in Cases",
@@ -299,6 +326,25 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     });
   }
 
+  if (profile.visaExpirationDate) {
+    // Dateless informational item: intentionally excluded from calendar export
+    // so a visa's entry-travel validity date is never presented as a legal stay
+    // deadline or filing due date.
+    add({
+      id: "visa-expiration-info",
+      title: "Visa expiration is for travel to a port of entry, not authorized stay",
+      description: "A U.S. visa's validity period is the window to travel to a U.S. port of entry and request admission; it does not reflect how long you may stay. CBP determines admission and length of stay at entry, shown as an admit-until date or D/S on your I-94 or admission record.",
+      dueDate: null,
+      severity: "info",
+      confidence: "needs-review",
+      basis: [
+        `Saved visa expiration date: ${formatDate(profile.visaExpirationDate)}`,
+        "Informational reference only; not a stay expiration or filing deadline",
+      ],
+      source: SOURCES.visaExpiration,
+    });
+  }
+
   if (profile.passportExpirationDate) {
     add({
       id: "universal-passport-expiry",
@@ -309,7 +355,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       confidence: "needs-review",
       basis: [`Passport expiration: ${formatDate(profile.passportExpirationDate)}`],
       source: null,
-      sourceNote: "Renewal guidance comes from your passport's issuing authority (its official website); no U.S. government page covers foreign passport renewal.",
+      sourceNote: "Renewal guidance comes from your passport's issuing authority (such as its official passport office, embassy, or consulate). No U.S. government page covers foreign passport renewal, so no U.S. link is shown.",
       leadMonths: 12,
     });
   }

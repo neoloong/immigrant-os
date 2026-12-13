@@ -1331,7 +1331,7 @@ const HINTS = {
   programEnd: "“Program End Date” on page 1 of your Form I-20.",
   i94: "“Admit Until Date” on your most recent I-94 record (i94.cbp.dhs.gov).",
   ead: "“Card Expires” on the front of your work permit (EAD card).",
-  visa: "“Expiration Date” on the visa in your passport. Kept for your records; it doesn’t create a review task.",
+  visa: "“Expiration Date” on the visa in your passport. Used for travel to a port of entry, not your authorized stay; adds an informational note only (no calendar due date).",
   h1bStatus: "H-1B if you hold the job; H-4 if you are the spouse or child of an H-1B worker.",
   gcStep: "The most recent step filed in your green card case.",
   priority: "“Priority Date” on your I-140 receipt or approval notice (Form I-797).",

@@ -7,6 +7,7 @@ import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-d
 // The owner confirms or replaces this address before launch.
 export const ACCESS_REQUEST_EMAIL = "neoloong@gmail.com";
 const DELETION_REQUEST_HREF = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeURIComponent("Immigrant OS data deletion request")}`;
+const PRIVACY_HELP_HREF = `mailto:${ACCESS_REQUEST_EMAIL}?subject=${encodeURIComponent("Immigrant OS privacy or data correction request")}`;
 // Access requests are collected by the waitlist form in the landing page's
 // #access section (POST /waitlist), not by email.
 export const WAITLIST_HREF = "/#access";
@@ -129,7 +130,7 @@ input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-li
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}}
 `;
 
-export function publicPage(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en"): string {
+export function publicPage(title: string, body: string, description = "A personal tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en"): string {
   const zh = language === "zh-CN";
   const mainBody = body.includes('id="main-content"') ? body : body.replace(/<main\b([^>]*)>/i, '<main$1 id="main-content" tabindex="-1">');
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
@@ -162,16 +163,32 @@ export function landingPage(options: LandingPageOptions = {}): string {
   const values = options.waitlistValues ?? {};
   // The banner carries no waitlist state; the Sign in link sits right next
   // to the message so a new visitor can continue straight to the code login.
+  // After a successful submission (/?wl=1#access), replace the blank form with
+  // a clear bilingual confirmation and next-step sign-in link so visitors are
+  // not prompted to repeat-submit.
   const waitlistNoticeHtml = options.waitlistNotice
-    ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}<br><a class="notice-signin" href="${SIGN_IN_HREF}">Sign in</a></div>`
+    ? `\n<div class="waitlist-card">\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}<br><span lang="zh">已提交。公开测试新注册提交即开通，下一步请前往登录页，用同一邮箱获取 6 位一次性验证码。</span><br><a class="notice-signin" href="${SIGN_IN_HREF}">Sign in</a></div>\n<p>New open-beta sign-ups open right away. Next step: select <strong>Sign in</strong> and enter the same email address to request a one-time 6-digit code.</p>\n</div>`
     : "";
   const waitlistErrorHtml = options.waitlistError ? `\n<div id="waitlist-error" class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
   const waitlistErrorAttr = options.waitlistError ? ' aria-invalid="true" aria-describedby="waitlist-error"' : "";
-  return publicPage("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
+  const accessBodyHtml = options.waitlistNotice
+    ? `${waitlistNoticeHtml}
+<p class="access-links"><a href="${WAITLIST_HREF}">Register a different email</a> · <a href="/privacy">Read the privacy note</a></p>`
+    : `<p>Immigrant OS is in open beta while the product is being tested. Enter your email address below and access opens right away for new sign-ups. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
+<p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistErrorHtml}
+<form class="waitlist-card" method="post" action="/waitlist#access">
+<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${waitlistErrorAttr}${valueAttr(values.email)}></div>
+<div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
+<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"${valueAttr(values.note)}></div>
+<div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+<button class="btn-submit" type="submit">Join open beta</button>
+</form>
+<p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>`;
+  return publicPage("Immigrant OS · Personal tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Open beta</p>
-<h1>Your family's immigration dates, receipts and documents, in one private place.</h1>
-<p class="lead">Immigrant OS is a private tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to official government sources where available.</p>
+<h1>Your family's immigration dates, receipts and documents, in one place.</h1>
+<p class="lead">Immigrant OS is a personal tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to official government sources where available.</p>
 <div class="actions"><a class="primary" href="#access">Join open beta</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
 </section>
 <section aria-labelledby="what">
@@ -179,7 +196,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <ul class="grid">
 <li class="card"><h3>Key dates in one place</h3><p>Keep the dates you enter, like I-94, visa, passport, work permit and green card expirations, together for each person in your family.</p></li>
 <li class="card"><h3>An action plan with sources</h3><p>See upcoming review tasks based on the dates you saved. Tasks link to official sources where available, so you can check the guidance yourself.</p></li>
-<li class="card"><h3>Documents organized per person</h3><p>Upload copies of PDFs and photos and keep them filed under the right family member, available only to your account.</p></li>
+<li class="card"><h3>Documents organized per person</h3><p>Upload copies of PDFs and photos and keep them filed under the right family member. Other users cannot see your account; stored records are hosted on Cloudflare, are not end-to-end encrypted, and may be accessed by the operator or hosting provider as needed to run the service.</p></li>
 <li class="card"><h3>Connect your own AI agent<span class="tag">Optional</span></h3><p>If you use an AI assistant that supports MCP connectors, you can give it access to your saved records with a token you control. <a class="standalone-link" href="/agents">How it works</a></p></li>
 </ul>
 </section>
@@ -191,7 +208,6 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <div class="boundaries">
 <h2 id="limits">What it is not</h2>
 <ul>
-<li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
 <li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility. Verify dates and requirements against official sources.</li>
@@ -200,16 +216,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 </section>
 <section aria-labelledby="access">
 <h2 id="access">Join open beta</h2>
-<p>Join open beta below and access opens right away for the email address you enter. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
-<p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
-<form class="waitlist-card" method="post" action="/waitlist#access">
-<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${waitlistErrorAttr}${valueAttr(values.email)}></div>
-<div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
-<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"${valueAttr(values.note)}></div>
-<div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
-<button class="btn-submit" type="submit">Join open beta</button>
-</form>
-<p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>
+${accessBodyHtml}
 </section>
 </main>`);
 }
@@ -221,22 +228,23 @@ export function privacyPage(): string {
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
 <ul>
-<li>The email address you sign in with, account/session records, and temporary sign-in and account-deletion verification records used to authenticate you and limit abuse.</li>
-<li>The profiles you create: a nickname, family relationship, the immigration status and admission class you select, the dates you enter, and any requested extension end date.</li>
-<li>USCIS case receipt numbers you add, with the form type, category, label, filed date, saved status text, status source and status history with timestamps, and which tasks you mark as done.</li>
+<li>The email address you sign in with, account and sign-in session records (which keep you signed in), and temporary verification records for sign-in codes and account deletion used to confirm it is you and prevent abuse.</li>
+<li>The profiles you create: a nickname, family relationship, the immigration status and admission class (such as B-1 or B-2) you select, the dates you enter, and any requested extension end date.</li>
+<li>USCIS case receipt numbers you add, with the form type, category, label, filed date, saved status text, where it came from (status source), status history with timestamps, and which tasks you mark as done.</li>
 <li>Copies of documents you choose to upload, their filenames, types, sizes, upload dates and any case links.</li>
-<li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), its name and read/write permissions, when it was created and last used, when it expires and whether it was revoked.</li>
+<li>If you connect an AI agent: a record of each access token you create (never the token itself, only a one-way fingerprint of it used to recognize it), its name and read/write permissions, when it was created and last used, when it expires and whether it was turned off (revoked).</li>
 </ul>
 <h2>Open beta registration</h2>
 <p>If you join the open beta from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A registration entry is not an account and holds none of your immigration data. Deleting your account in Settings also removes the registration for your sign-in email. If you only registered and cannot sign in, request deletion at <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
 <h2>Where it is stored</h2>
-<p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Server records are tied to your account and app access is limited to your signed-in account or agents using your tokens. The data is not end-to-end encrypted: the operator and hosting provider may access it as needed to operate and support the service.</p>
+<p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Server records are tied to your account so other users cannot see them; app access is limited to your signed-in account or AI agents using your tokens.</p>
+<p>The data is not end-to-end encrypted (meaning it is not locked with a key that only you hold). The operator and hosting provider may access it as needed to operate and support the service.</p>
 <h2>Browser copies and connected AI</h2>
-<p>The statement drafter is now unavailable and no longer creates drafts. Drafts saved before it was disabled may still be in this browser’s local storage, including names, addresses and personal narratives. Signing out or deleting your server account does not remove those drafts. Avoid shared devices.</p>
-<p>To remove your copies yourself, use your browser’s privacy/site-data settings to clear stored data for this site (this may also sign you out and reset local preferences), or remove keys beginning <code>immigrant-os:i539-statement:</code> in the browser’s developer tools under Local Storage. Repeat for each browser, device and site address you used.</p>
+<p>The statement drafter is now unavailable and no longer creates drafts. Drafts saved before it was disabled may still be stored on your own device in this browser’s local storage, including names, addresses and personal narratives. Signing out or deleting your server account does not remove those drafts. Avoid shared devices.</p>
+<p>To remove those copies yourself without technical tools, open your browser’s Settings → Privacy or Site Data (privacy/site-data settings), find this website, and choose Clear data or Delete site data (this may also sign you out and reset local preferences). If you prefer to delete only the old draft entries, you can remove keys beginning <code>immigrant-os:i539-statement:</code> in your browser’s developer tools under Local Storage. Repeat for each browser, device and web address you used.</p>
 <p>A connected AI can access the family profiles in your account within its token’s read/write permissions. Obtain family members’ permission before sharing their records. Returned data is handled by the AI provider under its own terms and privacy policy. Revoking a token stops future token access; it does not erase copies already received by that provider. Keep tokens private.</p>
 <h2>Optional device reminders</h2>
-<p>App builds with notification support can schedule local reminders from saved passport and visa expiry dates when you opt in in Settings. Only notification times and generic text are scheduled on that device; no push server is used. Refresh the snapshot after changing dates.</p>
+<p>App builds with notification support can schedule local reminders directly on your device from saved passport and visa expiry dates when you turn them on in Settings. Only notification times and generic text are scheduled on that device; no push server is used (nothing is sent through an external notification server). After changing dates, refresh your reminder snapshot in Settings so the device updates its scheduled list.</p>
 <p>Signing out or deleting your account in that app attempts to clear its reminders on that device. Web deletion cannot reach reminders on other devices; turn those off separately. Device settings may hide or delay notifications. Existing app versions may not include this feature.</p>
 <h2>What we don't do</h2>
 <ul>
@@ -244,15 +252,15 @@ export function privacyPage(): string {
 <li>We do not add advertising trackers or analytics ourselves. Cloudflare, which hosts the app, adds its Web Analytics code to web pages to help measure visits. Our public pages, including this privacy page and the sign-in page, block that code from running. We have not yet checked whether it runs on pages you use after signing in, so we cannot promise that those visits are not measured.</li>
 <li>A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
 </ul>
-<p>The app does not implement a response to browser Do Not Track signals. We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.</p>
+<p>The app does not change its behavior in response to browser “Do Not Track” settings (Do Not Track signals). We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.</p>
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
 <h2>Deleting your data</h2>
 <p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To delete your whole account, open Settings → Delete account, review the scope, request a fresh email deletion code, and enter it with the word DELETE.</p>
 <p>This removes every family profile, saved date, case and status event, completed task, uploaded file, AI token, account-specific assistant usage record, sign-in session and verification code, plus the beta registration for your sign-in email. Tokens stop working when their records are removed. If deletion fails, it does not report success; some files may already be removed, and you can retry.</p>
-<p>${ACCOUNT_DELETION_BOUNDARIES} For help or correction requests, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from your sign-in address. See <a href="/delete-account">account deletion steps</a> and <a href="/support">support</a>.</p>
+<p>${ACCOUNT_DELETION_BOUNDARIES} For help or correction requests, email <a href="${PRIVACY_HELP_HREF}">${ACCESS_REQUEST_EMAIL}</a> from your sign-in address. See <a href="/delete-account">account deletion steps</a> and <a href="/support">support</a>.</p>
 <p><a class="back" href="/">Back to Immigrant OS</a></p>
-</main>`, "A private tracker for your and your family's US immigration dates and documents.");
+</main>`, "A personal tracker for your and your family's US immigration dates and documents.");
 }
 
 export const GOOGLE_LOGIN_ERROR_CODE = "google";
@@ -300,13 +308,13 @@ ${safeEmail ? `<input name="email" type="hidden" value="${safeEmail}">` : `<div 
   : "Enter your email address and we will send a one-time 6-digit sign-in code."}</p>
 <div class="login-card">
 ${noticeHtml}${errorHtml}${formHtml}
-${step === "email" ? `<p>First time here? <a href="/#access">Start on the home page</a> to join the open beta, then request a code with the same email address.</p>` : ""}
+${step === "email" ? `<p><strong>Open beta.</strong> First time here? <a href="/#access">Start on the home page</a> to join the open beta — access opens right away for new sign-ups — then request a code with the same email address.</p>` : ""}
 </div>
 ${step === "email" ? `<div class="boundaries">
 <ul>
-<li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
+<li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility.</li>
 </ul>
 </div>` : ""}
 </div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.");

@@ -149,15 +149,18 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     thanksHtml = await response.text();
-    const banner = '<div class="notice" role="status">Thanks. Continue to sign in with the email address you submitted.<br><a class="notice-signin" href="/auth/login">Sign in</a></div>';
+    const bannerMatch = thanksHtml.match(/<div class="notice" role="status">[\s\S]*?<\/div>/);
+    assert.ok(bannerMatch, "renders a single thank-you banner");
+    const banner = bannerMatch[0];
     assert.equal(thanksHtml.split(banner).length, 2, "exactly one thank-you banner");
     const accessAt = thanksHtml.indexOf('id="access"');
     const bannerAt = thanksHtml.indexOf(banner);
-    const formAt = thanksHtml.indexOf('<form class="waitlist-card"');
-    assert.ok(accessAt > 0 && accessAt < bannerAt && bannerAt < formAt, "banner sits inside #access, before the form");
-    assert.match(thanksHtml, /<form[^>]*action="\/waitlist#access"/);
+    assert.ok(accessAt > 0 && accessAt < bannerAt, "banner sits inside #access");
+    assert.doesNotMatch(thanksHtml, /<form[^>]*action="\/waitlist#access"/, "success state does not present an active blank repeat-submission form");
+    assert.match(thanksHtml, /href="\/#access">Register a different email<\/a>/);
     assert.doesNotMatch(thanksHtml, /role="alert"/);
     assert.doesNotMatch(banner, /pending|approved|already|duplicate|declined/i, "banner reveals no waitlist state");
+    assert.match(banner, /Thanks\. Continue to sign in with the email address you submitted\./);
     // Lock f: the banner itself holds the Sign in entry to /auth/login.
     assert.match(banner, /<a class="notice-signin" href="\/auth\/login">Sign in<\/a>/);
     assert.doesNotMatch(thanksHtml, /spot opens|获批/, "no review-then-invite wording remains on the landing page");

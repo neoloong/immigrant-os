@@ -90,7 +90,11 @@ test("saved workspace survives requests and stays isolated between accounts", as
       let plan1 = (await json(a, `/api/plan?profileId=${encodeURIComponent(visitor1.id)}`)).plan;
       assert.equal(plan1.stageLabel, "Visitor");
       assert.deepEqual(plan1.missingFields, []);
-      assert.equal(plan1.items.length, 2);
+      assert.equal(plan1.items.length, 3);
+      const visaInfo = plan1.items.find((item) => item.id === "visa-expiration-info:review");
+      assert.ok(visaInfo);
+      assert.equal(visaInfo.dueDate, null);
+      assert.equal(visaInfo.source.url, "https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/visa-expiration-date.html");
 
       const i94Action = plan1.items.find((item) => item.id.startsWith("visitor-i94-end:"));
       const passportAction = plan1.items.find((item) => item.id.startsWith("universal-passport-expiry:"));

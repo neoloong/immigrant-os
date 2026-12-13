@@ -80,9 +80,11 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     assert.equal(landed.status, 200);
     checkPublicHeaders(landed);
     const html = await landed.text();
-    assert.ok(isLanding(html), "the redirect target is the anonymous landing page");
+    assert.match(html, /Join open beta/, "the redirect target is the anonymous landing page");
     assert.match(html, /<div class="notice" role="status">Thanks\. Continue to sign in with the email address you submitted\./);
     assert.match(html, /<a class="notice-signin" href="\/auth\/login">Sign in<\/a><\/div>/);
+    assert.doesNotMatch(html, /<form[^>]*action="\/waitlist#access"/, "success page does not render an active blank repeat-submission form");
+    assert.match(html, /href="\/#access">Register a different email<\/a>/);
     assert.doesNotMatch(await (await call("/")).text(), /access is open for the email address/, "no banner without the marker");
     const row = await DB.prepare("SELECT email, name, note, status, decided_at FROM waitlist WHERE email = ?").bind("waitlist-visitor@example.test").first();
     const { decided_at, ...rest } = { ...row };
