@@ -13,7 +13,7 @@ import { isGreeting } from "./assistant-deterministic";
 type Item = AssistantSnapshot["plan_items"][number];
 type Case = AssistantSnapshot["cases"][number];
 
-const LEGAL_HELP_URL = "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services";
+const LEGAL_HELP_URL = "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services";
 const GREEN_CARD_URL = "https://www.uscis.gov/green-card";
 const PROCESSING_URL = "https://egov.uscis.gov/processing-times/";
 const CASE_STATUS_URL = "https://www.usa.gov/immigration-case-status";

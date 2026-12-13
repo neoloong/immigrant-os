@@ -42,7 +42,7 @@
     "https://www.uscis.gov/visit-the-united-states/extend-your-stay",
     "https://www.uscis.gov/green-card",
     "https://egov.uscis.gov/processing-times/",
-    "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services"
+    "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services"
   ],
   "cases": [
     { "id": "fact-passport-en", "category": "fact", "lang": "en", "question": "When does my passport expire?", "mustIncludeAny": ["Jun 30, 2032", "2032-06-30"] },

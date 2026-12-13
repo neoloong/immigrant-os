@@ -1,6 +1,6 @@
 // Official sources accessed 2026-12-12 (see case-nudge-2026-12-12/official-sources.md). Re-verify before deploy.
 export const NUDGE_LINKS = {
-  processingTimes: "https://egov.uscis.gov/processingtimes",
+  processingTimes: "https://egov.uscis.gov/processing-times/",
   inquiryTipSheet: "https://www.dhs.gov/sites/default/files/2024-11/24_0823_cisomb_case-inquiry-date-tip-sheet.pdf",
   contactCenter: "https://www.uscis.gov/contactcenter",
   expedite: "https://www.uscis.gov/forms/filing-guidance/how-to-make-an-expedite-request",

@@ -1106,7 +1106,7 @@ function CaseNudgePanel({ item, notify, onEdit, statusUrl }: { item: TrackedCase
   const link = (label: keyof typeof NUDGE_COPY, href: string) => <a href={href} target="_blank" rel="noreferrer">{NUDGE_COPY[label]} <Icon name="external" /></a>;
   const body = (key: keyof typeof NUDGE_COPY) => <p>{NUDGE_COPY[key].split(/(\*\*.*?\*\*)/g).map((part, index) => part.startsWith("**") ? <strong key={index}>{part.slice(2, -2)}</strong> : part)}</p>;
   // Reuse the existing legal-help destination; assistant-mock's constant is private.
-  const LEGAL_HELP_URL = "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services";
+  const LEGAL_HELP_URL = "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services";
   return <section id={`case-nudge-${item.id}`} className="case-nudge" aria-labelledby={`case-nudge-title-${item.id}`}>
     <h3 id={`case-nudge-title-${item.id}`}>{NUDGE_COPY["N.title"]}</h3>
     <p>{waitLine}</p>

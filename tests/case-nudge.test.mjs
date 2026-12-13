@@ -38,7 +38,7 @@ test("clipboard omits invalid dates while preserving other saved facts", () => {
 });
 test("official destinations are the exact approved HTTPS links", () => {
   assert.deepEqual(L, {
-    processingTimes: "https://egov.uscis.gov/processingtimes",
+    processingTimes: "https://egov.uscis.gov/processing-times/",
     inquiryTipSheet: "https://www.dhs.gov/sites/default/files/2024-11/24_0823_cisomb_case-inquiry-date-tip-sheet.pdf",
     contactCenter: "https://www.uscis.gov/contactcenter",
     expedite: "https://www.uscis.gov/forms/filing-guidance/how-to-make-an-expedite-request",
@@ -107,7 +107,7 @@ test("actual toggle opens and closes accessible panel with every official link",
   const html = render(tree);
   assert.ok(html.includes(C["N.title"]));
   for (let i = 0; i <= 5; i++) assert.ok(html.includes(C[`S${i}.title`]));
-  for (const href of [...Object.values(L), statusUrl, "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services"]) assert.ok(html.includes(`href="${href}" target="_blank" rel="noreferrer"`));
+  for (const href of [...Object.values(L), statusUrl, "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services"]) assert.ok(html.includes(`href="${href}" target="_blank" rel="noreferrer"`));
   assert.match(html, /<strong>&quot;When can I ask about my case\?&quot;<\/strong>/);
   assert.match(html, /<details><summary>/);
   toggle(tree).props.onClick();
