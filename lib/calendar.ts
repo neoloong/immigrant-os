@@ -8,6 +8,7 @@ export type CalendarEvent = {
   title: string;
   description: string;
   source: { url: string };
+  reminder?: "same-day";
 };
 
 // All-day dates avoid timezone shifts. This is a snapshot, not a calendar subscription.
@@ -59,7 +60,7 @@ export function calendarFile(profileId: string, plan: Pick<PlanResult, "items">,
     if (!isDate(item.dueDate)) continue;
     const sources = (("sources" in item && item.sources?.length) ? item.sources : item.source ? [item.source] : []).map((source) => source.url);
     emit(`${encodeURIComponent(item.id)}${namespace}`, item.dueDate, item.title,
-      [item.description, ...sources].join("\n"), dueAlarms);
+      [item.description, ...sources].join("\n"), kind === "extra" && item.reminder === "same-day" ? ["PT9H"] : dueAlarms);
     if (kind === "plan" && isDate(item.opensAt) && item.opensAt < item.dueDate) {
       // Raw ':' cannot appear in encodeURIComponent(id), so this namespace
       // cannot collide with any existing due UID, even an id ending in ':window'.

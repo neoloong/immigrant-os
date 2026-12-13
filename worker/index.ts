@@ -88,7 +88,7 @@ const worker = {
       });
     }
     if (url.pathname === "/delete-account") return publicPageResponse(request, deleteAccountPage());
-    if (url.pathname === "/support") return publicPageResponse(request, supportPage());
+    if (url.pathname === "/support") return publicPageResponse(request, supportPage(url.searchParams.get("lang") ?? "en"));
     if (url.pathname === "/privacy") return publicPageResponse(request, privacyPage());
     if (url.pathname === "/waitlist") return handleWaitlist(request);
     if (url.pathname === "/api/waitlist-approvals") return handleWaitlistApprovals(request, env);
