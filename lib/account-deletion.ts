@@ -6,6 +6,7 @@ import { CODE_TTL_MS, generateSixDigitCode, isCrossSite, MAX_VERIFY_ATTEMPTS } f
 import { createMailer, type MailerEnv } from "./mailer";
 import { prefillCookie } from "./login-prefill";
 import { getRuntimeBindings } from "./runtime-env";
+import { deletionLockCutoff, uploadMarkerCutoff } from "./account-operation-limits";
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 const invalid = () => reply({ error: "Invalid or expired deletion code. Request a new code if needed." }, 400);
@@ -19,8 +20,16 @@ export async function hashDeletionCode(secret: string, id: string, owner: string
 
 // Object removal precedes the single D1 deletion transaction. Keep metadata and
 // credentials on any failure, so already-gone files can be retried idempotently.
-async function eraseAccount(owner: string) {
+type DeletionClaim = { owner: string; id: string; claimedAt: string };
+const availableClaim = () => sql`(${accountDeletionCodes.busy} = 0 OR ${accountDeletionCodes.claimedAt} < ${deletionLockCutoff()})`;
+async function eraseAccount({ owner, id, claimedAt }: DeletionClaim) {
   const db = getDb();
+  // A stale invocation must not commit or unlock a replacement claim. Check
+  // before each storage operation and atomically with the final D1 deletions.
+  const fence = () => db.select({ valid: sql`json(CASE WHEN EXISTS (
+    SELECT 1 FROM account_deletion_codes WHERE owner = ${owner} AND id = ${id}
+    AND busy = 1 AND claimed_at = ${claimedAt} AND claimed_at >= ${deletionLockCutoff()}
+  ) THEN 'true' ELSE 'deletion claim expired' END)` }).from(sql`(SELECT 1)`);
   const bucket = getRuntimeBindings().BUCKET;
   if (typeof bucket.list !== "function" || typeof bucket.delete !== "function") throw new Error("Storage unavailable");
   const prefix = await ownerObjectPrefix(owner);
@@ -28,6 +37,7 @@ async function eraseAccount(owner: string) {
   const keys = new Set(stored.map(({ key }) => key));
   let cursor: string | undefined;
   do {
+    await fence();
     const page = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
     for (const object of page.objects) keys.add(object.key);
     if (page.truncated && (!page.cursor || page.cursor === cursor)) throw new Error("Incomplete object listing");
@@ -35,8 +45,13 @@ async function eraseAccount(owner: string) {
   } while (cursor);
   // A corrupt metadata row must never authorize deleting another owner's file.
   if ([...keys].some((key) => !key.startsWith(prefix))) throw new Error("Unexpected object key");
-  for (const key of keys) await bucket.delete(key);
+  const keyList = [...keys];
+  for (let offset = 0; offset < keyList.length; offset += 1000) {
+    await fence();
+    await bucket.delete(keyList.slice(offset, offset + 1000));
+  }
   await db.batch([
+    fence(),
     db.delete(caseStatusEvents).where(eq(caseStatusEvents.owner, owner)),
     db.delete(completedActions).where(eq(completedActions.owner, owner)),
     db.delete(documents).where(eq(documents.owner, owner)),
@@ -57,7 +72,7 @@ export async function handleAccountDeletion(request: Request, env: MailerEnv): P
   if (isCrossSite(request)) return reply({ error: "Invalid request origin." }, 403);
   // Require a browser session even in dispatch mode. Neither MCP bearer tokens
   // nor client-supplied owner/email values can authorize account deletion.
-  let claimed: { owner: string; id: string } | undefined;
+  let claimed: DeletionClaim | undefined;
   try {
     const owner = await ownerFromSessionCookie(request);
     if (!owner) return unauthorized();
@@ -81,12 +96,12 @@ export async function handleAccountDeletion(request: Request, env: MailerEnv): P
       if (!env.RESEND_API_KEY?.trim()) return reply({ error: "Deletion email delivery is unavailable. Your account has not been deleted." }, 503);
       const id = crypto.randomUUID();
       const code = generateSixDigitCode();
-      const values = { owner, id, sessionHash, codeHash: await hashDeletionCode(secret, id, owner, code), expiresAt: new Date(now.getTime() + CODE_TTL_MS).toISOString(), attempts: 0, sends: 1, windowStart: nowIso, sentAt: nowIso, busy: false };
+      const values = { owner, id, sessionHash, codeHash: await hashDeletionCode(secret, id, owner, code), expiresAt: new Date(now.getTime() + CODE_TTL_MS).toISOString(), attempts: 0, sends: 1, windowStart: nowIso, sentAt: nowIso, busy: false, claimedAt: null };
       const windowCutoff = new Date(now.getTime() - 15 * 60_000).toISOString();
       const [saved] = await db.insert(accountDeletionCodes).values(values).onConflictDoUpdate({
         target: accountDeletionCodes.owner,
         set: { ...values, sends: sql`CASE WHEN ${accountDeletionCodes.windowStart} <= ${windowCutoff} THEN 1 ELSE ${accountDeletionCodes.sends} + 1 END`, windowStart: sql`CASE WHEN ${accountDeletionCodes.windowStart} <= ${windowCutoff} THEN ${nowIso} ELSE ${accountDeletionCodes.windowStart} END` },
-        setWhere: and(eq(accountDeletionCodes.busy, false), lt(accountDeletionCodes.sentAt, new Date(now.getTime() - 60_000).toISOString()), sql`(${accountDeletionCodes.windowStart} <= ${windowCutoff} OR ${accountDeletionCodes.sends} < 5)`),
+        setWhere: and(availableClaim(), lt(accountDeletionCodes.sentAt, new Date(now.getTime() - 60_000).toISOString()), sql`(${accountDeletionCodes.windowStart} <= ${windowCutoff} OR ${accountDeletionCodes.sends} < 5)`),
       }).returning({ id: accountDeletionCodes.id });
       if (!saved) return reply({ error: "Please wait before requesting another deletion code. At most five codes can be sent in 15 minutes, at least one minute apart." }, 429);
       try { await createMailer(env).sendDeletionCode(owner, code); }
@@ -103,22 +118,23 @@ export async function handleAccountDeletion(request: Request, env: MailerEnv): P
     // the attempt limit. Bind to the session that requested this specific code.
     const [row] = await db.update(accountDeletionCodes).set({ attempts: sql`${accountDeletionCodes.attempts} + 1` }).where(and(
       eq(accountDeletionCodes.owner, owner), eq(accountDeletionCodes.sessionHash, sessionHash),
-      eq(accountDeletionCodes.busy, false), gt(accountDeletionCodes.expiresAt, nowIso), lt(accountDeletionCodes.attempts, MAX_VERIFY_ATTEMPTS),
+      availableClaim(), gt(accountDeletionCodes.expiresAt, nowIso), lt(accountDeletionCodes.attempts, MAX_VERIFY_ATTEMPTS),
     )).returning();
     if (!row) return invalid();
     const expected = await hashDeletionCode(secret, row.id, owner, input.code);
     if (!timingSafeEqual(new TextEncoder().encode(expected), new TextEncoder().encode(row.codeHash))) return invalid();
-    const [claim] = await db.update(accountDeletionCodes).set({ busy: true }).where(and(
-      eq(accountDeletionCodes.owner, owner), eq(accountDeletionCodes.id, row.id), eq(accountDeletionCodes.busy, false),
+    const claimedAt = new Date().toISOString();
+    const [claim] = await db.update(accountDeletionCodes).set({ busy: true, claimedAt }).where(and(
+      eq(accountDeletionCodes.owner, owner), eq(accountDeletionCodes.id, row.id), availableClaim(),
       gt(accountDeletionCodes.expiresAt, new Date().toISOString()),
-      sql`NOT EXISTS (SELECT 1 FROM document_uploads WHERE owner = ${owner})`,
+      sql`NOT EXISTS (SELECT 1 FROM document_uploads WHERE owner = ${owner} AND created_at >= ${uploadMarkerCutoff()})`,
     )).returning({ id: accountDeletionCodes.id });
     if (!claim) return reply({ error: "An upload or deletion is already in progress. Wait for it to finish, then try again. If it stays blocked, contact support." }, 409);
-    claimed = { owner, id: row.id };
+    claimed = { owner, id: row.id, claimedAt };
     // Prepare cookies before the irreversible step; nothing fallible follows
     // successful D1 deletion except constructing the response.
     const prefill = await prefillCookie(request);
-    await eraseAccount(owner);
+    await eraseAccount(claimed);
     claimed = undefined;
     const response = reply({ ok: true, message: "Your account and its active server data have been deleted." });
     response.headers.append("set-cookie", `${getAuthConfig().sessionCookieName}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`);
@@ -129,8 +145,8 @@ export async function handleAccountDeletion(request: Request, env: MailerEnv): P
   } finally {
     if (claimed) {
       // Ordinary storage/DB failures restore write access and permit retry. If
-      // the database itself is unavailable, preserve the lock, fail closed.
-      try { await getDb().update(accountDeletionCodes).set({ busy: false }).where(and(eq(accountDeletionCodes.owner, claimed.owner), eq(accountDeletionCodes.id, claimed.id))); } catch { /* no sensitive logging */ }
+      // the database itself is unavailable, the timed lease permits recovery.
+      try { await getDb().update(accountDeletionCodes).set({ busy: false, claimedAt: null }).where(and(eq(accountDeletionCodes.owner, claimed.owner), eq(accountDeletionCodes.id, claimed.id), eq(accountDeletionCodes.claimedAt, claimed.claimedAt))); } catch { /* no sensitive logging */ }
     }
   }
 }

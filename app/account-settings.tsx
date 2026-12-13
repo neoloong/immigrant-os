@@ -14,8 +14,6 @@ export default function AccountDeletion() {
   async function submit(sending: boolean) {
     setBusy(true); setMessage("");
     try {
-      let deviceCleanupFailed = false;
-      if (!sending) { try { await clearDateReminders(); } catch { deviceCleanupFailed = true; } }
       const response = await fetch(`/api/account-deletion${sending ? "/code" : ""}`, {
         method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
         body: JSON.stringify(sending ? {} : { code, confirmation }),
@@ -25,6 +23,8 @@ export default function AccountDeletion() {
       if (sending) { setSent(true); setMessage(data.message); }
       else {
         setDeleted(true);
+        let deviceCleanupFailed = false;
+        try { await clearDateReminders(); } catch { deviceCleanupFailed = true; }
         // Leave the authenticated UI and its in-memory records. The destination
         // explains remaining local copies without claiming success from a URL.
         window.location.replace(deviceCleanupFailed ? "/delete-account#device-reminders" : "/delete-account");

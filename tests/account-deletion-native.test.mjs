@@ -4,7 +4,7 @@ import { createHash, createHmac } from "node:crypto";
 import { Miniflare } from "miniflare";
 import worker from "../dist/server/index.js";
 
-test("account deletion commits atomically with actual local Miniflare D1 and R2 bindings", async () => {
+test("account deletion commits atomically with actual local Miniflare D1 and R2 bindings", async (t) => {
   const mf = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('synthetic only'); } }", d1Databases: ["DB"], r2Buckets: ["BUCKET"] });
   try {
     const DB = await mf.getD1Database("DB"), BUCKET = await mf.getR2Bucket("BUCKET");
@@ -39,6 +39,17 @@ test("account deletion commits atomically with actual local Miniflare D1 and R2 
       createHmac("sha256", secret).update(`deletion-session:v1:${signed}`).digest("hex"),
       createHmac("sha256", secret).update(`account-deletion:v1:${id}:${owner}:${code}`).digest("hex"),
       new Date(Date.now() + 600000).toISOString()).run();
+    await t.test("busy write guard fails closed in real D1 and stale lock recovers", async () => {
+      const before = await DB.prepare("SELECT * FROM profiles WHERE owner=?").bind(owner).all();
+      await DB.prepare("UPDATE account_deletion_codes SET busy=1, claimed_at=? WHERE owner=?").bind(new Date().toISOString(), owner).run();
+      const blocked = await call("/api/profile", "PUT", { lifecycleStage: "F1", displayName: "Must not persist" });
+      assert.equal(blocked.status, 500);
+      assert.deepEqual((await DB.prepare("SELECT * FROM profiles WHERE owner=?").bind(owner).all()).results, before.results);
+      await DB.prepare("UPDATE account_deletion_codes SET claimed_at=? WHERE owner=?").bind(new Date(Date.now() - 11 * 60_000).toISOString(), owner).run();
+      assert.equal((await call("/api/profile", "PUT", { lifecycleStage: "F1", displayName: "Recovered synthetic" })).status, 200);
+      assert.equal((await DB.prepare("SELECT display_name FROM profiles WHERE owner=?").bind(owner).first()).display_name, "Recovered synthetic");
+      // Leave the stale busy claim for the deletion below to reclaim.
+    });
     const response = await call("/api/account-deletion", "POST", { code, confirmation: "DELETE" });
     assert.equal(response.status, 200, await response.clone().text()); assert.equal((await response.json()).ok, true);
     for (const table of ["profiles", "documents", "tracked_cases", "case_status_events", "sessions", "completed_actions", "agent_tokens", "assistant_usage", "account_deletion_codes", "document_uploads", "login_codes", "waitlist"]) {

@@ -5,6 +5,7 @@ import { agentTokens, documentUploads } from "../db/schema";
 import { ownerFromSessionCookie, sessionIdFromRequest } from "./auth";
 import { hashAgentToken } from "./agent-tokens";
 import type { D1BindingLike } from "./runtime-env";
+import { deletionLockCutoff } from "./account-operation-limits";
 
 type Guard = { owner: string; id: string; kind: "session" | "agent" };
 const context = new AsyncLocalStorage<Guard>();
@@ -24,9 +25,14 @@ export async function withAccountWriteGuard(request: Request, run: () => Promise
       return Response.json({ error: "Agent service unavailable." }, { status: 503, headers: { "cache-control": "private, no-store" } });
     }
   } else {
-    const owner = await ownerFromSessionCookie(request);
-    const id = owner ? await sessionIdFromRequest(request) : null;
-    if (owner && id) guard = { owner, id, kind: "session" };
+    try {
+      const owner = await ownerFromSessionCookie(request);
+      const id = owner ? await sessionIdFromRequest(request) : null;
+      if (owner && id) guard = { owner, id, kind: "session" };
+    } catch {
+      // Retain the fence even on read routes that may initialize account data.
+      return Response.json({ error: "Account service unavailable." }, { status: 503, headers: { "cache-control": "private, no-store" } });
+    }
   }
   return guard ? context.run(guard, run) : run();
 }
@@ -43,9 +49,10 @@ export function guardedDatabase(binding: D1BindingLike): D1BindingLike {
   const authorization = () => db.prepare(`SELECT json(CASE WHEN
     EXISTS (SELECT 1 FROM ${guard.kind === "session" ? "sessions" : "agent_tokens"}
       WHERE id = ? AND owner = ? AND expires_at > ? ${guard.kind === "agent" ? "AND revoked_at IS NULL" : ""})
-    AND NOT EXISTS (SELECT 1 FROM account_deletion_codes WHERE owner = ? AND busy = 1)
+    AND NOT EXISTS (SELECT 1 FROM account_deletion_codes WHERE owner = ? AND busy = 1
+      AND (claimed_at IS NULL OR claimed_at >= ?))
     THEN 'true' ELSE 'authorization expired' END)`)
-    .bind(guard.id, guard.owner, new Date().toISOString(), guard.owner);
+    .bind(guard.id, guard.owner, new Date().toISOString(), guard.owner, deletionLockCutoff());
   const originals = new WeakMap<object, Statement>();
   function prepare(sql: string, args: unknown[] = []): Statement {
     const original = args.length ? db.prepare(sql).bind(...args) : db.prepare(sql);

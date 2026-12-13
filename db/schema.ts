@@ -203,6 +203,7 @@ export const accountDeletionCodes = sqliteTable("account_deletion_codes", {
   windowStart: text("window_start").notNull(),
   sentAt: text("sent_at").notNull(),
   busy: integer("busy", { mode: "boolean" }).notNull().default(false),
+  claimedAt: text("claimed_at"),
 });
 
 // Durable upload markers keep deletion from racing an R2 put.
@@ -210,4 +211,5 @@ export const documentUploads = sqliteTable("document_uploads", {
   id: text("id").primaryKey(),
   owner: text("owner").notNull(),
   objectKey: text("object_key").notNull(),
+  createdAt: text("created_at").notNull(),
 }, (table) => [index("document_uploads_owner_idx").on(table.owner)]);

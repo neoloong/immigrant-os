@@ -19,13 +19,17 @@ All owner/email-scoped server data is linked to an account. Primary purposes are
 | waitlist | Registration email, optional name/note, status and timestamps. Email Address, Name, Other User Content | Email address, Name, Other personal info | Server, linked by email; registration email required, other fields optional; account management |
 | agent_tokens | Owner, token hash, label, permissions, expiry/revocation/last-used. User ID, Product Interaction/Other User Content | User IDs, App interactions | Server, linked; optional connection; functionality/security |
 | assistant_usage | Owner/day/count/update; unlinked aggregate `*global*` row. Product Interaction | App interactions | Server counters used only if paid LLM is enabled; not enabled by this branch; verify live configuration before declaring absence |
-| account_deletion_codes (new) | Owner, keyed code/session hashes, attempt/send counters, expiry and busy flag. Email Address, User ID/security records | Email address, User IDs | Server, linked; on deletion request; account management/security |
-| document_uploads (new) | Owner, upload ID and R2 key until operation finishes. Email Address/User ID, Other User Content metadata | Email address/User IDs, Files/docs metadata | Server, linked; optional upload safety; functionality/security |
+| account_deletion_codes (new) | Owner, keyed code/session hashes, attempt/send counters, expiry, busy flag and claim timestamp. Email Address, User ID/security records | Email address, User IDs | Server, linked; on deletion request; account management/security |
+| document_uploads (new) | Owner, upload ID, R2 key and creation timestamp until operation finishes or account deletion sweeps an expired marker. Email Address/User ID, Other User Content metadata | Email address/User IDs, Files/docs metadata | Server, linked; optional upload safety; functionality/security |
 | Browser localStorage | Previous statement drafts and UI preferences; may contain sensitive text | Assess personal/user content if transmitted; local-only storage alone is not server collection | Legacy drafts remain local; server deletion does not erase them; inspect older browser copies separately |
 | Local notifications (new) | Generic text, notification ID and timestamp on device; no name, email, case number, profile ID or document label | No additional off-device collection by this module | Optional; OS-local scheduling from already-loaded records; no push token/server or notification analytics |
 | Synthetic demo | None shipped | None shipped | No demo route, demo accounts or demo collection implemented |
 
 The candidate categories above are deliberately conditional where arbitrary uploads or free text can contain several types of personal data. Do not declare that immigration information is harmless because a store's category name is broad.
+
+## Android permission inventory
+
+Source manifests declare app `INTERNET` (remote HTTPS shell) and plugin `POST_NOTIFICATIONS` (optional notification permission), `RECEIVE_BOOT_COMPLETED` (restore local schedules after reboot) and `WAKE_LOCK` (notification delivery support). These permissions are expected to remain in the merged app. The plugin also declares `SCHEDULE_EXACT_ALARM`; the app explicitly removes it with `tools:node="remove"` and uses inexact scheduling. Permission declarations alone do not prove additional off-device collection or finalize a Data safety answer. Inspect the actual merged release manifest and device behavior before submission; no Android build or console check occurred here.
 
 ## Providers and unresolved items
 
@@ -41,4 +45,4 @@ After authorized deployment and acceptance testing, the intended entry is Settin
 
 Deletion removes every account's active server record listed above and every object in its owner prefix, including beta registration, all family members, sessions and tokens. Anonymous aggregate usage totals remain. Storage errors return an honest error; metadata/sessions stay available for retry. The new operational tables are deleted too after success. See [deletion implementation](../account-deletion.md).
 
-No button can erase copies already downloaded, imported into calendars, held in other browsers/devices, received by connected AI providers, or retained in backups. Current-device notification cleanup is attempted; other devices need separate cleanup. There is no promised backup-erasure or retention timetable. The operator must decide and document actual backup/provider handling before a final declaration, without inventing a duration.
+No button can erase copies already downloaded, imported into calendars, held in other browsers/devices, received by connected AI providers, or retained in backups. Current-device notification cleanup is attempted only after confirmed server deletion; other devices need separate cleanup. There is no promised backup-erasure or retention timetable. The operator must decide and document actual backup/provider handling before a final declaration, without inventing a duration.

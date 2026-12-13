@@ -28,7 +28,12 @@ async function fixture(t) {
       const offset = Number(cursor || 0); const page = keys.slice(offset, offset + 2);
       return { objects: page.map((key) => ({ key })), truncated: keys.length > offset + 2, cursor: String(offset + 2) };
     },
-    async delete(key) { if (failure === "delete" && key.includes("recorded")) throw Error("synthetic delete failure"); objects.delete(key); },
+    async delete(input) {
+      for (const key of Array.isArray(input) ? input : [input]) {
+        if (failure === "delete" && key.includes("recorded")) throw Error("synthetic delete failure");
+        objects.delete(key);
+      }
+    },
     async put(key, value) { objects.set(key, value); },
     async get(key) { return objects.has(key) ? { body: new Blob([objects.get(key)]).stream() } : null; },
   };
@@ -157,7 +162,7 @@ test("deletion: blocks while upload is in flight; deletion lock rejects normal a
   const upload = worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
   await started; assert.equal((await deletion(f, code)).status, 409);
   release(); assert.equal((await upload).status, 201);
-  await f.DB.prepare("UPDATE account_deletion_codes SET busy=1 WHERE owner=?").bind(f.a.owner).run();
+  await f.DB.prepare("UPDATE account_deletion_codes SET busy=1, claimed_at=? WHERE owner=?").bind(new Date().toISOString(), f.a.owner).run();
   assert.equal((await f.call("/api/profile", { method: "POST", body: { lifecycleStage: "F1", displayName: "Blocked" } })).status, 500);
   assert.equal((await f.counts(f.a.owner)).profiles, 1);
   assert.equal((await f.call("/mcp", { headers: { authorization: `Bearer ${f.a.token}`, accept: "application/json, text/event-stream" }, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_case", arguments: { receiptNumber: "IOE1111111111" } } } })).status, 503);
@@ -216,4 +221,145 @@ test("deletion: a session revoked during upload cannot strand the finished uploa
   assert.equal((await f.counts(f.a.owner)).document_uploads, 0);
   assert.equal((await f.counts(f.a.owner)).documents, 1);
   assert.equal(f.objects.size, 6, "failed late upload was removed without touching existing objects");
+});
+
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const profileWrite = (f) => f.call("/api/profile", { method: "PUT", body: { lifecycleStage: "F1", displayName: "Recovered" } });
+
+test("deletion: stale lock restores writes and resend without reviving an expired code", async (t) => {
+  const f = await fixture(t); const oldCode = await f.code();
+  await f.DB.prepare("UPDATE account_deletion_codes SET busy=1, claimed_at=?, sent_at=?, expires_at=? WHERE owner=?")
+    .bind(ago(11), ago(12), ago(1), f.a.owner).run();
+  assert.equal((await profileWrite(f)).status, 200);
+  assert.equal((await deletion(f, oldCode)).status, 400, "expiry still applies to abandoned challenges");
+  const code = await f.code();
+  const row = await f.DB.prepare("SELECT * FROM account_deletion_codes WHERE owner=?").bind(f.a.owner).first();
+  assert.equal(row.busy, 0); assert.equal(row.claimed_at, null); assert.equal(row.sends, 2);
+  assert.equal((await deletion(f, code)).status, 200);
+});
+
+test("deletion: valid code can reclaim a stale lock; fresh locks still block writes and resends", async (t) => {
+  const f = await fixture(t); const code = await f.code();
+  await f.DB.prepare("UPDATE account_deletion_codes SET busy=1, claimed_at=?, sent_at=? WHERE owner=?").bind(ago(9), ago(12), f.a.owner).run();
+  assert.equal((await profileWrite(f)).status, 500);
+  assert.equal((await f.call("/api/account-deletion/code")).status, 429);
+  assert.equal((await deletion(f, code)).status, 400);
+  await f.DB.prepare("UPDATE account_deletion_codes SET claimed_at=? WHERE owner=?").bind(ago(11), f.a.owner).run();
+  assert.equal((await deletion(f, code)).status, 200);
+});
+
+test("deletion: stale lock does not reset send or verification limits", async (t) => {
+  const f = await fixture(t); const code = await f.code();
+  await f.DB.prepare("UPDATE account_deletion_codes SET busy=1, claimed_at=?, sent_at=?, sends=5, attempts=5 WHERE owner=?").bind(ago(11), ago(12), f.a.owner).run();
+  assert.equal((await f.call("/api/account-deletion/code")).status, 429);
+  assert.equal((await deletion(f, code)).status, 400);
+  assert.equal((await f.counts(f.a.owner)).profiles, 1);
+});
+
+test("deletion: fresh upload marker blocks, stale marker and orphan object are swept", async (t) => {
+  const f = await fixture(t); const code = await f.code();
+  const key = prefix(f.a.owner) + "stranded/file.pdf"; f.objects.set(key, "synthetic");
+  await f.DB.prepare("INSERT INTO document_uploads(id,owner,object_key,created_at) VALUES('stranded',?,?,?)").bind(f.a.owner, key, ago(14)).run();
+  assert.equal((await deletion(f, code)).status, 409);
+  assert.ok(f.objects.has(key));
+  await f.DB.prepare("UPDATE document_uploads SET created_at=? WHERE owner=?").bind(ago(16), f.a.owner).run();
+  assert.equal((await deletion(f, code)).status, 200);
+  assert.equal(f.objects.has(key), false);
+  assert.equal((await f.counts(f.a.owner)).document_uploads, 0);
+  assert.equal((await f.counts(f.b.owner)).profiles, 1);
+});
+
+test("deletion: R2 deletes at most 1000 keys per binding call", async (t) => {
+  const f = await fixture(t); const code = await f.code(); const batches = [];
+  for (let i = 0; i < 2000; i++) f.objects.set(prefix(f.a.owner) + `bulk/${i}`, "synthetic");
+  const remove = f.BUCKET.delete;
+  f.BUCKET.delete = async (keys) => { assert.ok(Array.isArray(keys)); batches.push(keys.length); return remove(keys); };
+  assert.equal((await deletion(f, code)).status, 200);
+  assert.deepEqual(batches, [1000, 1000, 3]);
+  assert.equal(f.objects.size, 3, "second owner's files remain");
+});
+
+for (const replacement of [false, true]) test(`deletion: expired invocation cannot commit or release a ${replacement ? "replacement" : "stale"} claim`, async (t) => {
+  const f = await fixture(t); const code = await f.code();
+  const list = f.BUCKET.list; let changed = false; const claimedAt = replacement ? new Date(Date.now() + 1000).toISOString() : ago(11);
+  f.BUCKET.list = async (options) => {
+    const result = await list(options);
+    if (!changed) { changed = true; await f.DB.prepare("UPDATE account_deletion_codes SET claimed_at=? WHERE owner=?").bind(claimedAt, f.a.owner).run(); }
+    return result;
+  };
+  assert.equal((await deletion(f, code)).status, 503);
+  const row = await f.DB.prepare("SELECT busy, claimed_at FROM account_deletion_codes WHERE owner=?").bind(f.a.owner).first();
+  assert.equal(row.busy, 1); assert.equal(row.claimed_at, claimedAt);
+  assert.equal((await f.counts(f.a.owner)).profiles, 1); assert.equal(f.objects.size, 6);
+});
+
+test("upload: expired marker rejects a late put and cleans its object without publishing metadata", async (t) => {
+  const f = await fixture(t); const put = f.BUCKET.put;
+  f.BUCKET.put = async (...args) => {
+    await f.DB.prepare("UPDATE document_uploads SET created_at=? WHERE owner=?").bind(ago(16), f.a.owner).run();
+    return put(...args);
+  };
+  const form = new FormData(); form.set("file", new File(["synthetic"], "late.pdf", { type: "application/pdf" }));
+  const response = await worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
+  assert.equal(response.status, 500);
+  assert.equal((await f.counts(f.a.owner)).documents, 1);
+  assert.equal((await f.counts(f.a.owner)).document_uploads, 0); assert.equal(f.objects.size, 6);
+});
+
+test("upload: marker-release failure reports the saved file and deletion recovers after expiry", async (t) => {
+  const f = await fixture(t);
+  f.DB.exec("CREATE TRIGGER fail_marker_release BEFORE DELETE ON document_uploads BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END;");
+  const form = new FormData(); form.set("file", new File(["synthetic"], "saved.pdf", { type: "application/pdf" }));
+  const response = await worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
+  assert.equal(response.status, 201); assert.equal((await response.json()).document.filename, "saved.pdf");
+  assert.equal((await f.counts(f.a.owner)).documents, 2); assert.equal(f.objects.size, 7);
+  assert.equal((await f.counts(f.a.owner)).document_uploads, 1);
+  f.DB.exec("DROP TRIGGER fail_marker_release");
+  const code = await f.code(); assert.equal((await deletion(f, code)).status, 409);
+  await f.DB.prepare("UPDATE document_uploads SET created_at=? WHERE owner=?").bind(ago(16), f.a.owner).run();
+  assert.equal((await deletion(f, code)).status, 200);
+  assert.equal(f.objects.size, 3);
+});
+
+test("write guard: session lookup outage returns a private 503 without running the route", async (t) => {
+  const f = await fixture(t);
+  // Dispatch has no earlier session read; this isolates the guard's lookup.
+  f.env.AUTH_MODE = "dispatch";
+  const prepare = f.DB.prepare;
+  f.DB.prepare = (sql) => { if (/select .* from "sessions"/i.test(sql)) throw Error("synthetic D1 outage"); return prepare(sql); };
+  for (const method of ["GET", "HEAD", "PUT"]) {
+    const response = await f.call("/api/profile", { method, headers: { "oai-authenticated-user-email": f.a.owner } });
+    assert.equal(response.status, 503); assert.match(response.headers.get("cache-control"), /private, no-store/);
+  }
+  f.DB.prepare = prepare;
+  assert.equal((await f.DB.prepare("SELECT display_name FROM profiles WHERE owner=?").bind(f.a.owner).first()).display_name, "");
+});
+
+test("deletion: losing the lease during R2 deletion fences the final D1 transaction", async (t) => {
+  const f = await fixture(t); const code = await f.code(); const before = await f.counts(f.a.owner);
+  const remove = f.BUCKET.delete; const replacementClaim = new Date(Date.now() + 1000).toISOString();
+  f.BUCKET.delete = async (keys) => {
+    await remove(keys);
+    await f.DB.prepare("UPDATE account_deletion_codes SET claimed_at=? WHERE owner=?").bind(replacementClaim, f.a.owner).run();
+  };
+  const response = await deletion(f, code);
+  assert.equal(response.status, 503); assert.equal(response.headers.get("set-cookie"), null);
+  assert.deepEqual(await f.counts(f.a.owner), before, "the final batch removes no account rows after losing the claim");
+  const row = await f.DB.prepare("SELECT busy, claimed_at FROM account_deletion_codes WHERE owner=?").bind(f.a.owner).first();
+  assert.equal(row.busy, 1); assert.equal(row.claimed_at, replacementClaim);
+});
+
+test("upload: a put finishing after stale-marker deletion cannot recreate account data", async (t) => {
+  const f = await fixture(t); const code = await f.code();
+  let release; let began; const started = new Promise((resolve) => { began = resolve; });
+  const put = f.BUCKET.put;
+  f.BUCKET.put = async (...args) => { began(); await new Promise((resolve) => { release = resolve; }); return put(...args); };
+  const form = new FormData(); form.set("file", new File(["synthetic"], "late.pdf", { type: "application/pdf" }));
+  const upload = worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
+  await started;
+  await f.DB.prepare("UPDATE document_uploads SET created_at=? WHERE owner=?").bind(ago(16), f.a.owner).run();
+  assert.equal((await deletion(f, code)).status, 200);
+  release(); assert.equal((await upload).status, 500);
+  for (const count of Object.values(await f.counts(f.a.owner))) assert.equal(count, 0);
+  assert.equal(f.objects.size, 3, "late upload cleanup preserves only the other owner's objects");
 });

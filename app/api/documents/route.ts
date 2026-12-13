@@ -1,5 +1,6 @@
 import { releaseUploadMarker } from "../../../lib/account-write-guard";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { uploadMarkerCutoff } from "../../../lib/account-operation-limits";
 import { ensureDatabase, getDb } from "../../../db";
 import { documents, documentUploads } from "../../../db/schema";
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
@@ -104,18 +105,26 @@ export async function POST(request: Request) {
     const safeName = value.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "document";
     const objectKey = `${ownerDigest}/${id}/${safeName}`;
     // Register before touching R2. The deletion claim and this insert are
-    // serialized by D1; deletion refuses while any upload is in progress.
-    await getDb().insert(documentUploads).values({ id, owner, objectKey });
+    // serialized by D1; deletion refuses while an unexpired upload is in progress.
+    await getDb().insert(documentUploads).values({ id, owner, objectKey, createdAt: new Date().toISOString() });
     try {
       await bucket().put(objectKey, await value.arrayBuffer(), {
         httpMetadata: { contentType: value.type },
         customMetadata: { ownerDigest, documentId: id },
       });
-      await getDb().insert(documents).values({
-        id, owner, profileId: targetProfileId, kind, caseId,
-        filename: value.name.slice(0, 180), mimeType: value.type,
-        sizeBytes: value.size, objectKey,
-      });
+      const db = getDb();
+      await db.batch([
+        // A put that resumes after marker expiry must clean up, never publish
+        // metadata after deletion has been allowed to take over.
+        db.select({ valid: sql`json(CASE WHEN EXISTS (SELECT 1 FROM document_uploads
+          WHERE id = ${id} AND owner = ${owner} AND created_at >= ${uploadMarkerCutoff()})
+          THEN 'true' ELSE 'upload expired' END)` }).from(sql`(SELECT 1)`),
+        db.insert(documents).values({
+          id, owner, profileId: targetProfileId, kind, caseId,
+          filename: value.name.slice(0, 180), mimeType: value.type,
+          sizeBytes: value.size, objectKey,
+        }),
+      ]);
     } catch (error) {
       // Keep the marker if cleanup itself fails: deletion must not claim that
       // a possibly still-running upload has been erased.
@@ -123,7 +132,9 @@ export async function POST(request: Request) {
       await releaseUploadMarker(owner, id);
       throw error;
     }
-    await releaseUploadMarker(owner, id);
+    // The file and metadata are saved. Marker housekeeping failure must not
+    // invite a duplicate upload; deletion can recover after marker expiry.
+    try { await releaseUploadMarker(owner, id); } catch { /* no sensitive logging */ }
 
     const [saved] = await getDb()
       .select({

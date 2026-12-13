@@ -2,7 +2,7 @@
 
 No Play Console access, account verification, key generation, signing, AAB build, upload or release occurred. The reported console gate has not been checked. The existing Android scaffold and the locally synced notification plugin are not evidence of Play readiness.
 
-Prepared without console access: shared account-deletion/support pages and tests; data-safety draft; synthetic screenshot scenario; asset-size checklist; native Gradle/plugin registration from `npx cap sync`. Remote URL and the sole navigation host remain unchanged. Notification scheduling explicitly chooses inexact alarms; no exact-alarm permission was added.
+Prepared without console access: shared account-deletion/support pages and tests; data-safety draft; synthetic screenshot scenario; asset-size checklist; native Gradle/plugin registration from `npx cap sync`. Remote URL and the sole navigation host remain unchanged. Notification scheduling explicitly chooses inexact alarms. The notification plugin declares `SCHEDULE_EXACT_ALARM`, so the app manifest now removes that permission with `tools:node="remove"`. The expected remaining permissions from the app and notification plugin are `INTERNET`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` and `WAKE_LOCK`; inspect the final merged release manifest before any upload. No merged release artifact was built here.
 
 Next steps requiring an authorized operator environment:
 
