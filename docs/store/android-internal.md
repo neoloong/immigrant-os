@@ -2,7 +2,7 @@
 
 Local unsigned release build completed; see [full evidence](../../ANDROID-LEAD-REPORT.md). Package `com.neoloong.immigrantos`, versionCode 1, versionName 1.0, min SDK 24, compile/target SDK 36, Capacitor 8.6.0 remote shell at `https://immigrantos.com`.
 
-Merged release manifest contains INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, WAKE_LOCK and the AndroidX app-specific signature permission DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION. SCHEDULE_EXACT_ALARM is absent. Reminders are inexact. No signed build, device acceptance or Play upload occurred.
+Merged release manifest contains INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, WAKE_LOCK and the AndroidX app-specific signature permission DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION. SCHEDULE_EXACT_ALARM is absent. Reminders are inexact. Android cloud backup and device-to-device transfer are disabled across API 24–36 (`android:allowBackup="false"`, `android:fullBackupContent="false"`, `android:dataExtractionRules="@xml/data_extraction_rules"`). No signed build, device acceptance or Play upload occurred.
 
 Target 36 matches the currently published phone target requirement; recheck at submission. [Android target API guidance](https://developer.android.com/google/play/requirements/target-sdk).
 

@@ -1,12 +1,27 @@
 apply plugin: 'com.android.application'
 
-// No signing material is stored here. Partial configuration fails closed.
-def uploadEnv = ['ANDROID_UPLOAD_STORE_FILE', 'ANDROID_UPLOAD_STORE_PASSWORD',
-                 'ANDROID_UPLOAD_KEY_ALIAS', 'ANDROID_UPLOAD_KEY_PASSWORD']
-def uploadValues = uploadEnv.collect { System.getenv(it) }
+// No signing material is stored here. Partial or invalid configuration fails closed.
+def uploadStoreFile = System.getenv('ANDROID_UPLOAD_STORE_FILE')
+def uploadStorePassword = System.getenv('ANDROID_UPLOAD_STORE_PASSWORD')
+def uploadKeyAlias = System.getenv('ANDROID_UPLOAD_KEY_ALIAS')
+def uploadKeyPassword = System.getenv('ANDROID_UPLOAD_KEY_PASSWORD')
+def uploadValues = [uploadStoreFile, uploadStorePassword, uploadKeyAlias, uploadKeyPassword]
 def uploadConfigured = uploadValues.every { it != null && !it.isEmpty() }
 if (uploadValues.any { it != null && !it.isEmpty() } && !uploadConfigured) {
     throw new GradleException('Upload signing requires all four ANDROID_UPLOAD_* variables; values are never logged.')
+}
+File resolvedUploadStoreFile = null
+if (uploadConfigured) {
+    if (uploadStoreFile.trim().isEmpty() || uploadKeyAlias.trim().isEmpty()) {
+        throw new GradleException('ANDROID_UPLOAD_STORE_FILE and ANDROID_UPLOAD_KEY_ALIAS must not be blank; values are never logged.')
+    }
+    resolvedUploadStoreFile = new File(uploadStoreFile)
+    if (!resolvedUploadStoreFile.isAbsolute()) {
+        throw new GradleException('ANDROID_UPLOAD_STORE_FILE must be an absolute path; values are never logged.')
+    }
+    if (!resolvedUploadStoreFile.isFile()) {
+        throw new GradleException('ANDROID_UPLOAD_STORE_FILE does not point to an existing file; values are never logged.')
+    }
 }
 
 android {
@@ -28,10 +43,10 @@ android {
     signingConfigs {
         if (uploadConfigured) {
             upload {
-                storeFile file(uploadValues[0])
-                storePassword uploadValues[1]
-                keyAlias uploadValues[2]
-                keyPassword uploadValues[3]
+                storeFile resolvedUploadStoreFile
+                storePassword uploadStorePassword
+                keyAlias uploadKeyAlias
+                keyPassword uploadKeyPassword
             }
         }
     }

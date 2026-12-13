@@ -16,7 +16,7 @@ Immigrant OS helps you organize immigration records you enter for yourself and y
 
 Keep profiles and dates together, save case receipt numbers and manually entered status updates, upload documents, and review planning checklists with links to official sources. Export dated tasks to your calendar. Optional local reminders use saved passport and visa expiry dates on your Android device. Refresh reminders after changing dates; device settings can delay or hide them.
 
-Case status is manual. Immigrant OS does not synchronize with USCIS production systems. Its built-in assistant provides fixed responses based on saved information; it is not a paid AI chat service. Connecting your own compatible AI assistant is optional and gives that provider access within the permissions you grant.
+Case status is manual. Immigrant OS does not synchronize with USCIS. Its built-in assistant provides fixed responses based on saved information; it is not a paid AI chat service. Connecting your own compatible AI assistant is optional and gives that provider access within the permissions you grant.
 
 Immigrant OS is an independent organizer, not a government service or law firm. It is not affiliated with USCIS or any government agency. It does not provide legal advice, determine eligibility or calculate legal deadlines. Verify requirements and dates with official sources or a qualified professional.
 

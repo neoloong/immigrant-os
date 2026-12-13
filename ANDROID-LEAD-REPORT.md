@@ -6,9 +6,9 @@ Completed internal preparation on `feat/android-prep-2026-12-12`, base `20e030b4
 
 [Signing runbook](docs/store/android-signing.md) recommends Google-managed Play App Signing with a separate operator-owned upload key, encrypted vault/offline backup, password-manager custody and explicitly designated recovery authority. It distinguishes upload-key reset from app signing-key recovery and includes future interactive keytool command shape without passwords.
 
-Gradle uses four `ANDROID_UPLOAD_*` environment variables. None supplied produces an unsigned release; partial configuration fails closed; all four configure the upload signing path. `.gitignore` covers keystores/JKS and local signing properties. `git check-ignore android/app/build/outputs/bundle/release/app-release.aab android/key.properties android/test.jks` confirmed coverage without creating a key.
+Gradle uses four `ANDROID_UPLOAD_*` environment variables. None supplied produces an unsigned release; partial configuration, blank `ANDROID_UPLOAD_STORE_FILE`/`ANDROID_UPLOAD_KEY_ALIAS` (passwords are not trimmed), relative keystore paths, or nonexistent/non-file keystore paths fail closed immediately at configuration time without logging any variable value; all four valid inputs configure the upload signing path. `.gitignore` covers keystores/JKS/PKCS12/PFX/PEPK/BKS/PEM, `google-services.json`, and local signing properties. `git check-ignore -v` confirmed coverage across all patterns without creating a key.
 
-Validation: unsigned build passed. With only `ANDROID_UPLOAD_KEY_ALIAS=configuration-probe` and the same JDK/SDK environment, `./gradlew --no-daemon :app:bundleRelease` failed as expected (exit 1) with “Upload signing requires all four ANDROID_UPLOAD_* variables; values are never logged.” Gradle also emitted a secondary missing-compileSdk configuration error because evaluation stopped before the Android block. No signing material was read or generated. Fully configured signing is intentionally untested; custody is undecided.
+Validation: unsigned build passed. Five fail-closed configuration probes (partial config, blank alias, relative path, missing absolute file, and directory path) all failed as expected (exit 1) with their exact error messages and zero value leakage in Gradle output. No signing material was read or generated. Fully configured signing is intentionally untested; custody is undecided.
 
 ## 2. Actual release bundle and checks
 
@@ -21,14 +21,14 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ANDROID
 Exit 0, BUILD SUCCESSFUL in 38s, 155 tasks executed. Existing Homebrew OpenJDK 21.0.13.0.3 was selected explicitly because system Java discovery did not find it. Gradle 8.14.3 / Android Gradle Plugin 8.13.0. No toolchain installation or key generation. Warnings include existing flatDir metadata/deprecation notices; build/lint completed.
 
 - Artifact: `android/app/build/outputs/bundle/release/app-release.aab` (ignored, not committed).
-- Size: **3,026,976 bytes**.
-- SHA-256: `01bbddacfcfdb2298ec8fb869ca164e5b0467ae044c87a6ae947c45e251b50a1`.
+- Size: **3,027,611 bytes**.
+- SHA-256: `619e5cdea7f41cd46bbff3ac9e42c5663553b19060286758d757cbe63abdf964`.
 - Package: `com.neoloong.immigrantos`; versionCode **1**, versionName **1.0**.
 - min SDK **24**, target SDK **36**, compile SDK **36**.
 - `/opt/homebrew/opt/openjdk@21/bin/jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab` reports **jar is unsigned** (also “no manifest,” referring to JAR signature metadata, not absence of the Android manifest).
 - Source and packaged Capacitor config agree on HTTPS `https://immigrantos.com`, cleartext false and only that navigation host. Capacitor 8.6.0 and local-notifications 8.3.1 are locked; generated plugin registration includes LocalNotificationsPlugin.
 
-Inspected `android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml`:
+Inspected `android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml` (byte-for-byte identical to `bundle_manifest/release/processApplicationManifestReleaseForBundle/AndroidManifest.xml` and verified inside `app-release.aab`):
 
 | Requested permission | Result |
 | --- | --- |
@@ -39,7 +39,7 @@ Inspected `android/app/build/intermediates/merged_manifests/release/processRelea
 | android.permission.SCHEDULE_EXACT_ALARM | Absent |
 | com.neoloong.immigrantos.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | Present; declared signature-only by AndroidX |
 
-`android.permission.DUMP` is a receiver access guard in the manifest, not a requested uses-permission. Existing `allowBackup=true` remains; backup behavior/retention requires device/provider assessment before privacy certification. No exact-alarm permission was reintroduced.
+`android.permission.DUMP` is a receiver access guard in the manifest, not a requested uses-permission. Android OS cloud backup and device-to-device transfer are explicitly disabled across API 24–36 (`android:allowBackup="false"`, `android:fullBackupContent="false"`, `android:dataExtractionRules="@xml/data_extraction_rules"` excluding all 9 credential-encrypted, external, and device-protected storage domains for both `<cloud-backup>` and `<device-transfer>`, with `base/res/xml/data_extraction_rules.xml` verified inside `app-release.aab`). Server/provider backup handling still requires operator assessment before privacy certification. No exact-alarm permission was reintroduced.
 
 [Current Android target guidance](https://developer.android.com/google/play/requirements/target-sdk) states API 36 for new phone apps; recheck at submission. A successful local bundle does not prove store compatibility or device behavior.
 
@@ -68,7 +68,7 @@ Exact command pattern, each route separately: `curl -sS --max-time 30 -o outputs
 
 ## 4. Listing and access
 
-[English listing](docs/store/play-listing.md): app name 12 characters, short description **70**, full description **1,543** (programmatically counted, within 80/4,000 limits). Plain feature copy includes manual cases, deterministic assistant, no government affiliation/legal advice/eligibility or legal-deadline determination, HTTPS cloud records without E2EE, optional AI and reminder limitations. Category/tag and rating-questionnaire candidates include private uploads, external links and AI distinctions; no assigned rating is invented.
+[English listing](docs/store/play-listing.md): app name 12 characters, short description **70**, full description **1,524** (programmatically counted, within 80/4,000 limits). Plain feature copy includes manual cases, no USCIS sync, deterministic assistant, no government affiliation/legal advice/eligibility or legal-deadline determination, HTTPS cloud records without E2EE, optional AI and reminder limitations. Category/tag and rating-questionnaire candidates include private uploads, external links and AI distinctions; no assigned rating is invented.
 
 The website's “Open beta” wording is distinguished from Play closed testing; operator wording decision remains. Email OTP is not usable unattended reviewer access by itself. No demo or reviewer credentials exist; the listing explicitly flags that gap and links to the existing design.
 

@@ -19,7 +19,7 @@ A lost/compromised upload key can be replaced through Google's upload-key reset 
 - `ANDROID_UPLOAD_KEY_ALIAS`: approved alias.
 - `ANDROID_UPLOAD_KEY_PASSWORD`: vault-injected key password.
 
-All absent: release bundle is unsigned. All present: the release uses `signingConfigs.upload`. Partial values: fail immediately without printing values. Missing files or incorrect credentials fail Gradle validation. Never add a debug-key fallback. `.gitignore` excludes `*.jks`, `*.keystore`, `key.properties`, `keystore.properties`, local SDK properties and native build outputs. Do not pass secrets on command lines, write them to logs, or commit environment files.
+All absent: release bundle is unsigned. All present: the release uses `signingConfigs.upload`. Partial values, blank `ANDROID_UPLOAD_STORE_FILE`/`ANDROID_UPLOAD_KEY_ALIAS` (passwords are not trimmed), relative `ANDROID_UPLOAD_STORE_FILE` paths, or nonexistent keystore files fail immediately at Gradle configuration time without printing values. Incorrect credentials fail Gradle signing validation. Never add a debug-key fallback. `.gitignore` excludes `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.pepk`, `*.bks`, `*.pem`, `google-services.json`, `key.properties`, `keystore.properties`, local SDK properties and native build outputs. Do not pass secrets on command lines, write them to logs, or commit environment files.
 
 ## Later operator steps — not executed or authorized here
 
