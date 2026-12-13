@@ -32,7 +32,7 @@ export default function AccountDeletion() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "We could not confirm the result. Reload before trying again."); }
     finally { setBusy(false); }
   }
-  return <section className="section-block account-deletion" aria-labelledby="delete-account-title">
+  return <section className="settings-card settings-stack account-deletion" aria-labelledby="delete-account-title">
     <h2 id="delete-account-title">Delete account</h2>
     <p>Remove your whole account, including every family member’s records. This cannot be undone.</p>
     <p><a href="/support">Support</a> · <a href="/privacy">Privacy</a> · <a href="/delete-account">Deletion details</a></p>
@@ -46,7 +46,7 @@ export default function AccountDeletion() {
       {sent && <form className="agent-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void submit(false); }}>
         <label>Deletion code<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} /></label>
         <label>Type DELETE to confirm<input required autoComplete="off" spellCheck={false} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
-        <button type="submit" className="secondary" disabled={busy || deleted || confirmation !== "DELETE" || !/^\d{6}$/.test(code)}>{busy ? "Working…" : "Permanently delete my account"}</button>
+        <button type="submit" className="secondary danger-text" disabled={busy || deleted || confirmation !== "DELETE" || !/^\d{6}$/.test(code)}>{busy ? "Working…" : "Permanently delete my account"}</button>
       </form>}
       <button type="button" className="text-button" disabled={busy || deleted} onClick={() => { setExpanded(false); setCode(""); setConfirmation(""); setMessage(""); }}>Cancel</button>
     </>}

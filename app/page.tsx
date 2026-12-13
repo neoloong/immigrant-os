@@ -301,7 +301,8 @@ export default function Home() {
   const navButtons = (compact: boolean) => NAV.map((item) => <button type="button" key={item.id} className={view === item.id ? "active" : ""} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}><Icon name={item.icon} size={compact ? 24 : 18} /><span>{compact ? item.short : item.label}</span></button>);
 
   return (
-    <main className="app-shell">
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to main content</a>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
       {/* Desktop: left sidebar (switcher on top, five tabs, Settings at the bottom).
           Phone: the same element is the top bar (switcher left, Settings gear right). */}
@@ -317,12 +318,12 @@ export default function Home() {
             onSelect={(id) => void selectProfile(id)}
             onManage={openFamily}
           />
-          <nav className="primary-nav" aria-label="Main navigation">{navButtons(false)}</nav>
+          <nav className="primary-nav" aria-label="Primary navigation">{navButtons(false)}</nav>
           <button type="button" className={`settings-entry ${view === "settings" ? "active" : ""}`} aria-current={view === "settings" ? "page" : undefined} aria-label="Settings" onClick={() => go("settings")}><Icon name="gear" size={20} /><span>Settings</span></button>
         </div>
       </aside>
 
-      <div className="app-main">
+      <main id="main-content" tabIndex={-1} className="app-main">
         {!profile.isPrimary && profile.id !== primary.id && (
           <div className="viewing-bar" role="status" style={colorVars(colors[activeIndex])} data-testid="viewing-bar">
             <span className="viewing-dot" aria-hidden="true" />
@@ -383,7 +384,7 @@ export default function Home() {
             />
           ) : <FamilyMembersView profiles={profileList} colors={colors} onBack={() => go(familyReturn)} onAdd={() => setAddingProfile(true)} onEdit={(id) => { setEditingMemberId(id); go("member"); }} />)}
         </section>
-      </div>
+      </main>
 
       <nav className="bottom-nav" aria-label="Main navigation">{navButtons(true)}</nav>
 
@@ -412,7 +413,7 @@ export default function Home() {
         }}>{removingMember ? "Removing…" : "Remove"}</button>
       </ActionSheet>}
       {toastNode}
-    </main>
+    </div>
   );
 }
 
@@ -443,14 +444,43 @@ function FamilySwitcher({ profiles, colors, active, familyCases, familyCasesUnav
   const [open, setOpen] = useState(false);
   const [todos, setTodos] = useState<Record<string, number>>({});
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
+  const outsideDismissRef = useRef(false);
   const headingId = useId();
   const profileKey = profiles.map((item) => item.id ?? "").join(",");
 
   useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent | TouchEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); triggerRef.current?.focus(); } };
+    if (!open) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        if (!outsideDismissRef.current) triggerRef.current?.focus({ preventScroll: true });
+        outsideDismissRef.current = false;
+      }
+      return;
+    }
+    wasOpenRef.current = true;
+    outsideDismissRef.current = false;
+    const onPointer = (event: MouseEvent | TouchEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        outsideDismissRef.current = true;
+        setOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); setOpen(false); return; }
+      if (event.key === "Tab") {
+        const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),[href],[tabindex]:not([tabindex="-1"])') ?? []);
+        if (!focusable.length) return;
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !panelRef.current?.contains(document.activeElement))) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !panelRef.current?.contains(document.activeElement))) {
+          event.preventDefault(); first.focus();
+        }
+      }
+    };
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("touchstart", onPointer);
     document.addEventListener("keydown", onKey);
@@ -504,8 +534,8 @@ function FamilySwitcher({ profiles, colors, active, familyCases, familyCasesUnav
       <Icon name="chevronDown" size={16} />
     </button>
     {open && <>
-      <div className="switcher-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
-      <div className="switcher-panel" role="dialog" aria-labelledby={headingId}>
+      <div className="switcher-backdrop" aria-hidden="true" onClick={close} />
+      <div ref={panelRef} className="switcher-panel" role="dialog" aria-modal="true" aria-labelledby={headingId}>
         <span className="sheet-handle" aria-hidden="true" />
         <div className="switcher-head">
           <p className="switcher-menu-label" id={headingId}>Switch who you’re viewing</p>
@@ -689,8 +719,11 @@ function longDay(value: string) { return new Intl.DateTimeFormat("en-US", { mont
 
 // Plain-language "when" chip that replaces the raw critical/important/planning severity tags.
 function TagRow({ item }: { item: PlanItem }) {
+  const [showNote, setShowNote] = useState(false);
+  const noteId = useId();
   const when = timing(item);
-  return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{item.confidence === "preliminary" && !item.completed ? <span className="tag estimate" title="A planning date worked out from your saved dates, not a date shown on a document. No notification is sent.">Planning date</span> : null}</div>;
+  const isEstimate = item.confidence === "preliminary" && !item.completed;
+  return <div className="tag-row"><span className={`tag ${when.tone}`}>{when.label}</span>{isEstimate ? <button type="button" className="tag estimate" aria-expanded={showNote} aria-controls={noteId} onClick={() => setShowNote((value) => !value)}>Planning date</button> : null}{isEstimate && showNote ? <p id={noteId} className="estimate-note">A planning date worked out from your saved dates, not a date shown on a document. No notification is sent.</p> : null}</div>;
 }
 
 // Home: a short summary of the person being viewed, linking into the full tabs.
@@ -806,7 +839,7 @@ function MemberDetailsView({ member, index, color, canDelete, onBack, onSaved, o
       <StageTabs draft={draft} setDraft={setDraft} />
       {draft.lifecycleStage !== member.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}
       <ProfileFields draft={draft} setDraft={setDraft} nameLabel={member.isPrimary ? "Your name" : "Name"} />
-      {error && <p className="form-error">{error}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" className="secondary" onClick={onBack}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save details"}</button></div>
     </form>
     <section className="danger-zone" aria-labelledby="danger-zone-title">
@@ -933,19 +966,39 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
     {!!visibleDocuments.length && <div className="section-heading document-heading"><h2>{searching ? "Documents" : `Other documents (${visibleDocuments.length})`}</h2></div>}
     {visibleDocuments.length ? <div className="document-list">{visibleDocuments.map((document) => {
       const linkedCase = cases.find((entry) => entry.id === document.caseId);
-      const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name" title={document.filename}>{document.filename}</p><p>{formatDateTime(document.uploadedAt)}{linkedCase ? ` · ${linkedCase.receiptNumber}` : ""}</p></div></>;
+      const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name">{document.filename}</p><p>{formatDateTime(document.uploadedAt)}{linkedCase ? ` · ${linkedCase.receiptNumber}` : ""}</p></div></>;
       return <article className="document-row" key={document.id}>{document.mimeType.startsWith("image/") ? <button type="button" className="document-open" onClick={() => setPreview(document)}>{content}</button> : <a className="document-open" href={downloadUrl(document)} download>{content}</a>}<a className="icon-action" href={downloadUrl(document)} download aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button type="button" className="icon-action" onClick={() => setDeleteTarget(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>;
     })}</div> : searching ? <EmptyState icon="file" title={query.trim() ? `No matches for “${query}”` : typeFilter ? "No documents match these filters" : "No documents linked to this case yet"} copy={`Search checks ${person.possessive} file names, document types and linked cases.`} action={<>{query.trim() && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}{(filter || typeFilter) && <button className="secondary" onClick={showAllDocuments}>Show all documents</button>}</>} /> : !documents.length && !pending ? <EmptyState icon="file" title="No documents yet" copy="Keep I-94s, USCIS notices and ID copies here. PDF, JPEG or PNG, up to 10 MB." action={<button className="primary" onClick={() => fileRef.current?.click()}>Choose a file</button>} /> : null}
     {deleteTarget && <ActionSheet title="Delete this document?" onClose={() => { if (!deleting) setDeleteTarget(null); }}><p>{deleteTarget.filename} will be removed from Immigrant OS.</p><button className="primary destructive" disabled={deleting} onClick={() => void remove(deleteTarget)}>{deleting ? "Deleting…" : "Delete"}</button></ActionSheet>}
     <section className="security-strip"><Icon name="shield" /><div><strong>Use the minimum data needed.</strong><p>Do not upload Social Security cards, payment cards, or unrelated financial records. You can download or permanently delete each file.</p></div></section>
-    {preview ? <div className="doc-preview" role="dialog" aria-modal="true" aria-label={preview.filename} onClick={() => setPreview(null)}>
-      <div className="doc-preview-box" onClick={(event) => event.stopPropagation()}>
-        <img src={`/api/documents?download=${encodeURIComponent(preview.id)}&inline=1${profileParam}`} alt={preview.filename} />
-        <p>{preview.filename}</p>
-        <div className="preview-actions"><a className="secondary" href={downloadUrl(preview)} download>Download</a><button type="button" className="secondary" onClick={() => setPreview(null)}>Close</button></div>
-      </div>
-    </div> : null}
+    {preview ? <DocPreviewDialog document={preview} profileParam={profileParam} downloadHref={downloadUrl(preview)} onClose={() => setPreview(null)} /> : null}
   </div>;
+}
+
+function DocPreviewDialog({ document: doc, profileParam, downloadHref, onClose }: { document: SavedDocument; profileParam: string; downloadHref: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    const previous = document.activeElement as HTMLElement | null;
+    if (node) {
+      if (typeof node.showModal === "function") { if (!node.open) node.showModal(); }
+      else node.setAttribute("open", "");
+    }
+    return () => {
+      if (node) {
+        if (typeof node.close === "function" && node.open) node.close();
+        else node.removeAttribute("open");
+      }
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
+  return <dialog ref={ref} className="doc-preview native-modal" aria-label={doc.filename} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="doc-preview-box">
+      <img src={`/api/documents?download=${encodeURIComponent(doc.id)}&inline=1${profileParam}`} alt={doc.filename} />
+      <p>{doc.filename}</p>
+      <div className="preview-actions"><a className="secondary" href={downloadHref} download>Download</a><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+    </div>
+  </dialog>;
 }
 
 // File-format badge (PDF / JPG / PNG) so rows with the same document type are still distinguishable.
@@ -1015,7 +1068,7 @@ function CasesView({ profileId, person, cases, documents, navigation, onChanged,
 
   return <div className="page"><section className="page-intro with-add"><div><h1>Cases<span className="visually-hidden"> for {person.name}</span></h1><p>Check each case on the official USCIS site, then record the status you saw.</p></div><button type="button" className="secondary" onClick={() => openForm()}>+ Add</button></section>
     {cases.length >= 4 && <SearchField value={query} onChange={setQuery} label="Search cases" />}
-    {query.trim() && <p className="search-count">{visibleCases.length} of {cases.length} cases</p>}
+    {query.trim() && <p className="search-count" role="status">{visibleCases.length} of {cases.length} cases</p>}
     {showForm ? <form className="case-form" data-keyboard-actions onSubmit={submit} noValidate>
       <div><label htmlFor="case-receipt">Receipt number</label><input ref={receiptRef} id="case-receipt" aria-invalid={!!saveError} aria-describedby={saveError ? "case-receipt-error case-receipt-hint" : "case-receipt-hint"} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={receiptNumber} onChange={(event) => setReceiptNumber(normalizeReceipt(event.target.value))} placeholder="IOE1234567890" maxLength={20} required /><small id="case-receipt-hint">Receipt numbers are 3 letters and 10 digits, like IOE1234567890.</small></div>
       {saveError && <p className="form-error" role="alert" id="case-receipt-error">{saveError}</p>}
@@ -1212,7 +1265,7 @@ function AssistantView({ profileId, person, plan, messages, setMessages, onConne
       <div className="chat-end" ref={logEnd} />
     </div><form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
       {!question.trim() && !focused && !asking && chips.length > 0 && <div className="composer-chips" role="group" aria-label="Suggested questions">{chips.map((suggestion) => <button type="button" key={suggestion} onClick={() => void ask(suggestion)}><span>{suggestion}</span></button>)}</div>}
-      <div className="composer-input"><textarea ref={field} rows={1} value={question} onChange={(event) => setQuestion(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(); } }} placeholder="Ask a question" aria-label="Ask a question" enterKeyHint="send" autoComplete="off" /><button type="submit" disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" /> : <Icon name="send" />}</button></div></form></section>
+      <div className="composer-input"><textarea ref={field} rows={1} value={question} onChange={(event) => setQuestion(event.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(); } }} placeholder="Ask a question" aria-label="Ask a question" enterKeyHint="send" autoComplete="off" /><button type="submit" disabled={asking || !question.trim()} aria-label="Send question">{asking ? <span className="spinner" aria-hidden="true" /> : <Icon name="send" />}</button></div></form></section>
   </div>;
 }
 
@@ -1239,19 +1292,35 @@ function Onboarding({ mode = "initial", onCancel, onSettings, onSaved }: { mode?
     }
   };
 
-  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onSettings && <button type="button" className="secondary" onClick={onSettings}>Settings</button>}{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? starterDateHint(draft) : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
+  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onSettings && <button type="button" className="secondary" onClick={onSettings}>Settings</button>}{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? starterDateHint(draft) : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error" role="alert">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
 }
 
 function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { profile: ImmigrationProfile; canDelete?: boolean; onDelete?: () => Promise<void>; onClose: () => void; onSaved: () => Promise<void> }) {
   const [draft, setDraft] = useState<ImmigrationProfile>({ ...profile, relationship: profile.relationship ?? "other" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialogRef.current;
+    const previous = document.activeElement as HTMLElement | null;
+    if (node) {
+      if (typeof node.showModal === "function") { if (!node.open) node.showModal(); }
+      else node.setAttribute("open", "");
+    }
+    return () => {
+      if (node) {
+        if (typeof node.close === "function" && node.open) node.close();
+        else node.removeAttribute("open");
+      }
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
   const save = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError("");
     try { await api("/api/profile", { method: "PUT", body: JSON.stringify({ ...draft, profileId: profile.id }) }); await onSaved(); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to save profile."); setSaving(false); }
   };
-  return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><form className="profile-dialog" onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="profile-title"><div className="dialog-head"><div><p className="eyebrow">Edit details</p><h2 id="profile-title">{profile.displayName.trim() ? `${profile.displayName.trim()}’s details` : profile.isPrimary ? "Your details" : "Profile details"}</h2><p className="dialog-sub">Change the stage or dates. The action plan updates when you save.</p></div><button type="button" className="icon-action" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div><StageTabs draft={draft} setDraft={setDraft} />{draft.lifecycleStage !== profile.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}<ProfileFields draft={draft} setDraft={setDraft} nameLabel={profile.isPrimary ? "Your name" : "Name"} />{error && <p className="form-error">{error}</p>}<div className="dialog-actions">{canDelete && onDelete && <button type="button" className="secondary danger-text" onClick={() => void onDelete()} disabled={saving}>Delete profile</button>}<button type="button" className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save and update plan"}</button></div></form></div>;
+  return <dialog ref={dialogRef} className="dialog-backdrop native-modal" aria-labelledby="profile-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className="profile-dialog" onSubmit={save}><div className="dialog-head"><div><p className="eyebrow">Edit details</p><h2 id="profile-title">{profile.displayName.trim() ? `${profile.displayName.trim()}’s details` : profile.isPrimary ? "Your details" : "Profile details"}</h2><p className="dialog-sub">Change the stage or dates. The action plan updates when you save.</p></div><button type="button" className="icon-action" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div><StageTabs draft={draft} setDraft={setDraft} />{draft.lifecycleStage !== profile.lifecycleStage && <p className="stage-change-note" role="status"><Icon name="info" size={16} /><span>Changing the stage resets the status choice. Dates saved for the old stage are kept but not shown here, and only dates used by the new stage appear in the plan.</span></p>}<ProfileFields draft={draft} setDraft={setDraft} nameLabel={profile.isPrimary ? "Your name" : "Name"} />{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions">{canDelete && onDelete && <button type="button" className="secondary danger-text" onClick={() => void onDelete()} disabled={saving}>Delete profile</button>}<button type="button" className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save and update plan"}</button></div></form></dialog>;
 }
 
 // Where-to-find hints describe where a date is printed. They are not advice about what the date means.
@@ -1275,7 +1344,7 @@ function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or 
   const field = (key: keyof ImmigrationProfile, value: string | null) => setDraft({ ...draft, [key]: value });
   const statusSelect = (label: string, hint: string) => <SelectField label={label} hint={hint} value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={(STATUS_OPTIONS[draft.lifecycleStage] ?? []).map((code): [string, string] => [code, statusLabel(code)])} />;
   return <div className={`profile-fields ${compact ? "compact" : ""}`}>
-    <TextField className="span-2" label={nameLabel} hint={HINTS.name} value={draft.displayName} placeholder={namePlaceholder} onChange={(value) => field("displayName", value)} />
+    <TextField className="span-2" label={nameLabel} hint={HINTS.name} value={draft.displayName} placeholder={namePlaceholder} autoComplete={draft.isPrimary ? "name" : undefined} onChange={(value) => field("displayName", value)} />
     {!draft.isPrimary && <SelectField label="Relationship" hint="Relationship to you" value={draft.relationship ?? "other"} onChange={(value) => field("relationship", value)} options={[["spouse", "Spouse"], ["child", "Child"], ["parent", "Parent"], ["other", "Other"]]} />}
     {draft.lifecycleStage === "F1" && <>{statusSelect("Current F-1 stage", HINTS.f1Stage)}<SelectField label="What your I-94 shows" hint={HINTS.admission} value={draft.admissionBasis} onChange={(value) => field("admissionBasis", value)} options={[["DS_TRANSITION", "“D/S” (no end date)"], ["FIXED_DATE", "A specific end date"]]} /><DateField label="I-20 program end date" hint={HINTS.programEnd} value={draft.programEndDate} onChange={(value) => field("programEndDate", value)} />{draft.admissionBasis === "FIXED_DATE" && <DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} />}{draft.statusSubtype !== "STUDENT" && <DateField label="Work permit (EAD) expires" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}</>}
     {draft.lifecycleStage === "H1B" && <>{statusSelect("Status", HINTS.h1bStatus)}<DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
@@ -1287,9 +1356,9 @@ function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or 
   </div>;
 }
 
-function TextField({ label, hint, value, placeholder, onChange, className }: { label: string; hint: string; value: string; placeholder?: string; onChange: (value: string) => void; className?: string }) {
+function TextField({ label, hint, value, placeholder, onChange, className, autoComplete }: { label: string; hint: string; value: string; placeholder?: string; onChange: (value: string) => void; className?: string; autoComplete?: string }) {
   const id = useId();
-  return <label className={`field ${className ?? ""}`}><span>{label}</span><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-describedby={`${id}-hint`} /><small id={`${id}-hint`}>{hint}</small></label>;
+  return <label className={`field ${className ?? ""}`}><span>{label}</span><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} autoComplete={autoComplete} aria-describedby={`${id}-hint`} /><small id={`${id}-hint`}>{hint}</small></label>;
 }
 
 function SelectField({ label, hint, value, options, onChange }: { label: string; hint: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
@@ -1303,13 +1372,13 @@ function DateField({ label, hint, value, onChange, required = false }: { label: 
 }
 
 function EmptyState({ icon, title, copy, action }: { icon: string; title: string; copy: string; action?: React.ReactNode }) { return <div className="empty-state"><span><Icon name={icon} /></span><h2>{title}</h2><p>{copy}</p>{action}</div>; }
-function LoadingScreen() { return <main className="center-screen"><Brand /><span className="large-spinner" /><p>Loading your immigration workspace…</p></main>; }
+function LoadingScreen() { return <main className="center-screen"><Brand /><span className="large-spinner" aria-hidden="true" /><p role="status">Loading your immigration workspace…</p></main>; }
 // When the session has ended, "Sign in" is the main action; for other failures it is "Try again".
 function ErrorScreen({ message, signIn, onRetry }: { message: string; signIn: boolean; onRetry: () => void }) {
   return <main className="center-screen error-screen"><span className="error-mark"><Icon name="alert" /></span><h1>{signIn ? "Please sign in again" : "Workspace unavailable"}</h1><p>{message}</p>
     {signIn ? <><a className="primary" href="/auth/login">Sign in</a><button type="button" className="secondary" onClick={onRetry}>Try again</button></> : <><button type="button" className="primary" onClick={onRetry}>Try again</button><a href="/auth/login">Sign in</a></>}</main>;
 }
-function Brand({ mobile = false }: { mobile?: boolean }) { return <div className={mobile ? "brand mobile-brand" : "brand"}><span className="brand-mark">I</span><span>Immigrant <b>OS</b></span></div>; }
+function Brand({ mobile = false }: { mobile?: boolean }) { return <div className={mobile ? "brand mobile-brand" : "brand"}><span className="brand-mark" aria-hidden="true">I</span><span>Immigrant <b>OS</b></span></div>; }
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = "ApiError"; }
