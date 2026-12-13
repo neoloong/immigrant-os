@@ -15,15 +15,21 @@ export async function hashAgentToken(token: string) {
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const AGENT_BEARER_PATTERN = /^[Bb][Ee][Aa][Rr][Ee][Rr] (ios_[a-f0-9]{64})$/;
+
+export function extractAgentBearerToken(request: Request): string | null {
+  return AGENT_BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
+}
+
 export async function authenticateAgent(request: Request) {
-  const match = /^Bearer (ios_[a-f0-9]{64})$/i.exec(request.headers.get("authorization") ?? "");
-  if (!match) return null;
+  const rawToken = extractAgentBearerToken(request);
+  if (!rawToken) return null;
   await ensureDatabase();
   const now = new Date().toISOString();
   // Re-check expiry/revocation atomically when recording usage. Never trust a
   // cookie, identity header, RPC argument or owner supplied by the client.
   const [token] = await getDb().update(agentTokens).set({ lastUsedAt: now }).where(and(
-    eq(agentTokens.tokenHash, await hashAgentToken(match[1])), isNull(agentTokens.revokedAt),
+    eq(agentTokens.tokenHash, await hashAgentToken(rawToken)), isNull(agentTokens.revokedAt),
     gt(agentTokens.expiresAt, now),
   )).returning({ owner: agentTokens.owner, scopes: agentTokens.scopes });
   return token && (token.scopes === "read" || token.scopes === "write") ? token : null;

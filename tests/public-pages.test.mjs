@@ -177,7 +177,12 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
         assert.doesNotMatch(await response.text(), /SecretNickname|2027-03-31/);
       }
     }
-    assert.equal((await call("/mcp", { "content-type": "application/json", accept: "application/json, text/event-stream" }, "POST", JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }))).status, 401);
+    const mcpCall = await call("/mcp", { "content-type": "application/json", accept: "application/json, text/event-stream" }, "POST", JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_profile", arguments: {} } }));
+    assert.equal(mcpCall.status, 401);
+    assert.doesNotMatch(await mcpCall.text(), /SecretNickname|2027-03-31/);
+    const mcpList = await call("/mcp", { "content-type": "application/json", accept: "application/json, text/event-stream" }, "POST", JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    assert.equal(mcpList.status, 200);
+    assert.doesNotMatch(await mcpList.text(), /SecretNickname|2027-03-31/);
     // The signed-in user still reaches their data.
     assert.equal((await (await call("/api/profile", signedIn)).json()).profile.displayName, "SecretNickname");
   });

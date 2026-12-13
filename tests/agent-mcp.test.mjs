@@ -70,7 +70,9 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.deepEqual(await call(read.token, "get_calendar_export"), { available: false, reason: "no-dated-events", limitation: LIMITATION });
     });
     await t.test("missing, malformed, spoofed, unknown, expired and revoked credentials fail", async () => {
-      for (const token of [null, "bad", `ios_${"a".repeat(64)}`]) {
+      const missingCall = await rpc(null, "tools/call", { name: "list_profiles", arguments: {} }, { "oai-authenticated-user-email": a });
+      assert.equal(missingCall.status, 401); assert.match(missingCall.headers.get("www-authenticate"), /^Bearer/);
+      for (const token of ["bad", `ios_${"a".repeat(64)}`]) {
         const response = await rpc(token, "tools/list", {}, { "oai-authenticated-user-email": a });
         assert.equal(response.status, 401); assert.match(response.headers.get("www-authenticate"), /^Bearer/);
       }

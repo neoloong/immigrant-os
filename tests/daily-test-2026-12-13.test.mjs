@@ -227,13 +227,44 @@ test("2e & 2h. unknown human paths return HTML 404 with link home while API/MCP 
     assert.match(r.headers.get("content-type"), /^application\/json/);
     assert.match((await r.json()).error, /https:\/\/immigrantos\.com\/mcp/);
   }
-  const mcpUnauth = await call("/mcp", {
+  // /mcp protocol discovery & security boundary (aligned with main 7eee977):
+  // wrong Accept returns 406 JSON; unauthenticated tools/list with proper Accept
+  // exposes only static tool schemas (no user data); tools/call without a token
+  // and any present invalid Authorization header still fail closed with 401 JSON.
+  const mcpWrongAccept = await call("/mcp", {
     method: "POST",
     headers: { accept: "text/html", "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   }, sessionEnv);
-  assert.equal(mcpUnauth.status, 401);
-  assert.match(mcpUnauth.headers.get("content-type"), /^application\/json/);
+  assert.equal(mcpWrongAccept.status, 406);
+  assert.match(mcpWrongAccept.headers.get("content-type"), /^application\/json/);
+
+  const mcpDiscovery = await call("/mcp", {
+    method: "POST",
+    headers: { accept: "application/json, text/event-stream", "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }, sessionEnv);
+  assert.equal(mcpDiscovery.status, 200);
+  assert.match(mcpDiscovery.headers.get("content-type"), /^application\/json/);
+  const discoveryJson = await mcpDiscovery.json();
+  assert.equal(discoveryJson.result.tools.length, 12);
+
+  const mcpUnauthCall = await call("/mcp", {
+    method: "POST",
+    headers: { accept: "application/json, text/event-stream", "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_profiles", arguments: {} } }),
+  }, sessionEnv);
+  assert.equal(mcpUnauthCall.status, 401);
+  assert.match(mcpUnauthCall.headers.get("content-type"), /^application\/json/);
+  assert.match(mcpUnauthCall.headers.get("www-authenticate") ?? "", /^Bearer/);
+
+  const mcpBadAuth = await call("/mcp", {
+    method: "POST",
+    headers: { accept: "application/json, text/event-stream", "content-type": "application/json", authorization: "Bearer bad" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+  }, sessionEnv);
+  assert.equal(mcpBadAuth.status, 401);
+  assert.match(mcpBadAuth.headers.get("content-type"), /^application\/json/);
 });
 
 test("3a & 3b. deadline timing note keeps caution without claiming a determined deadline; visitor-i94-end opensAt < dueDate", () => {
