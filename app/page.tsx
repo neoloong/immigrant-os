@@ -13,6 +13,7 @@ import { requestHistory, type HistoryState } from "../lib/ui-history";
 import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search";
 import { initialSuggestions, remainingSuggestions } from "../lib/ui-suggestions";
 import AgentConnect from "./agent-settings";
+import CaseRecheckReminder from "./case-recheck-reminder";
 import AccountDeletion from "./account-settings";
 import NotificationSettings, { AccountSignOut } from "./notification-settings";
 import Icon from "./icon";
@@ -1126,6 +1127,7 @@ function CaseNudgePanel({ item, notify, onEdit, statusUrl }: { item: TrackedCase
       <li><h4>{NUDGE_COPY["S4.title"]}</h4>{body("S4.body")}<div className="case-nudge-links">{link("S4.link1", NUDGE_LINKS.findRepresentative)}{link("S4.link2", NUDGE_LINKS.findSenators)}</div></li>
       <li><h4>{NUDGE_COPY["S5.title"]}</h4>{body("S5.body")}<div className="case-nudge-links">{link("S5.link1", NUDGE_LINKS.ombudsmanCaseAssistance)}{link("S5.link2", NUDGE_LINKS.ombudsmanForm7001)}</div></li>
     </ol>
+    <CaseRecheckReminder />
     {body("S.special")}
     <details><summary>{NUDGE_COPY["O.summary"]}</summary>
       <h4>{NUDGE_COPY["O.wh.title"]}</h4>{body("O.wh.body")}<div className="case-nudge-links">{link("O.wh.link1", NUDGE_LINKS.whiteHouseHelp)}{link("O.wh.link2", NUDGE_LINKS.whiteHouseTerms)}</div>

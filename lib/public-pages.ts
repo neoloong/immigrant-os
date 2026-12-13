@@ -124,11 +124,12 @@ input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-li
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px}.login-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}.access-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}}
 `;
 
-export function publicPage(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents."): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
-<header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">Sign in</a></div></header>
+export function publicPage(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en"): string {
+  const zh = language === "zh-CN";
+  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
+<header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">${zh ? "登录" : "Sign in"}</a></div></header>
 ${body}
-<footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Join open beta</a></nav></div></footer>
+<footer><div class="wrap"><span>Immigrant OS · ${zh ? "公开测试中 · 不是律师事务所 · 不提供法律建议" : "Open beta · Not a law firm · No legal advice"}</span><nav aria-label="${zh ? "页脚导航" : "Footer"}"><a href="/privacy">${zh ? "隐私" : "Privacy"}</a><a href="/support${zh ? "?lang=zh" : ""}">${zh ? "帮助" : "Support"}</a><a href="/agents">${zh ? "连接 AI 助手" : "Connect an AI agent"}</a><a href="${WAITLIST_HREF}">${zh ? "加入公开测试" : "Join open beta"}</a></nav></div></footer>
 </body></html>`;
 }
 
@@ -313,9 +314,33 @@ export function deleteAccountPage(): string {
 </main>`);
 }
 
-export function supportPage(): string {
+export function supportPage(language = "en"): string {
+  const zh = language === "zh";
+  const toggle = `<nav aria-label="${zh ? "语言" : "Language"}"><a href="/support" lang="en" hreflang="en"${zh ? "" : ' aria-current="page"'}>EN</a> · <a href="/support?lang=zh" lang="zh-CN" hreflang="zh-CN"${zh ? ' aria-current="page"' : ""}>中文</a></nav>`;
+  if (zh) return publicPage("帮助 · Immigrant OS", `<main class="wrap prose">
+${toggle}<h1>帮助</h1>
+<p>本页提供简体中文译文；如与英文有出入，以英文为准。应用及本页链接的其他页面可能仍为英文。</p>
+<p>Immigrant OS 是免费公开测试的工具，用来整理您输入的日期、文件和案件备注，帮助学生、求职者和家庭集中管理记录。它不是律师事务所或政府服务，与 USCIS 无隶属关系，不提供法律建议，也不判断资格或申请截止日期。</p>
+<p>如需产品使用帮助，请发邮件至 <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>，说明您当时想做什么以及看到的错误。请勿通过邮件发送验证码、连接令牌、身份证件或收据号码。</p>
+<h2>没有收到登录验证码怎么办？</h2>
+<p>请使用注册时的邮箱，并检查垃圾邮件文件夹。验证码为六位数字，约十分钟后失效；请使用最新的验证码。如果已多次申请，请稍等再试。本服务无需密码，因此没有重置密码的操作。<a href="${SIGN_IN_HREF}">返回登录</a>。</p>
+<h2>案件状态来自哪里？</h2>
+<p>案件状态由您手动输入。Immigrant OS 不会同步 USCIS 的实时更新。请使用 <a href="https://egov.uscis.gov/">USCIS 在线案件状态查询</a>自行查询，再在应用的案件页面记录所见文字。已保存的文字可能已过时。</p>
+<h2>如何使用日历导出？</h2>
+<p>导出会为当前所选成员的受支持带日期事项生成一份 .ics 日历快照，请将其导入日历应用。之后在 Immigrant OS 中的修改不会更新这份副本，导入也不保证会收到提醒。不再需要的导入事件，请在日历中删除。日期和规划提醒仅供参考，不是关于是否或何时申请的判定。请查阅<a href="https://www.uscis.gov/forms">官方表格说明</a>，并与合格的专业人士讨论您的具体情况。</p>
+<p>在案件卡片的“Waiting too long?”面板中，您也可以自行选择再次查看的日期，并下载单个日历事件。这个日期由您自己选择，不是 USCIS 给出的日期，也不是法律截止日期。应用不知道 USCIS 何时会处理，也不知道是否可以提交查询。请查看 <a href="https://egov.uscis.gov/processing-times/">USCIS 官方处理时间工具</a>。</p>
+<h2>手机上有提醒吗？</h2>
+<p>支持通知的应用版本可在设置中选择开启护照和签证到期日期的本地提醒。这与日历导出是分开的。修改日期后请刷新提醒；提醒不会自动同步，也不保证送达。旧版应用和网页浏览器没有此项设置。</p>
+<h2>可以连接自己的 AI 助手吗？</h2>
+<p>在设置（Settings）中的“Connect your own AI assistant”区域，您可以选择授予只读或读写权限，访问账户中的所有成员资料。支持 MCP 的助手可按<a href="/agents">连接指南</a>操作。请保密设置提示词和令牌。在设置中撤销令牌可阻止后续访问，但不会删除服务提供方已经收到的副本。内置助手根据已保存的记录提供固定回答。连接自己的 AI 是可选的。</p>
+<h2>如何删除账户？</h2>
+<p>打开设置（Settings）中的“Delete account”。您需要查看删除范围，接收新的邮件验证码，并输入指定的英文确认文字 <code>DELETE</code>。这会删除整个账户，包括所有家庭成员资料。<a href="/delete-account">删除账户页面</a>为网页和应用用户提供相同的步骤，也说明了无法登录时如何寻求帮助。</p>
+<h2>如何处理我的数据？</h2>
+<p>记录和上传的文件存储在 Cloudflare，未采用端到端加密。已连接的 AI 服务提供方按其自身条款处理副本。浏览器草稿、下载文件和导入的日历事件需要另行清理。网站注入了 Cloudflare Web Analytics；其在登录后的行为尚未验证。添加敏感信息前，请阅读<a href="/privacy">隐私说明</a>。</p>
+</main>`, "Immigrant OS 产品使用帮助：登录、手动案件记录、日历、AI 连接、账户删除与隐私。", "zh-CN");
   return publicPage("Support · Immigrant OS", `<main class="wrap prose">
-<h1>Support</h1>
+${toggle}<h1>Support</h1>
+<p>A Simplified Chinese translation is available; English controls if the versions differ. The app and other linked pages may still be in English.</p>
 <p>Immigrant OS is a free open beta for organizing the dates, documents and case notes you enter. It can help students, job-seekers and families keep their records together. It is not a law firm or a government service, is not affiliated with USCIS, and does not give legal advice or determine eligibility or filing deadlines.</p>
 <p>For product help, email <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Describe what you were trying to do and the error you saw. Do not email verification codes, connection tokens, identity documents or receipt numbers.</p>
 <h2>I did not receive a sign-in code</h2>
@@ -324,6 +349,7 @@ export function supportPage(): string {
 <p>Case status is entered manually. Immigrant OS does not sync live USCIS updates. Use <a href="https://egov.uscis.gov/">USCIS Case Status Online</a> to check your case yourself, then record the text in Cases. Saved text may be out of date.</p>
 <h2>How does calendar export work?</h2>
 <p>Export creates an .ics snapshot of supported dated actions for your selected profile. Import it into your calendar app. Later edits in Immigrant OS do not update that copy, and imports do not guarantee reminders. Remove imported events in your calendar when you no longer want them. Dates and planning reminders are references, not filing determinations. Check <a href="https://www.uscis.gov/forms">official form instructions</a> and discuss your circumstances with a qualified professional.</p>
+<p>In a case card’s Waiting too long? panel, you can also choose your own re-check date and download a single calendar event. This is your choice, not a USCIS date or a legal deadline. The app does not know when USCIS will act or whether an inquiry is available. Check the <a href="https://egov.uscis.gov/processing-times/">official USCIS processing-times tool</a>.</p>
 <h2>Are there phone reminders?</h2><p>App builds with notification support offer optional local reminders for passport and visa expiry dates in Settings. This is separate from calendar export. Refresh reminders after editing dates; they do not sync automatically and delivery is not guaranteed. Older app builds and web browsers do not have this control.</p>
 <h2>Can I connect my own AI assistant?</h2>
 <p>Settings → Connect your own AI assistant offers optional read-only or read/write access to every profile in your account. Follow the <a href="/agents">connection guide</a> for an assistant that supports MCP. Keep the setup prompt and token private. Revoke a token in Settings to stop future access; this does not erase copies the provider already received. The built-in assistant gives fixed responses based on saved records. Connecting your own AI is optional.</p>
