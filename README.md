@@ -1,36 +1,58 @@
 # Immigrant OS
 
-Immigrant OS helps immigrants keep their own U.S. immigration dates, checklist, USCIS receipts, and documents in one place, for themselves and their family. Start with a nickname and the dates you know; add details later.
+Immigrant OS is a private web workspace for immigrant families in the US to organize their paperwork. Add your own family profiles, dates, receipt numbers, case status history, and document copies. You can connect your own AI agent to work with your saved records through MCP.
 
-It runs on Cloudflare (Worker + D1 + R2) at **https://immigrantos.com**. The earlier ChatGPT Sites address is legacy and stays owner-private.
+The open beta is free. Sign up with your email on the home page for immediate access, then sign in with a one-time email code. [Immigrant OS](https://immigrantos.com)
 
-## Access
+## What it does not do
 
-Immigrant OS is in open beta. Leave your email on the home page and access opens right away. Sign in with a one-time code sent to your email. Cloudflare Access on the workers.dev address remains as a fallback sign-in path.
+- There is no live USCIS lookup or automatic sync. You enter case status yourself, and saved receipt numbers link to official USCIS pages for status checks.
+- The in-product Assistant uses fixed rules and does not use a language model.
+- The web app has no scheduled reminder service or notice OCR.
+- Immigrant OS provides no legal advice or determinations of eligibility or legal filing deadlines.
+- Planning dates and checklist items come from your entries. Use them as planning cues only and verify filing deadlines independently.
 
 ## What works today
 
-- **Family profiles.** Keep several family-member profiles in one account and switch between them with the family switcher. Categories: F-1 / OPT, H-1B / H-4, green-card process, permanent residence (LPR), citizenship, and visitor (B1/B2). Visitor profiles include I-94 and Form I-539 extension-of-stay scheduling actions. Each category is beta and covers a limited set of administrative checks.
-- **Lifecycle checklist.** Built from the dates you enter. Each action links to an official source. Mark actions complete or reopen them; changing an action's date creates a new completion key.
-- **Cases.** Save USCIS receipt numbers and open the official USCIS case-status pages. Statuses are not updated automatically.
-- **Files.** Upload, download, and delete PDF, JPEG, and PNG files, up to 10 MB each, isolated per account. Uploads are optional; profile dates are entered manually.
-- **Calendar.** Export open, dated actions as an all-day `.ics` snapshot with calendar alarms and planning-window events where applicable. Your calendar app handles imported alarms; behavior varies by app. Later edits do not auto-sync, and Immigrant OS itself sends no reminders.
-- **Assistant.** Ask about your own saved data and get answers with sources. The paid language-model mode is currently off in production, so answers come from the deterministic rule-based engine.
-- **Agent connections.** A remote MCP endpoint at `/mcp` lets your own AI agent read and update your data with a personal agent token (stored hashed, revocable, 90-day expiry, read or write scope). Tools cover profiles, the action plan, documents, cases, and calendar export. See the public `/agents` guide, `/llms.txt`, [agent setup](docs/agent-mcp.md), and the [starter prompt](docs/agent-prompt.md).
+- Switch between family profiles in one account. Profile categories include F-1 / OPT, H-1B / H-4, green-card process, permanent residence (LPR), citizenship, and visitor (B1/B2). Each category is in beta and covers a limited set of administrative checks.
+- Record dates, receipt numbers, and case status history. Store copies of documents as PDF, JPEG, or PNG files up to 10 MB each.
+- Build a checklist from the dates you enter, with links to official sources where available. Export open dated actions as an all-day `.ics` snapshot. For each due date, the file includes two alarms (`VALARM`), one on the morning seven days before and one on the morning of the due date. When a planning window has an opening date, the file includes a separate event for that date. Calendar apps may handle alarms differently. Imports into Apple Calendar and Google Calendar are unverified. Later edits do not sync to your calendar.
+- Ask the in-product Assistant about your saved records. It uses fixed rules, cites sources where available, and tells you when it cannot answer.
 
-**Not available:** scheduled reminders, automatic USCIS status updates, OCR of notices, and AI answers in production. A Capacitor mobile shell exists and iOS builds are in TestFlight testing only; there is no public app-store release.
+## Waiting on a case
+
+Open **Waiting too long?** on a case card. The read-only checklist counts local calendar days from the **Received Date** you enter and cannot tell whether your case is overdue.
+
+1. Find your case inquiry date. [USCIS processing times](https://egov.uscis.gov/processing-times/)
+2. Once past that date, submit a USCIS service request or contact USCIS.
+3. For urgent cases, USCIS decides expedite requests at its discretion and requires evidence. Paid premium processing is limited to designated categories and excludes I-485.
+4. Ask your congressional office about casework. It can inquire about your case and cannot compel agency action.
+5. Consider CIS Ombudsman assistance once you meet its waiting requirements.
+
+A collapsed section describes the White House **Help with a Federal Agency** form. USCIS does not list it as an escalation channel. The form offers no shortcut, priority, or guaranteed timeline or outcome. You can copy facts you entered. The app does not draft letters or send anything on your behalf.
+
+## Connect your own AI agent
+
+1. **Sign up and create a profile in the web app.** MCP needs an existing profile. [Open Immigrant OS](https://immigrantos.com)
+2. **Open the connection settings and choose a token scope.** Go to **Settings → Connect your own AI assistant**. The **Connect your own AI** button on the **Assistant** page takes you to the same section. A read-only token gives access to seven read tools. A read+write token gives access to all twelve tools, including tools to update profile dates, mark actions complete, and add, update, or delete case records. Tokens are stored as hashes, expire after 90 days, and can be revoked.
+3. **Configure your client.** The remote Streamable HTTP endpoint is `https://immigrantos.com/mcp`. Your client must support remote MCP with a custom `Authorization: Bearer <token>` header. OAuth-only connectors cannot connect.
+   - For an agent that can configure its own MCP connections, **Copy connect prompt** creates a fresh token and copies a prompt to paste into your agent. You may need to start a new session or restart the client to load the connection. [Agent prompt reference](docs/agent-prompt.md)
+   - For Claude web or Desktop, follow the manual setup guide for your connector dialog and enter the static Authorization header. The manual setup paths for Claude web and Desktop have yet to be walkthrough-tested. [Connection guide](https://immigrantos.com/agents) · [MCP reference](docs/agent-mcp.md)
+
+The protocol and SDK tests pass. On December 11, 2026, two separate checks ran against production.
+
+- In the browser, a new synthetic account went through sign-up, one-time email code sign-in, profile creation, and **Copy connect prompt**. The fresh token went unused for MCP and was revoked in the UI.
+- In a separate Claude Code session, an existing test account used its existing token to connect to the production MCP endpoint. All 12 tools appeared, and the read-only calls `list_profiles` and `list_cases` succeeded.
+
+Signed-in end-to-end testing of the case wait panel in production with a synthetic account is pending. Testing on physical devices is pending.
 
 ## Privacy
 
-Your data is not sold. Profiles, receipts, checklist completion records, and files are scoped to your signed-in account. File listing, download, and deletion check account ownership; stored files use an account-specific object-key prefix. These controls depend on the sign-in system and private storage configuration. They are not end-to-end encryption.
-
-Local development uses a shared preview identity, so use synthetic data locally.
+The app runs on a Cloudflare Worker. Account records live in Cloudflare D1, and uploaded files live in Cloudflare R2. Your data is tied to your account and is accessible to you when signed in or to an agent you connect, within its token scope. MCP exposes document metadata only. We never sell your data. Your data is not end-to-end encrypted. The privacy page explains how to request account and data deletion. [Privacy](https://immigrantos.com/privacy)
 
 ## Disclaimer
 
-Immigrant OS is not a law firm and does not provide legal advice or determine eligibility to apply, file, work, travel, or remain in the United States. Dates and checklist planning cues are based on user-entered data and official sources linked in-product; they are not verified filing deadlines. No scheduled reminder service is provided.
-
-Check the current official instructions and your records. For individual advice, consult a qualified immigration attorney, accredited representative, DSO, or employer counsel as appropriate. The [content audit](docs/content-audit.md) records source coverage and wording that still needs review.
+Immigrant OS is an independent software project. It has no affiliation with USCIS or any government agency and provides no legal services, legal advice, or eligibility determinations about applying, filing, working, traveling, or remaining in the US. Dates and checklist items are planning cues computed from what you enter. Verify filing deadlines independently. For a specific case, consult a qualified immigration attorney, accredited representative, DSO, or employer counsel, as appropriate.
 
 ## Run locally
 
