@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
+import { type ConfirmedStatus, PastedStatusError, pastedEventText, validateConfirmedStatus } from "./case-paste";
 import { caseStatusEvents, completedActions, documents, profiles, trackedCases } from "../db/schema";
 import { normalizeProfile, type ImmigrationProfile } from "./profile";
 import { buildPlan } from "./rules";
@@ -476,32 +477,67 @@ export async function updateCaseStatus(
   }
   const found = await findCase(owner, caseId, profileId);
   if (!found) return null;
+  const sourceLabel = source === "uscis_api" ? "uscis_api" : "user";
+  return writeCaseStatus(owner, found, statusText, statusText, sourceLabel);
+}
+
+// A status the user copied from the official USCIS page, pasted, and then
+// confirmed field by field. The raw paste never reaches the server; only the
+// confirmed headline, optional status date and message do. They are
+// re-screened here (client checks are not a boundary) and must fit explicit
+// limits: nothing is silently cut. The case row keeps the headline; the
+// history event keeps headline, date line and message together.
+export async function recordPastedStatus(
+  owner: string,
+  caseId: string,
+  confirmed: unknown,
+  profileId?: string | null,
+) {
+  const found = await findCase(owner, caseId, profileId);
+  if (!found) return null;
+  let status: ConfirmedStatus;
+  try {
+    status = validateConfirmedStatus(confirmed, found.receiptNumber);
+  } catch (error) {
+    if (error instanceof PastedStatusError) throw new InvalidCaseInput(error.message);
+    throw error;
+  }
+  return writeCaseStatus(owner, found, status.headline, pastedEventText(status), "user-pasted");
+}
+
+async function writeCaseStatus(
+  owner: string,
+  found: typeof trackedCases.$inferSelect,
+  rowText: string,
+  eventText: string,
+  source: "user" | "user-pasted" | "uscis_api",
+) {
   const now = new Date().toISOString();
   await getDb()
     .update(trackedCases)
-    .set({ statusText, statusSource: source === "uscis_api" ? "uscis_api" : "user", lastCheckedAt: now })
-    .where(eq(trackedCases.id, caseId));
+    .set({ statusText: rowText, statusSource: source, lastCheckedAt: now })
+    .where(and(eq(trackedCases.owner, owner), eq(trackedCases.id, found.id)));
   // Recording the same status text again (from the same source) is a fresh
   // check, not a new event: it refreshes lastCheckedAt above but does not
   // add a duplicate entry to the history.
-  const eventSource = source === "uscis_api" ? "uscis_api" : "user";
   const [latest] = await getDb()
     .select({ statusText: caseStatusEvents.statusText, source: caseStatusEvents.source })
     .from(caseStatusEvents)
-    .where(and(eq(caseStatusEvents.owner, owner), eq(caseStatusEvents.caseId, caseId)))
+    .where(and(eq(caseStatusEvents.owner, owner), eq(caseStatusEvents.caseId, found.id)))
     .orderBy(desc(caseStatusEvents.createdAt), desc(sql`rowid`))
     .limit(1);
-  if (!latest || latest.statusText !== statusText || latest.source !== eventSource) {
+  if (!latest || latest.statusText !== eventText || latest.source !== source) {
     await getDb().insert(caseStatusEvents).values({
       id: crypto.randomUUID(),
       owner,
       profileId: found.profileId,
-      caseId,
-      statusText,
-      source: eventSource,
+      caseId: found.id,
+      statusText: eventText,
+      source,
     });
   }
-  const [saved] = await getDb().select().from(trackedCases).where(eq(trackedCases.id, caseId)).limit(1);
+  const [saved] = await getDb().select().from(trackedCases)
+    .where(and(eq(trackedCases.owner, owner), eq(trackedCases.id, found.id))).limit(1);
   return saved;
 }
 

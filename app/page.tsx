@@ -14,6 +14,8 @@ import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search
 import { initialSuggestions, remainingSuggestions } from "../lib/ui-suggestions";
 import AgentConnect from "./agent-settings";
 import CaseRecheckReminder from "./case-recheck-reminder";
+import CaseStatusPaste, { CaseEventText } from "./case-status-paste";
+import { PASTE_COPY, statusSourceLabel, type ConfirmedStatus } from "../lib/case-paste";
 import AccountDeletion from "./account-settings";
 import NotificationSettings, { AccountSignOut } from "./notification-settings";
 import Icon from "./icon";
@@ -1032,12 +1034,13 @@ function CasesView({ profileId, person, cases, documents, navigation, onChanged,
     {!cases.length && !showForm && <EmptyState icon="case" title="No cases yet" copy="Add the receipt number from a USCIS notice. You check status on the USCIS site and record it here." action={<button className="primary" onClick={() => openForm()}>Add a receipt number</button>} />}
     {!!cases.length && !visibleCases.length && <EmptyState icon="case" title={`No matches for “${query}”`} copy={`Search checks ${person.possessive} receipt numbers, nicknames, forms and statuses.`} action={<button className="secondary" onClick={() => setQuery("")}>Clear search</button>} />}
 
-    <section className="info-strip"><Icon name="shield" /><p><strong>How status checking works.</strong> Use “Check on USCIS” to open the official case-status page with this receipt number. Read the status there, then use “Record status” to save it here — your status history builds up in one place, and every case shows how long it has been since its last check. Immigrant OS never asks for your USCIS account password.</p></section>
+    <section className="info-strip"><Icon name="shield" /><p><strong>How status checking works.</strong> Use “Check on USCIS” to open the official case-status page with this receipt number. Read the status there and copy it, then use “Record status” to paste it here. Your paste is read on this device; only the headline, date and message you confirm are saved, marked “Pasted by you”. You can also type the status instead. Immigrant OS does not connect to USCIS or check cases for you. Your status history builds up in one place, and every case shows how long it has been since its last check. Immigrant OS never asks for your USCIS account password.</p></section>
   </div>;
 }
 
 function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocuments, notify }: { item: TrackedCase; profileId?: string; onEdit: () => void; docCount: number; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
   const [editingStatus, setEditingStatus] = useState(false);
+  const [statusMode, setStatusMode] = useState<"paste" | "type">("paste");
   const [statusDraft, setStatusDraft] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
@@ -1061,13 +1064,18 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
     } catch (error) { notify(error instanceof Error ? error.message : "Unable to remove case.", "error"); }
     finally { setRemoving(false); }
   };
-  const record = () => { setStatusDraft(item.statusText === "Not checked" ? "" : item.statusText); setStatusError(""); setEditingStatus(true); };
+  const record = (mode: "paste" | "type" = "paste") => { setStatusDraft(item.statusText === "Not checked" ? "" : item.statusText); setStatusError(""); setStatusMode(mode); setEditingStatus(true); };
   const saveStatus = async (event: FormEvent) => {
     event.preventDefault();
     if (!statusDraft.trim()) return;
+    await sendStatus({ statusText: statusDraft.trim() });
+  };
+  // Pasted statuses send only the confirmed fields; the server records them as "user-pasted".
+  const savePasted = (pasted: ConfirmedStatus) => { if (!savingStatus) void sendStatus({ pasted }); };
+  const sendStatus = async (status: { statusText: string } | { pasted: ConfirmedStatus }) => {
     setSavingStatus(true); setStatusError("");
     try {
-      await api("/api/cases", { method: "PATCH", body: JSON.stringify({ id: item.id, statusText: statusDraft.trim(), profileId }) });
+      await api("/api/cases", { method: "PATCH", body: JSON.stringify({ id: item.id, ...status, profileId }) });
       setEditingStatus(false); setStatusDraft(""); setReturnPrompt(false);
       setHistory({ state: "idle", events: [] });
       await onChanged();
@@ -1085,18 +1093,20 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
     <div className="case-status-box">
       {(!item.lastCheckedAt || isStale(item)) && <span className="tag soon">{item.lastCheckedAt ? statusAge(item) : "Not checked yet"}</span>}
       <p className="case-status-text">{item.lastCheckedAt ? item.statusText : "No status recorded yet."}</p>
-      {item.lastCheckedAt && <p className="case-status-label">{item.statusSource === "uscis_api" ? "Legacy source label (not live USCIS data)" : "Entered by you"} · {statusAge(item)}</p>}
-      {editingStatus && <form className="status-form" data-keyboard-actions onSubmit={(event) => void saveStatus(event)}>
+      {item.lastCheckedAt && <p className="case-status-label">{statusSourceLabel(item.statusSource, "card")} · {statusAge(item)}</p>}
+      {editingStatus && statusMode === "paste" && <CaseStatusPaste receiptNumber={item.receiptNumber} saving={savingStatus} error={statusError} onSave={savePasted} onCancel={() => setEditingStatus(false)} onTypeInstead={() => { setStatusError(""); setStatusMode("type"); }} />}
+      {editingStatus && statusMode === "type" && <form className="status-form" data-keyboard-actions onSubmit={(event) => void saveStatus(event)}>
         <label><span>Status you saw on USCIS</span><input autoFocus enterKeyHint="done" autoCapitalize="words" value={statusDraft} onChange={(event) => setStatusDraft(event.target.value)} placeholder="e.g. Case Was Received" maxLength={300} required /><small>Copy the bold headline from the USCIS page.</small></label>
         {statusError && <p className="form-error" role="alert">{statusError}</p>}
         <div data-form-action className="pending-actions"><button className="primary" disabled={savingStatus || !statusDraft.trim()}>{savingStatus ? "Saving…" : "Save status"}</button><button type="button" className="text-button" disabled={savingStatus} onClick={() => setEditingStatus(false)}>Cancel</button></div>
+        <button type="button" className="text-button" disabled={savingStatus} onClick={() => { setStatusError(""); setStatusMode("paste"); }}>{PASTE_COPY.pasteInstead}</button>
       </form>}
     </div>
-    <div className="case-actions"><a className="primary" href={statusUrl} target="_blank" rel="noreferrer" onClick={() => setReturnPrompt(true)}>Check on USCIS <Icon name="external" /></a><button type="button" className="secondary" onClick={record}>Record status</button></div>
+    <div className="case-actions"><a className="primary" href={statusUrl} target="_blank" rel="noreferrer" onClick={() => setReturnPrompt(true)}>Check on USCIS <Icon name="external" /></a><button type="button" className="secondary" onClick={() => record()}>Record status</button></div>
     <div className="case-tertiary"><button type="button" className="text-button" aria-expanded={showHistory} onClick={() => { setShowHistory(!showHistory); if (!showHistory && (history.state === "idle" || history.state === "error")) void loadHistory(); }}>History</button><button type="button" className="text-button" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button><button type="button" className="text-button" aria-expanded={showNudge} aria-controls={`case-nudge-${item.id}`} onClick={() => setShowNudge(!showNudge)}>{NUDGE_COPY["T.button"]}</button></div>
-    {returnPrompt && !editingStatus && <div className="case-return"><p>Back from USCIS? Record the status you saw.</p><div><button type="button" className="primary" onClick={record}>Record status</button><button type="button" className="text-button" onClick={() => setReturnPrompt(false)}>Not now</button></div></div>}
+    {returnPrompt && !editingStatus && <div className="case-return"><p>{PASTE_COPY.returnPrompt}</p><div><button type="button" className="primary" onClick={() => record("paste")}>{PASTE_COPY.returnButton}</button><button type="button" className="text-button" onClick={() => setReturnPrompt(false)}>Not now</button></div></div>}
     {showHistory && <div className="case-history" aria-live="polite">
-      {history.state === "loading" || history.state === "idle" ? <p>Loading history…</p> : history.state === "error" ? <><p>{"Couldn't load history."}</p><button type="button" className="secondary" onClick={() => void loadHistory()}>Try again</button></> : history.events.length ? <ol className="event-list">{history.events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "Legacy source label (not live USCIS data)" : "You"}</span></li>)}</ol> : <p>No status history yet. Statuses you record will appear here.</p>}
+      {history.state === "loading" || history.state === "idle" ? <p>Loading history…</p> : history.state === "error" ? <><p>{"Couldn't load history."}</p><button type="button" className="secondary" onClick={() => void loadHistory()}>Try again</button></> : history.events.length ? <ol className="event-list">{history.events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><CaseEventText text={entry.statusText} source={entry.source} formatDate={fmtDate} /><span className="event-source">{statusSourceLabel(entry.source, "history")}</span></li>)}</ol> : <p>No status history yet. Statuses you record will appear here.</p>}
     </div>}
     {showNudge && <CaseNudgePanel item={item} notify={notify} onEdit={onEdit} statusUrl={statusUrl} />}
     {sheet && <ActionSheet title={sheet === "remove" ? "Remove this case?" : item.receiptNumber} onClose={() => { if (!removing) setSheet(null); }}>

@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import worker from "../dist/server/index.js";
+import { sqliteD1 } from "./helpers/sqlite-d1.mjs";
+
+// Built Worker against real in-memory SQLite with the production migrations
+// (same approach as agent-mcp.test.mjs). Synthetic owners and receipts only.
+test("pasted case status: server boundary, storage shape, scoping and unchanged manual/MCP paths", async (t) => {
+  const DB = sqliteD1();
+  for (const name of ["0000_new_maria_hill", "0001_round_ted_forrester", "0002_agent_tokens", "0003_family_profiles", "0004_extension_requested_until", "0008_giant_magneto", "0010_profile_relationship"]) DB.exec(await readFile(new URL(`../drizzle/${name}.sql`, import.meta.url), "utf8"));
+  const env = { DB, BUCKET: {}, ASSETS: { fetch: () => new Response("Not found", { status: 404 }) }, AGENT_MCP_ENABLED: "true" };
+  const ctx = { waitUntil() {}, passThroughOnException() {} };
+  const web = (owner, path, method = "GET", body) => worker.fetch(new Request(`https://test.local${path}`, {
+    method, headers: { ...(owner ? { "oai-authenticated-user-email": owner } : {}), "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), env, ctx);
+  const json = async (...args) => { const response = await web(...args); const value = await response.json(); assert.ok(response.ok, JSON.stringify(value)); return value; };
+  const events = async (owner, id, profile = "") => (await json(owner, `/api/cases?history=${id}${profile}`)).events;
+  const all = async (sql, ...args) => (await DB.prepare(sql).bind(...args).all()).results;
+  const one = (sql, ...args) => DB.prepare(sql).bind(...args).first();
+  const a = "paste-a@example.test", b = "paste-b@example.test";
+  const R = "IOE0900000001";
+  await json(a, "/api/profile", "PUT", { displayName: "Primary", lifecycleStage: "H1B", statusSubtype: "H1B" });
+  const spouse = (await json(a, "/api/profile", "POST", { displayName: "Spouse", lifecycleStage: "F1", statusSubtype: "F1" })).profile;
+  const mine = (await json(a, "/api/cases", "POST", { receiptNumber: R, formType: "I-765" })).case;
+  const spouseCase = (await json(a, "/api/cases", "POST", { receiptNumber: "IOE0900000003", formType: "I-539", profileId: spouse.id })).case;
+  const pasted = { headline: "Case Was Received", date: "2026-03-05", body: "On March 5, 2026, we received your Form I-765 and mailed you a receipt notice." };
+
+  await t.test("pasted save writes the row headline and a full history event marked user-pasted", async () => {
+    const saved = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted })).case;
+    assert.equal(saved.statusText, "Case Was Received");
+    assert.equal(saved.statusSource, "user-pasted");
+    assert.ok(saved.lastCheckedAt);
+    const list = await events(a, mine.id);
+    assert.equal(list.length, 2);
+    assert.equal(list[0].source, "user-pasted");
+    assert.equal(list[0].statusText, "Case Was Received\nStatus date: 2026-03-05\nOn March 5, 2026, we received your Form I-765 and mailed you a receipt notice.");
+    const row = await one("SELECT status_text, status_source FROM tracked_cases WHERE id = ?", mine.id);
+    assert.deepEqual({ ...row }, { status_text: "Case Was Received", status_source: "user-pasted" });
+  });
+
+  await t.test("re-pasting the identical confirmed status refreshes last-checked without a duplicate event", async () => {
+    await DB.prepare("UPDATE tracked_cases SET last_checked_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").bind(mine.id).run();
+    const again = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted: { ...pasted, headline: " Case Was  Received " } })).case;
+    assert.notEqual(again.lastCheckedAt, "2026-01-01T00:00:00.000Z");
+    assert.equal((await events(a, mine.id)).length, 2);
+  });
+
+  await t.test("a client can never choose the source", async () => {
+    for (const body of [
+      { id: mine.id, statusText: "Case Was Approved", source: "uscis_api" },
+      { id: mine.id, statusText: "Case Was Approved", statusSource: "uscis_api" },
+    ]) {
+      const saved = (await json(a, "/api/cases", "PATCH", body)).case;
+      assert.equal(saved.statusSource, "user");
+    }
+    const bad = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { ...pasted, source: "uscis_api" } });
+    assert.equal(bad.status, 400);
+    const both = await web(a, "/api/cases", "PATCH", { id: mine.id, statusText: "x", pasted });
+    assert.equal(both.status, 400);
+    const sources = (await all("SELECT DISTINCT source FROM case_status_events")).map((row) => row.source).sort();
+    assert.deepEqual(sources, ["user", "user-pasted"]);
+  });
+
+  await t.test("server re-screens confirmed fields and rejects without echoing", async () => {
+    const before = (await events(a, mine.id)).length;
+    for (const [field, value] of [
+      ["body", "On March 5, 2026, we received the form for A123456789."],
+      ["body", "We received it. A-123-456-789"],
+      ["body", "SSN 123-45-6789 was provided."],
+      ["body", "Our records show 987654321."],
+      ["body", "Password: hunter2-Secret"],
+      ["body", "Your verification code is 482913."],
+      ["headline", "Online access code QX7-2PL"],
+      ["body", "Contact person@example.test."],
+    ]) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { ...pasted, [field]: value } });
+      assert.equal(response.status, 400, value);
+      const text = await response.text();
+      for (const secret of ["A123456789", "123-456-789", "123-45-6789", "987654321", "hunter2", "482913", "QX7-2PL", "person@example.test"]) assert.ok(!text.includes(secret), `echoed ${secret}`);
+    }
+    const stored = JSON.stringify(await all("SELECT * FROM case_status_events")) + JSON.stringify(await all("SELECT * FROM tracked_cases"));
+    for (const secret of ["A123456789", "123-45-6789", "987654321", "hunter2", "482913", "QX7-2PL", "person@example.test"]) assert.ok(!stored.includes(secret), `stored ${secret}`);
+    assert.equal((await events(a, mine.id)).length, before);
+  });
+
+  await t.test("explicit limits, never silent truncation; mismatched receipts and bad dates refused", async () => {
+    const atLimit = { headline: "H".repeat(300), date: null, body: `${"b".repeat(1999)}.` };
+    const saved = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted: atLimit })).case;
+    assert.equal(saved.statusText.length, 300);
+    assert.equal((await events(a, mine.id))[0].statusText, `${"H".repeat(300)}\n${"b".repeat(1999)}.`, "full confirmed text stored");
+    for (const [over, message] of [[{ ...atLimit, body: "b".repeat(2001) }, /2,000 characters/], [{ ...atLimit, headline: "H".repeat(301) }, /300 characters/]]) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: over });
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, message);
+    }
+    const mismatch = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { ...pasted, body: "On March 5, 2026, we received EAC0900000002." } });
+    assert.equal(mismatch.status, 400);
+    assert.match((await mismatch.json()).error, /different receipt/);
+    assert.equal((await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { ...pasted, date: "2026-02-30" } })).status, 400);
+    assert.equal((await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: "" } })).status, 400);
+    assert.equal((await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: "Case Was Received" })).status, 400);
+    const matching = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted: { ...pasted, body: `On March 6, 2026, we updated ${R}.` } })).case;
+    assert.equal(matching.statusSource, "user-pasted");
+  });
+
+  await t.test("owner and profile scoping match the existing path", async () => {
+    assert.equal((await web(b, "/api/cases", "PATCH", { id: mine.id, pasted })).status, 404);
+    assert.equal((await web(a, "/api/cases", "PATCH", { id: spouseCase.id, pasted })).status, 404, "primary scope cannot write a spouse case");
+    assert.equal((await web(a, "/api/cases", "PATCH", { id: mine.id, pasted, profileId: spouse.id })).status, 404);
+    assert.equal((await web(a, "/api/cases", "PATCH", { id: mine.id, pasted, profileId: "no-such-profile" })).status, 404);
+    const spouseSaved = (await json(a, "/api/cases", "PATCH", { id: spouseCase.id, pasted: { headline: "Case Was Received" }, profileId: spouse.id })).case;
+    assert.equal(spouseSaved.statusSource, "user-pasted");
+    const own = await one("SELECT owner, profile_id FROM case_status_events WHERE case_id = ? AND source = 'user-pasted'", spouseCase.id);
+    assert.deepEqual({ ...own }, { owner: a, profile_id: spouse.id });
+    assert.equal((await one("SELECT COUNT(*) AS n FROM case_status_events WHERE owner = ?", b)).n, 0);
+  });
+
+  await t.test("manual web path unchanged: source user, 300-character cap, duplicate suppression", async () => {
+    const manual = (await json(a, "/api/cases", "PATCH", { id: mine.id, statusText: "Typed Status" })).case;
+    assert.equal(manual.statusSource, "user");
+    const count = (await events(a, mine.id)).length;
+    await json(a, "/api/cases", "PATCH", { id: mine.id, statusText: "Typed Status" });
+    assert.equal((await events(a, mine.id)).length, count);
+    const long = (await json(a, "/api/cases", "PATCH", { id: mine.id, statusText: "z".repeat(400) })).case;
+    assert.equal(long.statusText.length, 300, "existing manual limit kept (the web input caps typing at 300)");
+  });
+
+  await t.test("MCP update_case_status still records source user and lists user-pasted plainly", async () => {
+    const token = (await json(a, "/api/agent-tokens", "POST", { label: "paste test", scopes: "write" })).token;
+    const rpc = async (method, params) => (await (await worker.fetch(new Request("https://test.local/mcp", {
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    }), env, ctx)).json()).result;
+    const tools = (await rpc("tools/list", {})).tools;
+    assert.match(tools.find((tool) => tool.name === "list_cases").description, /user-pasted for text the user copied from the official page and confirmed.*none is evidence of a live USCIS connection/);
+    assert.equal(tools.find((tool) => tool.name === "update_case_status").inputSchema.properties.statusText.maxLength, 300);
+    const updated = await rpc("tools/call", { name: "update_case_status", arguments: { receiptNumber: R, statusText: "Agent Recorded Status" } });
+    assert.equal(updated.structuredContent.case.statusSource, "user");
+    await json(a, "/api/cases", "PATCH", { id: mine.id, pasted });
+    const listed = await rpc("tools/call", { name: "list_cases", arguments: {} });
+    assert.equal(listed.structuredContent.cases.find((entry) => entry.receiptNumber === R).statusSource, "user-pasted");
+  });
+});
