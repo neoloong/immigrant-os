@@ -16,13 +16,15 @@ const context = new AsyncLocalStorage<Guard>();
 export async function withAccountWriteGuard(request: Request, run: () => Promise<Response>): Promise<Response> {
   let guard: Guard | undefined;
   const bearer = /^Bearer (ios_[a-f0-9]{64})$/i.exec(request.headers.get("authorization") ?? "");
-  if (new URL(request.url).pathname === "/mcp" && bearer) {
-    try {
-      await ensureDatabase();
-      const [token] = await getDb().select().from(agentTokens).where(eq(agentTokens.tokenHash, await hashAgentToken(bearer[1]))).limit(1);
-      if (token && !token.revokedAt && token.expiresAt > new Date().toISOString()) guard = { owner: token.owner, id: token.id, kind: "agent" };
-    } catch {
-      return Response.json({ error: "Agent service unavailable." }, { status: 503, headers: { "cache-control": "private, no-store" } });
+  if (new URL(request.url).pathname === "/mcp") {
+    if (bearer) {
+      try {
+        await ensureDatabase();
+        const [token] = await getDb().select().from(agentTokens).where(eq(agentTokens.tokenHash, await hashAgentToken(bearer[1]))).limit(1);
+        if (token && !token.revokedAt && token.expiresAt > new Date().toISOString()) guard = { owner: token.owner, id: token.id, kind: "agent" };
+      } catch {
+        return Response.json({ error: "Agent service unavailable." }, { status: 503, headers: { "cache-control": "private, no-store" } });
+      }
     }
   } else {
     try {
