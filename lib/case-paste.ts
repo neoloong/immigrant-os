@@ -105,13 +105,22 @@ export const PASTE_COPY = {
 
 // ---------- text normalization ----------
 
+// Everything downstream (sensitive screening, receipts, dates) assumes plain
+// ASCII spacing and hyphens, so every Unicode variant is folded here first.
+// NFKC folds full-width digits/letters/punctuation and most Unicode spaces.
+const DASHES = /[\u2010-\u2015\u2043\u2212\u2796\ufe58\ufe63\uff0d]/g;
+const SPACES = /[\t\v\f\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g;
+const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+
 export function cleanPastedText(value: string): string {
   return String(value)
-    .replace(/\r\n?/g, "\n")
-    .replace(/[   \t\v\f]/g, " ")
-    .replace(/[​-‍⁠﻿‪-‮⁦-⁩]/g, "")
-    .replace(/[‘’‛′]/g, "'")
-    .replace(/[“”‟″]/g, '"')
+    .normalize("NFKC")
+    .replace(/\r\n?|[\u2028\u2029\u0085]/g, "\n")
+    .replace(SPACES, " ")
+    .replace(INVISIBLE, "")
+    .replace(DASHES, "-")
+    .replace(/[\u2018\u2019\u201b\u2032]/g, "'")
+    .replace(/[\u201c\u201d\u201f\u2033]/g, '"')
     // Remaining C0/C1 control characters (newline is kept).
     .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "")
     .split("\n").map((line) => line.replace(/ {2,}/g, " ").trim()).join("\n");
@@ -123,32 +132,97 @@ const multiLine = (value: string) => cleanPastedText(value).replace(/\n{3,}/g, "
 // ---------- sensitive material ----------
 // Line rules drop the whole line (the secret's format is unknown, only its
 // label is); value rules replace just the matched value. Warnings name the
-// type only and never repeat the value.
+// type only and never repeat the value. All rules run on cleanPastedText
+// output (single ASCII spaces and hyphens) and use bounded quantifiers only,
+// so matching stays linear in the input length.
 
+const CODE_WORDS = "verification|one-?time|security|authentication|access|log-?in|sign-?in|backup|recovery|two-?factor|2-?factor|two-?step|2-?step|confirmation";
 const DROP_LINE: Array<[SensitiveType, RegExp]> = [
   ["password", /\b(pass ?words?|passcodes?|pwd)\b/i],
-  ["code", /\b(verification|one[- ]?time|security|authentication|access|log[- ]?in|sign[- ]?in)\s*(pass)?codes?\b|\b(otp|2fa|mfa)\b/i],
-  ["code", /^\d{6,8}$/],
-  ["a-number", /\bA-(number|no\.?|#)|\bAlien (Registration )?(Number|No\b)|\bUSCIS (Online )?Account Number\b/i],
+  ["code", new RegExp(`\\b(${CODE_WORDS}) ?(pass)?codes?\\b|\\b(otp|2fa|mfa|totp)\\b`, "i")],
+  // A line holding nothing but a 6-8 digit code, optionally split in two groups.
+  ["code", /^\d{6,8}$|^\d{3,4}[- ]\d{3,4}$/],
+  ["a-number", /\bA-(number|no\b\.?|#)|\bAlien (Registration )?(Number|No\b)|\bUSCIS (Online )?Account (Number|No\b)/i],
   // Case-sensitive on purpose: "a number of notices" is ordinary prose.
-  ["a-number", /\bA ?Number\b/],
+  ["a-number", /\bA ?Number\b|\bA ?(No\.?|#)(?= ?[:#]? ?(\d|$))|\bA#/],
   ["ssn", /\b(SSN|Social Security)\b/i],
 ];
 const REDACT: Array<[SensitiveType, RegExp]> = [
-  ["email", /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/gi],
-  ["ssn", /\b\d{3}[- ]\d{2}[- ]\d{4}\b/g],
-  ["a-number", /\bA[- #]?0?\d{2,3}[- ]?\d{3}[- ]?\d{3}\b/gi],
-  ["id-number", /(?<![\w-])\d{9}(?![\w-])/g],
+  // Starts only at a token boundary and is length-bounded, so a long run of
+  // address-like characters cannot cause quadratic rescanning.
+  ["email", /(?<![^\s@<>()"',;:])[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,253}\.[a-z]{2,24}(?![a-z])/gi],
+  ["ssn", /(?<![\d-])\d{3}[-. ]\d{2}[-. ]\d{4}(?![\d-])/g],
+  // A-Numbers: A + 7-9 digits, plain or grouped, after an optional "#", ":", "-" or space.
+  ["a-number", /\bA[-#:. ]{0,3}(\d{7,9}|\d{1,3}[-. ]\d{3}[-. ]\d{3})(?!\d)/gi],
+  ["id-number", /(?<!\d)\d{9}(?!\d)|(?<![\d-])\d{3}[-. ]\d{3}[-. ]\d{3}(?![\d-])/g],
 ];
 export const REMOVED = "[removed]";
 
-function screenLine(line: string, found: Set<SensitiveType>): string | null {
+type Drop = { type: SensitiveType; labelOnly: boolean };
+function dropRule(line: string): Drop | null {
   for (const [type, rule] of DROP_LINE) {
-    if (rule.test(line)) { found.add(type); return null; }
+    const match = rule.exec(line);
+    if (match) {
+      // A dropped label line with nothing after the label ("Password:",
+      // "Online Access Code") means the value sits on the next line (copied
+      // <dt>/<dd> or form layouts), so that line goes too. A line that only
+      // mentions a label mid-text ("Never share your password with anyone.")
+      // keeps the next line. A bare code line is not a label.
+      const rest = line.slice(match.index + match[0].length);
+      // A trailing "Number" / "No." / "card" still belongs to the label
+      // ("Social Security Number:").
+      return { type, labelOnly: /\p{L}/u.test(match[0]) && /^(?: ?(?:numbers?|no\.?|card))?[ :#=>-]{0,8}$/i.test(rest) };
+    }
   }
+  return null;
+}
+
+function redact(line: string, found: Set<SensitiveType>): string {
   let out = line;
   for (const [type, rule] of REDACT) {
+    rule.lastIndex = 0;
     out = out.replace(rule, () => { found.add(type); return REMOVED; });
+  }
+  return out;
+}
+
+/** Screens cleaned lines: drops labelled lines (with their value line when the
+ *  label stands alone, and both halves of a label wrapped across two lines)
+ *  and redacts value-shaped secrets. Returns one entry per input line, null
+ *  where the line was dropped. */
+function screenLines(lines: string[], found: Set<SensitiveType>): Array<string | null> {
+  const out: Array<string | null> = lines.slice();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || out[i] === null) continue;
+    const drop = dropRule(line);
+    if (drop) {
+      found.add(drop.type);
+      out[i] = null;
+      if (drop.labelOnly) {
+        const next = lines.findIndex((value, index) => index > i && !!value);
+        if (next !== -1) out[next] = null;
+      }
+      continue;
+    }
+    // A multi-word label wrapped across lines ("Your verification" / "code is ...").
+    const nextIndex = lines.findIndex((value, index) => index > i && !!value);
+    if (nextIndex !== -1 && out[nextIndex] !== null && !dropRule(lines[nextIndex])) {
+      const tail = line.split(" ").slice(-3).join(" ");
+      const head = lines[nextIndex].split(" ").slice(0, 3).join(" ");
+      const joined = dropRule(`${tail} ${head}`);
+      if (joined) {
+        found.add(joined.type);
+        out[i] = null;
+        out[nextIndex] = null;
+        if (joined.labelOnly && `${tail} ${head}` === `${tail} ${lines[nextIndex]}`) {
+          const after = lines.findIndex((value, index) => index > nextIndex && !!value);
+          if (after !== -1) out[after] = null;
+        }
+        continue;
+      }
+    }
+    out[i] = redact(line, found);
   }
   return out;
 }
@@ -156,17 +230,18 @@ function screenLine(line: string, found: Set<SensitiveType>): string | null {
 /** Sensitive types present in text, for the server re-screen. Never returns values. */
 export function findSensitive(text: string): SensitiveType[] {
   const found = new Set<SensitiveType>();
-  for (const line of cleanPastedText(text).split("\n")) {
-    if (line) screenLine(line, found);
-  }
+  screenLines(cleanPastedText(text).split("\n"), found);
   return [...found];
 }
 
 // ---------- receipts ----------
 
-const RECEIPT = /\b([A-Z]{3})[- ]?(\d{10})\b/gi;
+// Three letters and ten digits, contiguous or grouped as printed on notices
+// (EAC-21-123-50001). Unicode dashes are folded to "-" before matching.
+const RECEIPT_CORE = "([A-Z]{3})[- ]?(\\d{2})[- ]?(\\d{3})[- ]?(\\d{5})";
+const RECEIPT = new RegExp(`\\b${RECEIPT_CORE}(?!\\d)`, "gi");
 export function receiptsIn(text: string): string[] {
-  return [...new Set([...String(text).matchAll(RECEIPT)].map((m) => `${m[1]}${m[2]}`.toUpperCase()))];
+  return [...new Set([...cleanPastedText(text).matchAll(RECEIPT)].map((m) => `${m[1]}${m[2]}${m[3]}${m[4]}`.toUpperCase()))];
 }
 export function receiptMatch(text: string, caseReceipt: string): ReceiptMatch {
   const mine = String(caseReceipt).replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
@@ -227,12 +302,17 @@ const CHROME_PREFIX = [
   /^(©|copyright\b)/i, /^last (reviewed|updated)\b/i, /^a \.gov website belongs/i, /^a lock\b/i,
   /^share sensitive information only/i, /^(follow|connect with) us\b/i, /^(sign up|subscribe) (for|to)\b/i,
 ];
+const TRAILING_MARKS = new Set([" ", ":", "›", ">", "»", "|"]);
 const isChrome = (line: string) => {
-  const key = line.toLowerCase().replace(/[\s:›>»|]+$/g, "").trim();
-  return CHROME.has(key) || CHROME_PREFIX.some((rule) => rule.test(line));
+  if (CHROME_PREFIX.some((rule) => rule.test(line))) return true;
+  // Chrome lines are short; a plain loop strips trailing marks in linear time.
+  if (line.length > 120) return false;
+  let end = line.length;
+  while (end > 0 && TRAILING_MARKS.has(line[end - 1])) end -= 1;
+  return CHROME.has(line.slice(0, end).toLowerCase().trim());
 };
-const RECEIPT_ONLY = /^(?:receipt\s*(?:number|no\.?|#)?\s*:?\s*)?[A-Z]{3}[- ]?\d{10}\.?$/i;
-const CURRENT_STATUS = /^your current status\s*:?\s*(.*)$/i;
+const RECEIPT_ONLY = new RegExp(`^(?:receipt(?: (?:number|no\\.?|#))? ?:? ?)?${RECEIPT_CORE}\\.?$`, "i");
+const CURRENT_STATUS = /^your current status ?:? ?(.*)$/i;
 
 // ---------- shapes ----------
 
@@ -270,23 +350,30 @@ export function parsePastedStatus(raw: string, caseReceipt: string): PasteParse 
   let labelIndex = 0;
   let labelledNext = false;
   const lines: string[] = [];
+  // Chrome is removed before screening, so a dropped label never pulls in a
+  // value line across page furniture it should not reach.
+  const pageLines: string[] = [];
   for (const original of text.split("\n")) {
     if (!original) continue;
+    if (!CURRENT_STATUS.test(original) && (isChrome(original) || RECEIPT_ONLY.test(original))) { warnings.add("chrome-removed"); continue; }
+    pageLines.push(original);
+  }
+  const screenedLines = screenLines(pageLines, found);
+  pageLines.forEach((original, index) => {
     const current = CURRENT_STATUS.exec(original);
     if (current) {
       warnings.add("chrome-removed");
       if (current[1].trim()) {
-        const screened = screenLine(current[1].trim(), found);
-        if (screened) { labelled = screened; labelIndex = lines.length; }
+        const value = screenLines([current[1].trim()], found)[0];
+        if (value) { labelled = value; labelIndex = lines.length; }
       } else labelledNext = true;
-      continue;
+      return;
     }
-    if (isChrome(original) || RECEIPT_ONLY.test(original)) { warnings.add("chrome-removed"); continue; }
-    const screened = screenLine(original, found);
-    if (!screened) continue;
-    if (labelledNext) { labelled = screened; labelIndex = lines.length; labelledNext = false; continue; }
+    const screened = screenedLines[index];
+    if (!screened) return;
+    if (labelledNext) { labelled = screened; labelIndex = lines.length; labelledNext = false; return; }
     lines.push(screened);
-  }
+  });
   result.sensitive = [...found];
 
   let headline = "";
@@ -383,6 +470,19 @@ export function validateConfirmedStatus(input: unknown, caseReceipt: string): Co
   if (findSensitive(`${headline}\n${body}`).length) throw new PastedStatusError(PASTE_COPY.errors.sensitive);
   if (receiptMatch(`${headline}\n${body}`, caseReceipt) === "mismatch") throw new PastedStatusError(PASTE_COPY.errors.mismatch);
   return { headline, date, body };
+}
+
+/** Length problems in the fields as currently edited, measured exactly as the
+ *  save check measures them, so the form can flag them before Save. */
+export function fieldLengthIssues(headline: string, body: string): { headline: boolean; body: boolean } {
+  return { headline: singleLine(headline).length > PASTE_LIMITS.headline, body: multiLine(body).length > PASTE_LIMITS.body };
+}
+
+/** The ISO date of a pasted history entry's "Status date:" line, or null when
+ *  the line is not exactly that shape or not a real calendar date. */
+export function eventDateLine(line: string): string | null {
+  const parts = /^Status date: (\d{4})-(\d{2})-(\d{2})$/.exec(line);
+  return parts ? realDate(Number(parts[1]), Number(parts[2]), Number(parts[3])) : null;
 }
 
 /** The history entry for a confirmed paste: headline, optional date line, message. */

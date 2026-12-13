@@ -62,3 +62,46 @@ test("Cases strip explains paste without weakening boundaries", () => {
   assert.match(html, /Immigrant OS does not connect to USCIS or check cases for you\./);
   assert.match(html, /never asks for your USCIS account password/);
 });
+
+// Fix round (2026-12-13 review SHOULD-FIX 1-3): the reviewed state after a
+// paste, seeded through the test-only initialPaste prop. Synthetic data only.
+const form = (initialPaste, extra = {}) => render("CaseStatusPaste", { receiptNumber: item.receiptNumber, saving: false, error: "", onSave: noop, onCancel: noop, onTypeInstead: noop, initialPaste, ...extra });
+
+test("after a paste: found fields, sensitive notice, and the secret under a split label is not rendered", () => {
+  const html = form("Case Was Received\nPassword:\nhunter2-Secret!\nOn March 5, 2026, we received your case.");
+  assert.match(html, /Found: headline, status date, message\./);
+  assert.match(html, /Removed a line that mentioned a password\. It will not be saved\./);
+  assert.match(html, /value="Case Was Received"/);
+  assert.match(html, /value="2026-03-05"/);
+  // Only the textarea holding the raw paste (kept on this device) may contain it.
+  const outsidePaste = html.replace(/<textarea id="[^"]+-paste"[^>]*>[\s\S]*?<\/textarea>/, "");
+  assert.doesNotMatch(outsidePaste, /hunter2/);
+  assert.match(html, /<button class="primary">Save status<\/button>/, "savable after review");
+  assert.doesNotMatch(html, /aria-live/, "role=status already implies polite");
+});
+
+test("after a paste: another case's hyphenated receipt blocks saving with an alert", () => {
+  const html = form("Case Was Received\nOn March 5, 2026, we received EAC-21-123-50001.");
+  assert.match(html, /<div role="alert"><p class="form-error">This text mentions a different receipt number from this case \(IOE0900000001\)/);
+  assert.match(html, /<button class="primary" disabled="">Save status<\/button>/);
+  assert.doesNotMatch(html.replace(/<textarea id="[^"]+-paste"[^>]*>[\s\S]*?<\/textarea>/, "").replace(/<textarea id="[^"]+-body"[^>]*>[\s\S]*?<\/textarea>/, ""), /EAC-21-123-50001<\/p>/, "the alert never repeats the pasted receipt");
+});
+
+test("after a paste: an over-limit message is flagged before Save and marked invalid", () => {
+  const html = form(`Case Was Received\nOn March 5, 2026, ${"word ".repeat(410)}.`);
+  assert.match(html, /<p id="[^"]+-body-error" class="form-error" role="alert">The status message is longer than 2,000 characters\./);
+  assert.match(html, /<textarea id="[^"]+-body" rows="5" aria-describedby="[^"]+-body-hint [^"]+-body-error" aria-invalid="true"/);
+  const headline = form(`Your Current Status: ${"Received ".repeat(40)}\nOn March 5, 2026, we received your case.`);
+  assert.match(headline, /<input id="[^"]+-headline"[^>]*aria-invalid="true"/);
+  assert.match(headline, /The headline is longer than 300 characters\./);
+});
+
+test("history: a look-alike or impossible Status date line renders as saved text and never throws", () => {
+  const fmt = (iso) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+  for (const line of ["Status date: 2026-99-99", "Status date: 2026-02-30"]) {
+    const html = render("CaseEventText", { text: `Case Was Received\n${line}`, source: "user-pasted", formatDate: fmt });
+    assert.match(html, new RegExp(`<span class="event-line">${line}</span>`));
+  }
+  const inside = render("CaseEventText", { text: "Case Was Received\nStatus date: 2026-03-05\nmessage\nStatus date: 2026-04-01", source: "user-pasted", formatDate: fmt });
+  assert.match(inside, /Status date: Mar 5, 2026<\/span><span class="event-line">message<\/span><span class="event-line">Status date: 2026-04-01<\/span>/, "only the line under the headline is read as the date");
+});

@@ -98,7 +98,7 @@ test("empty, garbled, non-English and oversized input", () => {
   assert.equal(parse("", R).empty, true);
   assert.equal(parse(" \n\t \r\n", R).empty, true);
   const garbled = parse("@@## %%\n$$ ^^ &&", R);
-  assert.ok(garbled.warnings.includes("unrecognized") || garbled.warnings.includes("no-headline"));
+  assert.ok(garbled.warnings.includes("unrecognized"), "no sentence-shaped text: headline and message cannot be told apart");
   assert.equal(garbled.confidence, "low");
   const chinese = parse("案件已收到\n我们已收到您的申请。", R);
   assert.ok(chinese.warnings.includes("not-english"));

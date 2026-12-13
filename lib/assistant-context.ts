@@ -90,7 +90,7 @@ export type AssistantSnapshot = {
     filed_date: string | null;
     latest_status: string;
     latest_status_instruction_like?: true;
-    status_source: "user" | "uscis_api";
+    status_source: "user" | "user-pasted" | "uscis_api";
     status_updated_at: string | null;
   }[];
   documents: {
@@ -209,7 +209,7 @@ export function buildAssistantSnapshot(input: {
     filed_date: row.filedDate,
     latest_status: row.statusText,
     ...marked("latest_status", row.statusText),
-    status_source: row.statusSource === "uscis_api" ? "uscis_api" as const : "user" as const,
+    status_source: row.statusSource === "uscis_api" ? "uscis_api" as const : row.statusSource === "user-pasted" ? "user-pasted" as const : "user" as const,
     status_updated_at: row.lastCheckedAt,
   }));
 

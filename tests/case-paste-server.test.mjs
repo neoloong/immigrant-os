@@ -105,6 +105,52 @@ test("pasted case status: server boundary, storage shape, scoping and unchanged 
     assert.equal(matching.statusSource, "user-pasted");
   });
 
+  await t.test("fix round: review inputs and adversarial payloads are refused without storing or echoing", async () => {
+    const before = JSON.stringify(await all("SELECT * FROM case_status_events")) + JSON.stringify(await all("SELECT * FROM tracked_cases"));
+    const raw = (body) => worker.fetch(new Request("https://test.local/api/cases", {
+      method: "PATCH", headers: { "oai-authenticated-user-email": a, "content-type": "application/json" }, body,
+    }), env, ctx);
+    // Concrete inputs from the 2026-12-13 review (B1, B2, B4).
+    for (const [value, secret] of [
+      [{ headline: "ZX81-QQ-1234", date: "2026-03-05", body: "Online Access Code:\nOn March 5, 2026, we received your case." }, "ZX81"],
+      [{ headline: "Case Was Received", date: "2026-03-05", body: "Password:\nhunter2-Secret!\nOn March 5, 2026, we received your case." }, "hunter2"],
+      [{ headline: "Case Was Received", date: "2026-03-05", body: "Social Security Number:\nQQ-SECRET-77" }, "QQ-SECRET"],
+      [{ headline: "Case Was Received", date: "2026-03-05", body: "Your verification\ncode is 482913." }, "482913"],
+      [{ headline: "Case Was Received", body: "On March 5, 2026, we received it for A# 123-456-789." }, "123-456-789"],
+      [{ headline: "Case Was Received", body: "On March 5, 2026, we received it for A No. 123-456-789." }, "123-456-789"],
+      [{ headline: "Case Was Received", body: "On March 5, 2026, ref 123\u201345\u20136789." }, "6789"],
+      [{ headline: "Case Was Received", body: "On March 5, 2026, ref 123.45.6789." }, "6789"],
+      [{ headline: "Case Was Received", body: "On March 5, 2026, ref ID-123456789." }, "123456789"],
+      [{ headline: "Case Was Received", body: "pass\u00adword: hunter2" }, "hunter2"],
+      [{ headline: "Case Was Received", body: "Recovery code: ABCD-EFGH" }, "ABCD-EFGH"],
+      [{ headline: "Case Was Received", date: "2026-03-05", body: "On March 5, 2026, we received EAC-21-123-50001." }, "EAC-21"],
+      [{ headline: "Case Was Received", date: "2026-03-05", body: "On March 5, 2026, we received EAC\u20130900000002." }, "EAC"],
+    ]) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: value });
+      assert.equal(response.status, 400, JSON.stringify(value));
+      assert.ok(!(await response.text()).includes(secret), `echoed ${secret}`);
+    }
+    // Type-confused and prototype-shaped payloads.
+    for (const pastedValue of [null, [], 123, true, "Case Was Received", { headline: ["Case Was Received"] }, { headline: "Case Was Received", body: null },
+      { headline: "Case Was Received", date: 20260305 }, { headline: "Case Was Received", date: { iso: "2026-03-05" } }, { headline: 1 }, {}]) {
+      assert.equal((await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: pastedValue })).status, 400, JSON.stringify(pastedValue));
+    }
+    for (const body of [
+      `{"id":"${mine.id}","pasted":{"headline":"Case Was Received","__proto__":{"source":"uscis_api"}}}`,
+      `{"id":"${mine.id}","pasted":{"headline":"Case Was Received","constructor":{"prototype":{"x":1}}}}`,
+      `{"id":"${mine.id}","pasted":{"headline":"Case Was Received","prototype":1}}`,
+      `{"id":"${mine.id}","statusText":null,"pasted":{"headline":"Case Was Received"}}`,
+    ]) {
+      const response = await raw(body);
+      assert.equal(response.status, 400, body);
+    }
+    // Malformed JSON keeps the route's existing generic failure (shared with the typed path).
+    assert.ok(!(await raw(`{"id":"${mine.id}","pasted":`)).ok);
+    assert.equal(({}).source, undefined, "no prototype pollution");
+    const after = JSON.stringify(await all("SELECT * FROM case_status_events")) + JSON.stringify(await all("SELECT * FROM tracked_cases"));
+    assert.equal(after, before, "nothing stored by any refused request");
+  });
+
   await t.test("owner and profile scoping match the existing path", async () => {
     assert.equal((await web(b, "/api/cases", "PATCH", { id: mine.id, pasted })).status, 404);
     assert.equal((await web(a, "/api/cases", "PATCH", { id: spouseCase.id, pasted })).status, 404, "primary scope cannot write a spouse case");
