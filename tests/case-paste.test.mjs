@@ -72,10 +72,11 @@ test("unknown headline with a dated body; headline only; body only", () => {
   assert.equal(bodyOnly.confidence, "low");
 });
 
-test("whitespace, CRLF, smart quotes, zero-width and control characters are normalized", () => {
+test("whitespace, CRLF, zero-width and control characters are normalized; smart quotes kept", () => {
   const out = parse("\r\n  Case Was   Received​ \r\n\r\n\tOn March 5, 2026, we received your “form” and USCIS’ notice.\u0007\u0000 \r\n", R);
   assert.equal(out.headline, "Case Was Received");
-  assert.equal(out.body, "On March 5, 2026, we received your \"form\" and USCIS' notice.");
+  // Typographic quotes are kept as pasted (second fix round, SF1); only the screening view folds them.
+  assert.equal(out.body, "On March 5, 2026, we received your \u201cform\u201d and USCIS\u2019 notice.");
   assert.doesNotMatch(cleanPastedText("a\u0001b‮c\u007f"), /[\u0001‮\u007f]/);
 });
 

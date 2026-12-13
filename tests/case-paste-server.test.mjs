@@ -151,6 +151,39 @@ test("pasted case status: server boundary, storage shape, scoping and unchanged 
     assert.equal(after, before, "nothing stored by any refused request");
   });
 
+  await t.test("second fix round: chained/qualified labels refused; tracking, phone and prose text saved as pasted", async () => {
+    const before = JSON.stringify(await all("SELECT * FROM case_status_events"));
+    for (const [body, secret] of [
+      ["A-Number:\nOnline Access Code:\nZX81-QQ-1234\nOn March 5, 2026, we received your case.", "ZX81"],
+      ["Old Password:\nNew Password:\nhunter2-Secret!\nOn March 5, 2026, we received your case.", "hunter2"],
+      ["Online Access Code *:\nZX81-QQ-1234\nOn March 5, 2026, we received your case.", "ZX81"],
+      ["Password (required):\nhunter2-Secret!\nOn March 5, 2026, we received your case.", "hunter2"],
+      ["On March 5, 2026, we noted a no. 12345678.", "12345678"],
+      ["On March 5, 2026, we noted A No. \u2013 12345678.", "12345678"],
+      ["On March 5, 2026, we noted A-1234-5678.", "5678"],
+    ]) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: "Case Was Received", body } });
+      assert.equal(response.status, 400, body);
+      assert.ok(!(await response.text()).includes(secret));
+    }
+    assert.equal(JSON.stringify(await all("SELECT * FROM case_status_events")), before, "nothing stored by refused requests");
+    for (const body of [
+      "On March 5, 2026, we mailed your card via USPS Registered Mail, tracking RA123456789US.",
+      "On March 5, 2026, we assigned your inquiry referral number T1B123456789MSC to an officer.",
+      "On March 5, 2026, we received your case. For TTY 8007671833 call USCIS.",
+      "On March 5, 2026, we mailed your card. Your DHL tracking number was 1234567890.",
+      "On March 5, 2026, see https://egov.uscis.gov/casestatus/ref1234567890abc for details.",
+      "On March 5, 2026, we mailed your card, tracking 9400 111 222 333 4444.",
+      "On March 5, 2026, we mailed your card. If you requested a Social Security card, it will arrive separately.",
+      "On March 5, 2026, we estimate 1\u00bd months for Form I-765 \u2014 Application for Employment Authorization\u2026",
+    ]) {
+      const saved = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: "Case Was Received", date: "2026-03-05", body } })).case;
+      assert.equal(saved.statusSource, "user-pasted");
+      const [latest] = await events(a, mine.id);
+      assert.equal(latest.statusText, `Case Was Received\nStatus date: 2026-03-05\n${body}`, body);
+    }
+  });
+
   await t.test("owner and profile scoping match the existing path", async () => {
     assert.equal((await web(b, "/api/cases", "PATCH", { id: mine.id, pasted })).status, 404);
     assert.equal((await web(a, "/api/cases", "PATCH", { id: spouseCase.id, pasted })).status, 404, "primary scope cannot write a spouse case");

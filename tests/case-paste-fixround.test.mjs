@@ -6,7 +6,7 @@ import { importTs } from "./helpers/ts-module.mjs";
 // failing input from the review is reproduced here. Synthetic data only.
 const {
   parsePastedStatus: parse, validateConfirmedStatus: validate, PastedStatusError, findSensitive,
-  receiptMatch, cleanPastedText, fieldLengthIssues, eventDateLine, PASTE_LIMITS,
+  receiptMatch, cleanPastedText, screeningText, fieldLengthIssues, eventDateLine, PASTE_LIMITS,
 } = await importTs("lib/case-paste.ts");
 
 const R = "IOE0900000001";
@@ -182,12 +182,15 @@ test("B4: hyphenated and Unicode-dash receipts for another case are blocked (cli
   assert.ok(page.warnings.includes("chrome-removed"));
 });
 
-test("normalization folds Unicode spaces, dashes, soft hyphens and full-width forms", () => {
-  assert.equal(cleanPastedText("a　 b c"), "a b c");
-  assert.equal(cleanPastedText("I‑765 and I–130"), "I-765 and I-130");
-  assert.equal(cleanPastedText("pass­word"), "password");
-  assert.equal(cleanPastedText("line two"), "line\ntwo");
-  assert.equal(cleanPastedText("Ａ１"), "A1");
+test("normalization: light cleanup for stored text, full folding only in the screening view", () => {
+  assert.equal(cleanPastedText("a\u3000 b\u2003c"), "a b c");
+  assert.equal(cleanPastedText("pass\u00adword"), "password");
+  assert.equal(cleanPastedText("line\u2028two"), "line\ntwo");
+  // Second fix round (SF1): dashes and full-width forms are kept as pasted.
+  assert.equal(cleanPastedText("I\u2011765 and I\u2013130"), "I\u2011765 and I\u2013130");
+  assert.equal(cleanPastedText("\uff21\uff11"), "\uff21\uff11");
+  assert.equal(screeningText("I\u2011765 and I\u2013130"), "I-765 and I-130");
+  assert.equal(screeningText("\uff21\uff11"), "A1");
 });
 
 test("S2 helper: field length issues measured like the save check", () => {
