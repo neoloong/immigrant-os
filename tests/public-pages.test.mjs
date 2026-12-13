@@ -23,6 +23,14 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
   const call = (path, headers = {}, method = "GET", body) => worker.fetch(new Request(`https://app.example.test${path}`, { method, headers, body }), env, context);
   const jwt = (email = "owner@example.test", claims = {}) => ({ "Cf-Access-Jwt-Assertion": access.jwt({ email, ...claims }) });
   const isLanding = (html) => /Join open beta/.test(html) && /action="\/waitlist#access"/.test(html);
+  // Landing markers that are present on every landing page, including the
+  // success page (which replaces the form, so the form action is not one).
+  const landingMarkers = [
+    /<p class="eyebrow">Open beta<\/p>/,
+    /<h1>Your family's immigration dates, receipts and documents, in one place\.<\/h1>/,
+    /<h2 id="limits">What it is not<\/h2>/,
+    /<h2 id="access">Join open beta<\/h2>/,
+  ];
   const checkPublicHeaders = (response) => {
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -47,6 +55,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       checkPublicHeaders(response);
       const html = await response.text();
       assert.ok(isLanding(html));
+      for (const marker of landingMarkers) assert.match(html, marker);
       // Access requests go through the waitlist form, never an email link.
       assert.doesNotMatch(html, /Immigrant%20OS%20access%20request/);
       assert.match(html, /<form[^>]*method="post"[^>]*action="\/waitlist#access"/);
@@ -81,6 +90,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     checkPublicHeaders(landed);
     const html = await landed.text();
     assert.match(html, /Join open beta/, "the redirect target is the anonymous landing page");
+    for (const marker of landingMarkers) assert.match(html, marker, "the success page still is the landing page");
     assert.match(html, /<div class="notice" role="status">Thanks\. Continue to sign in with the email address you submitted\./);
     assert.match(html, /<a class="notice-signin" href="\/auth\/login">Sign in<\/a><\/div>/);
     assert.doesNotMatch(html, /<form[^>]*action="\/waitlist#access"/, "success page does not render an active blank repeat-submission form");
@@ -105,6 +115,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     assert.equal(app.status, 200);
     const html = await app.text();
     assert.ok(!isLanding(html), "signed-in users get the app, not the landing page");
+    for (const marker of landingMarkers) assert.doesNotMatch(html, marker, "the signed-in app is not the landing page");
     assert.match(html, /codex-preview/);
   });
 

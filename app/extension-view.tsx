@@ -164,6 +164,7 @@ function TimelineCards({ data, busy, onSave }: { data: Available; busy: boolean;
           : <strong>{plain(t.requestedUntilDate)}</strong>}
         <span className="ext-when">{t.requestedUntilDate ? "Your chosen date" : "No date selected by the app"}</span>
         <p>{until?.note ?? "Enter the date you intend to request. This app does not select a duration or departure plan."}</p>
+        {until && until.daysFromToday < 0 && <p className="ext-small-warn">This date is earlier than today. It is kept exactly as you entered it; this app does not determine timeliness or your status.</p>}
         {t.savedRequestedUntilIgnored && <p className="ext-small-warn">A previously saved date was on or before the current I-94 date, so no requested date is shown. The saved value has not been deleted.</p>}
         {!editing && <div className="ext-card-actions"><button type="button" className="secondary" onClick={() => { setValue(t.requestedUntilDate); setEditing(true); }}><Icon name="edit" size={18} /> Change</button>{Boolean(t.requestedUntilDate) && <button type="button" className="secondary" disabled={busy} onClick={() => void onSave(null)}>Clear date</button>}</div>}
         <SourceLink source={I539_SOURCES.form} />

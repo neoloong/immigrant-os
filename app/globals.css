@@ -395,7 +395,7 @@ dialog.native-modal::backdrop{background:transparent}
   .agent-token-list article{flex-direction:column;align-items:flex-start}
 }
 @media print{
-  .bottom-nav,.intro-actions,.quick-grid,.complete-button,.check-button,.legal-note,.toast{display:none!important}
+  .bottom-nav,.intro-actions,.quick-grid,.complete-button,.check-button,.info-icon,.check-placeholder,.legal-note,.toast{display:none!important}
   .app-shell,.page{display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
   .action-row,.next-action{break-inside:avoid;box-shadow:none}
   .action-row{grid-template-columns:84px 1fr}
@@ -630,6 +630,8 @@ dialog.native-modal::backdrop{background:transparent}
 .action-limits{color:var(--faint);font-size:var(--fs-xs);line-height:1.55;margin:10px 0 0}
 .action-row.later{opacity:.88}
 .action-row .check-placeholder{width:34px;flex:none}
+.action-row .info-icon{width:24px;height:24px;display:grid;place-items:center;color:var(--green-2)}
+.action-row.info-row{background:var(--surface-2)}
 .later-starts{color:var(--muted)}
 .ongoing-details>summary{cursor:pointer;font-weight:650;font-size:var(--fs-lg);padding:4px 0 12px}
 .ongoing-details .action-list{margin-top:4px}

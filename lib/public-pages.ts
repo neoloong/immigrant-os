@@ -175,7 +175,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
     ? `${waitlistNoticeHtml}
 <p class="access-links"><a href="${WAITLIST_HREF}">Register a different email</a> · <a href="/privacy">Read the privacy note</a></p>`
     : `<p>Immigrant OS is in open beta while the product is being tested. Enter your email address below and access opens right away for new sign-ups. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
-<p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistErrorHtml}
+<p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，公开测试的新注册提交即开通，随后可用该邮箱收到的验证码直接登录。无法登录请联系<a href="/support?lang=zh">支持页面</a>。</p>${waitlistErrorHtml}
 <form class="waitlist-card" method="post" action="/waitlist#access">
 <div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${waitlistErrorAttr}${valueAttr(values.email)}></div>
 <div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
@@ -183,7 +183,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn-submit" type="submit">Join open beta</button>
 </form>
-<p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a></p>`;
+<p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a> · If you cannot sign in, <a href="/support">contact support</a>.</p>`;
   return publicPage("Immigrant OS · Personal tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Open beta</p>
@@ -314,7 +314,7 @@ ${step === "email" ? `<div class="boundaries">
 <ul>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
-<li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility.</li>
+<li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility. Verify dates and requirements against official sources.</li>
 </ul>
 </div>` : ""}
 </div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.");

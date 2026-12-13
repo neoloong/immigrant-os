@@ -308,8 +308,12 @@ export async function setActionCompleted(
   if (!actionKey) throw new Error("Action key is required.");
   const profile = await loadProfile(owner, profileId);
   if (!profile) throw new ProfileNotFound();
-  const isPlanItem = buildPlan(profile as ImmigrationProfile, [],
-    { hasSavedCases: await hasSavedCases(owner, profile) }).items.some((item) => item.id === actionKey);
+  const planItem = buildPlan(profile as ImmigrationProfile, [],
+    { hasSavedCases: await hasSavedCases(owner, profile) }).items.find((item) => item.id === actionKey);
+  if (planItem?.severity === "info") {
+    throw new Error("Informational notes cannot be marked complete.");
+  }
+  const isPlanItem = Boolean(planItem);
   const isExtensionItem =
     profile.lifecycleStage === "VISITOR" && confirmedVisitor(profile.statusSubtype) &&
     isIsoDate(profile.i94ExpirationDate) &&

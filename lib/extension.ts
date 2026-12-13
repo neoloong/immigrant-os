@@ -183,7 +183,7 @@ export function buildExtensionTimeline(
       label: "Six-month suggestion reference (not a filing window)",
       date: earliestSuggestedFileDate,
       daysFromToday: daysBetween(today, earliestSuggestedFileDate),
-      note: "6 months before your I-94 date. The I-539 instructions suggest filing \"generally not more than 6 months\" before your stay expires.",
+      note: "App planning preference: 6 months before your I-94 date (not a filing window or a legal deadline). The Form I-539 instructions describe filing \"generally not more than 6 months\" before your stay expires; check the current instructions for the exact wording.",
       source: cite(I539_SOURCES.instructions, timingSection),
     },
     {

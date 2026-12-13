@@ -263,10 +263,13 @@ test("3a & 3b. deadline timing note keeps caution without claiming a determined 
 });
 
 test("3c. existing green-card profiles suppress gc-visa-bulletin while green-card applicants keep it", () => {
+  // Changed in the 2026-12-13 fix round: an explicit applicant step (PERM /
+  // I-140 / I-485 / consular) now always keeps the applicant prompt, even
+  // with residual green-card dates, and a lone card expiration date no longer
+  // suppresses it on its own. Both cases are covered by the full matrix in
+  // tests/daily-test-2026-12-13-fixround.test.mjs.
   const existingHolders = [
     { lifecycleStage: "GREEN_CARD", greenCardSince: "2024-06-01" },
-    { lifecycleStage: "GREEN_CARD", greenCardExpirationDate: "2034-06-01" },
-    { lifecycleStage: "GREEN_CARD", statusSubtype: "PERM", greenCardSince: "2024-06-01", greenCardExpirationDate: "2034-06-01" },
     { lifecycleStage: "GREEN_CARD", statusSubtype: "CARD_10_YEAR" },
     { lifecycleStage: "GREEN_CARD", statusSubtype: "CARD_2_YEAR" },
     { lifecycleStage: "GREEN_CARD", statusSubtype: "LPR" },

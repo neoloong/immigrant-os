@@ -52,8 +52,10 @@ export type PlanResult = {
 
 // Urgency segmentation (UX audit spec A2). "attention": due within 90 days or
 // overdue. "coming": window open, due more than 90 days out. "later": window
-// not open yet. "ongoing": dateless standing reviews (never counted as open
-// actions). Completed items are grouped separately by segmentPlan.
+// not open yet. "ongoing": dateless standing reviews. The web plan counts
+// "actions to keep in view" from attention + coming only, so dateless reviews
+// are never counted there. Completed items are grouped separately by
+// segmentPlan.
 export type PlanSegment = "attention" | "coming" | "later" | "ongoing";
 
 export function daysUntil(value: string, today: string): number {
@@ -74,6 +76,17 @@ export function segmentPlan(items: PlanItem[], today: string): Record<PlanSegmen
     else groups[segmentOf(item, today)].push(item);
   }
   return groups;
+}
+
+// The counting rule for the plan summary and the MCP "N open actions" text:
+// an open action is a plan item that is not completed and not informational
+// (severity "info"). Informational notes — the visa-expiration note and the
+// green-card holder note — stay visible in the plan but are never counted as
+// open actions, and completed items stay excluded. Dateless review actions
+// (the Visa Bulletin review, "Track your receipts", the N-400 review) are
+// still counted: they are real actions a person can complete.
+export function countOpenActions(items: Pick<PlanItem, "completed" | "severity">[]): number {
+  return items.filter((item) => !item.completed && item.severity !== "info").length;
 }
 
 const SOURCES = {
@@ -134,38 +147,98 @@ const SOURCES = {
   },
 };
 
+// One normalization for every free-text status field the user can pick or
+// type: upper case, with spaces, hyphens and underscores removed. "I-140",
+// "i 140", "I_140" and "I140" are therefore one saved value. The applicant
+// step (Green card stage) and the card-holder types (Permanent resident
+// stage) are the same field, so they must be read the same way. Same idea as
+// visitorAdmissionClass in lib/extension.ts.
+export function normalizeStatusCode(value: string | null | undefined): string {
+  return String(value ?? "").trim().toUpperCase().replace(/[\s_\-\u2010-\u2015]+/g, "");
+}
+
 // Only an explicit saved category selects category-specific references.
 function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" | "unconfirmed" {
-  return profile.statusSubtype === "CARD_2_YEAR" ? "conditional" : profile.statusSubtype === "CARD_10_YEAR" ? "regular" : "unconfirmed";
+  const status = normalizeStatusCode(profile.statusSubtype);
+  return status === "CARD2YEAR" ? "conditional" : status === "CARD10YEAR" ? "regular" : "unconfirmed";
 }
 
-// Suppress applicant-only Visa Bulletin / Priority date prompts when saved profile
-// fields unambiguously indicate the person already holds a Green Card (Form I-551
-// dates or an explicit LPR/card-holder subtype).
-function hasExistingGreenCard(profile: ImmigrationProfile): boolean {
-  if (profile.greenCardSince || profile.greenCardExpirationDate) return true;
-  const subtype = String(profile.statusSubtype ?? "").trim().toUpperCase().replace(/[\s-]+/g, "_");
-  return [
-    "CARD_2_YEAR",
-    "CARD_10_YEAR",
-    "LPR",
-    "PERMANENT_RESIDENT",
-    "GREEN_CARD_HOLDER",
-    "CONDITIONAL_LPR",
-    "CONDITIONAL_RESIDENT",
-  ].includes(subtype);
+// Applicant steps offered by the Green card stage ("Current step" select).
+const APPLICANT_STEPS = new Set(["PERM", "I140", "I485", "CONSULAR"]);
+
+// Saved status values that describe someone who already holds a green card.
+const HOLDER_STATUS_TYPES = new Set([
+  "CARD2YEAR",
+  "CARD10YEAR",
+  "LPR",
+  "PERMANENTRESIDENT",
+  "GREENCARDHOLDER",
+  "CONDITIONALLPR",
+  "CONDITIONALRESIDENT",
+]);
+
+// Plain-language names for those saved values, so the note never shows a raw
+// code. Same wording the profile form uses in its dropdowns.
+const HOLDER_STATUS_LABELS: Record<string, string> = {
+  CARD2YEAR: "2-year conditional card",
+  CARD10YEAR: "10-year card",
+  LPR: "Permanent resident",
+  PERMANENTRESIDENT: "Permanent resident",
+  GREENCARDHOLDER: "Green card holder",
+  CONDITIONALLPR: "Conditional permanent resident",
+  CONDITIONALRESIDENT: "Conditional resident",
+};
+
+// Stages whose profile form collects a visa expiration date ("Visa expires").
+// A saved visa date on any other stage is a leftover field, not a live input.
+const VISA_EXPIRATION_STAGES = new Set(["H1B", "VISITOR"]);
+
+export type GreenCardPromptDecision = {
+  // True when the applicant-only Visa Bulletin / priority-date prompt is hidden.
+  suppressed: boolean;
+  // Plain-language reason, shown only when something was suppressed.
+  reason: string;
+};
+
+// Decide whether the applicant-only Visa Bulletin / priority-date prompt is
+// suppressed for a Green card process profile (fix round 2026-12-13).
+//
+// Priority order, conservative by design:
+//  1. An explicit applicant step (PERM / I-140 / I-485 / consular) always wins.
+//     Residual card dates left over from an earlier stage never hide it.
+//  2. A green-card "resident since" date in the future is not proof of a card
+//     that already exists, so it never suppresses the prompt either.
+//  3. Only clear evidence suppresses: an explicit card-holder status, or a
+//     resident-since date that is today or earlier.
+//  4. A lone card expiration date (no resident-since date, no status) is a
+//     leftover field, not proof of the current stage, so it does not suppress.
+// Nothing here reads a case description, and no legal conclusion is drawn.
+export function greenCardApplicantPrompt(profile: ImmigrationProfile, today: string): GreenCardPromptDecision {
+  const status = normalizeStatusCode(profile.statusSubtype);
+  if (APPLICANT_STEPS.has(status)) return { suppressed: false, reason: "" };
+  const since = profile.greenCardSince;
+  if (since && since > today) return { suppressed: false, reason: "" };
+  if (HOLDER_STATUS_TYPES.has(status)) {
+    return { suppressed: true, reason: `Saved status: ${HOLDER_STATUS_LABELS[status] ?? profile.statusSubtype.trim()}` };
+  }
+  if (since) {
+    return { suppressed: true, reason: `Saved resident since date: ${formatDate(since)}` };
+  }
+  return { suppressed: false, reason: "" };
 }
 
-export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = [], options: { hasSavedCases?: boolean } = {}): PlanResult {
+export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = [], options: { hasSavedCases?: boolean; today?: string } = {}): PlanResult {
   const completed = new Set(completedKeys);
   const items: PlanItem[] = [];
   const missingFields: string[] = [];
+  // The plan's "today". Callers may inject it; otherwise it is the server date.
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
 
   const add = (item: Omit<PlanItem, "completed" | "opensAt"> & { leadMonths?: number }) => {
     const { leadMonths, ...rest } = item;
     const id = `${item.id}:${item.dueDate ?? "review"}`;
     const opensAt = item.dueDate ? addMonths(item.dueDate, -(leadMonths ?? 0)) : null;
-    items.push({ ...rest, id, opensAt, completed: completed.has(id) });
+    items.push({ ...rest, id, opensAt, completed: item.severity === "info" ? false : completed.has(id) });
   };
 
   if (profile.lifecycleStage === "F1") {
@@ -250,7 +323,24 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
   }
 
   if (profile.lifecycleStage === "GREEN_CARD") {
-    if (!hasExistingGreenCard(profile)) {
+    const applicantPrompt = greenCardApplicantPrompt(profile, today);
+    if (applicantPrompt.suppressed) {
+      // Never suppress silently: show a visible, dateless note explaining why
+      // the applicant prompt is missing and how to correct the record. It is an
+      // informational note, not an action, so it is never counted as an open
+      // action and never exported to the calendar.
+      add({
+        id: "green-card-holder-note",
+        title: "The Visa Bulletin review is not shown for this profile",
+        description: "This profile already records a green card, so the applicant-only Visa Bulletin and priority-date prompt is not shown. If that is wrong, check the stage and the dates you saved: pick the Green card stage and your Current step if you are still applying, or pick the Permanent resident stage and enter the card dates there (Resident since, Green Card expires).",
+        dueDate: null,
+        severity: "info",
+        confidence: "needs-review",
+        basis: [applicantPrompt.reason, "Informational note about the record you saved; it is not an action and not a legal conclusion."],
+        source: null,
+        sourceNote: "No official page is cited: this note reflects the stage and dates saved in this profile. Check them against your own documents.",
+      });
+    } else {
       if (!profile.priorityDate) missingFields.push("Priority date");
       add({
         id: "gc-visa-bulletin",
@@ -326,10 +416,11 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     });
   }
 
-  if (profile.visaExpirationDate) {
+  if (profile.visaExpirationDate && VISA_EXPIRATION_STAGES.has(profile.lifecycleStage)) {
     // Dateless informational item: intentionally excluded from calendar export
     // so a visa's entry-travel validity date is never presented as a legal stay
-    // deadline or filing due date.
+    // deadline or filing due date. Only the stages whose form collects "Visa
+    // expires" show it; on other stages a saved date is a leftover field.
     add({
       id: "visa-expiration-info",
       title: "Visa expiration is for travel to a port of entry, not authorized stay",
@@ -364,7 +455,6 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
   // then dateless ongoing), by due date inside each segment; completed last.
   // A far-future item can no longer outrank a near one just because its due
   // date is earlier than another item's window (UX audit spec A).
-  const today = new Date().toISOString().slice(0, 10);
   const rank: Record<PlanSegment, number> = { attention: 0, coming: 1, later: 2, ongoing: 3 };
   items.sort((a, b) => {
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
@@ -386,13 +476,20 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
   };
   const coverage = "Beta";
 
+  // "Open actions" counts the actions a person can still act on: every plan
+  // item that is not completed and not informational. Informational notes
+  // (severity "info", e.g. the visa-expiration note or the green-card holder
+  // note) are visible in the plan but are never counted as open actions, and
+  // completed items stay excluded.
+  const openActions = countOpenActions(items);
+
   return {
     generatedAt: new Date().toISOString(),
     stageLabel: labels[profile.lifecycleStage],
     coverage,
     summary: missingFields.length
       ? `${missingFields.length} item${missingFields.length === 1 ? " is" : "s are"} needed to complete your timeline.`
-      : `${items.filter((item) => !item.completed).length} open action${items.filter((item) => !item.completed).length === 1 ? "" : "s"} calculated from your saved profile.`,
+      : `${openActions} open action${openActions === 1 ? "" : "s"} calculated from your saved profile.`,
     items,
     missingFields,
   };
