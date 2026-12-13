@@ -159,20 +159,36 @@ const multiLine = (value: string) => cleanPastedText(value).replace(/\n{3,}/g, "
 // (tracking numbers, referral IDs, I-94 numbers) and year ranges are kept.
 
 const CODE_WORDS = "verification|one-?time|security|authentication|access|log-?in|sign-?in|backup|recovery|two-?factor|2-?factor|two-?step|2-?step|confirmation";
+// The label grammar shared by every rule. After a label word may come, in any
+// order and any mix: qualifier words ("Code", "Backup Code", "Number", "No."),
+// required-field stars, a short parenthetical or bracketed qualifier
+// ("(required)", "[if any]", "(12 chars)") and separators (":", "#", "=",
+// ">", "-"; "." only after a word, as in "No."), so "2FA Backup Code:", "Password: (required)", "Password
+// [required]:" and "Account No.:" all read as a label. Each step consumes at
+// least one character and the alternatives start differently, so matching is
+// linear and bounded.
+const QUALIFIER_WORDS = `numbers?|no|codes?|pass ?codes?|pins?|${CODE_WORDS}|required|optional|if any|new|current`;
+const QUALIFIER = `(?:${QUALIFIER_WORDS})\\b\\.?|\\([^()\\n]{0,40}\\)|\\[[^\\[\\]\\n]{0,40}\\]|[:#=>*-]`;
+const QUALIFIERS = `(?: ?(?:${QUALIFIER})){0,10}`;
 type LineRule = { type: SensitiveType; rule: RegExp; weakWrap?: boolean };
 const DROP_LINE: LineRule[] = [
-  { type: "password", rule: /\b(pass ?words?|passcodes?|pwd)\b/i },
+  { type: "password", rule: /\b(pass ?words?|pass ?phrases?|passcodes?|pwd)\b/i },
   { type: "code", rule: new RegExp(`\\b(${CODE_WORDS}) ?(pass)?codes?\\b|\\b(otp|2fa|mfa|totp)\\b`, "i") },
+  // A PIN label: in capitals anywhere ("PIN", "PIN:"); "Pin"/"pin" only with
+  // a separator ("pin: 4829"), so "pin your notice to the fridge" is prose.
+  { type: "code", rule: /\bPINs?\b|\b[Pp]ins?(?: ?(?:[Nn]umber|[Cc]ode))? ?[:#=]/ },
   // A line holding nothing but a 6-8 digit code, optionally split in two
-  // groups; a year range ("2025-2026") is not a code.
-  { type: "code", rule: /^\d{6,8}$|^(?!(?:19|20)\d\d-(?:19|20)\d\d$)\d{3,4}[- ]\d{3,4}$/ },
-  { type: "a-number", rule: /\bA-(number|no\b\.?|#)|\bAlien (Registration )?(Number|No\b)|\bUSCIS (Online )?Account (Number|No\b)/i },
+  // groups; a year range ("2025-2026", "2025 2026") is not a code.
+  { type: "code", rule: /^\d{6,8}$|^(?!(?:19|20)\d\d[- ](?:19|20)\d\d$)\d{3,4}[- ]\d{3,4}$/ },
+  { type: "a-number", rule: /\bA-(number|no\b\.?|#)|\bAlien (Registration )?(Number|No\b\.?)|\bUSCIS (Online )?Account (Number|No\b\.?)/i },
   // Case-sensitive on purpose: "a number of notices" is ordinary prose. A
   // single "A" ending a line ("Schedule A") is not joined with the next line
-  // unless a value follows (weakWrap).
-  { type: "a-number", rule: /\bA ?Number\b|\bA ?(No\.?|#) ?[:#=-]{0,2} ?(?=\d|$)|\bA#/, weakWrap: true },
-  // Any case, with a 7+ digit value: "a no. 12345678", "A No. - 12345678".
-  { type: "a-number", rule: /\bA ?(?:No\.?|#) ?[:#=-]{0,2} ?\d{7}/i },
+  // unless a value follows (weakWrap). Qualifiers between the label and the
+  // value ("A No. *: 12345678", "A No. (if any): 12345678") still count.
+  { type: "a-number", rule: new RegExp(`\\bA ?Number\\b|\\bA ?(?:No\\.?|#)${QUALIFIERS} ?(?=\\d|$)|\\bA#`), weakWrap: true },
+  // Any case, with a 7+ digit value, plain or grouped: "a no. 12345678",
+  // "A No. - 12345678", "a no. 12-345-678".
+  { type: "a-number", rule: new RegExp(`\\bA ?(?:No\\.?|#)${QUALIFIERS} ?(?:\\d{7}|\\d{1,3}[- ]\\d{3}[- ]\\d{3}|\\d{4}[- ]\\d{4})`, "i") },
   // A Social Security label, not a mention: "Social Security card" and
   // "Social Security Administration" are ordinary prose.
   { type: "ssn", rule: /\b(?:SSN|Social Security (?:numbers?|no\b\.?|#))(?= ?(?:[:#=]|is\b|-? ?\d|$|\*|\())|\bSocial Security ?[:#=]/i },
@@ -186,8 +202,9 @@ const REDACT: Array<[SensitiveType, RegExp]> = [
   // reference plus a date, not an SSN.
   ["ssn", /(?<![\d-]|\d[-. ])\d{3}[-.]\d{2}[-.]\d{4}(?![\d-]|[-. ]\d)|(?<![\d.-]|\d[-. ])\d{3} (?!(?:0[1-9]|1[0-2]) (?:19|20)\d\d(?!\d))\d{2} \d{4}(?![\d-]|[-. ]\d)/g],
   // A-Numbers: capital A + 7-9 digits, plain or grouped, after an optional
-  // "#", ":", "-" or space; lowercase only when attached ("a123456789").
-  ["a-number", /\bA(?:[#:-] ?| [#:-]? ?)?(?:\d{7,9}|\d{1,3}[- ]\d{3}[- ]\d{3})(?!\d)|\bA-\d{4}-\d{4}(?!\d)|\ba[#-]?\d{7,9}(?!\d)/g],
+  // "#", ":", "-" or space; lowercase only when attached ("a123456789") or
+  // hyphen-grouped ("a-123-456-789", "a-1234-5678").
+  ["a-number", /\bA(?:[#:-] ?| [#:-]? ?)?(?:\d{7,9}|\d{1,3}[- ]\d{3}[- ]\d{3})(?!\d)|\bA-\d{4}-\d{4}(?!\d)|\ba[#-]?\d{7,9}(?!\d)|\ba-(?:\d{1,3}-\d{3}-\d{3}|\d{4}-\d{4})(?!\d)/g],
   // A standalone 9-digit number, plain or 3-3-3 grouped. Digits attached to
   // letters (RA123456789US, T1B123456789MSC, 123456789A1) or inside a longer
   // grouped number are part of another identifier and are kept.
@@ -195,44 +212,62 @@ const REDACT: Array<[SensitiveType, RegExp]> = [
 ];
 export const REMOVED = "[removed]";
 
-// After a label: optional "Number"/"No.", required-field marks and short
-// parenthetical qualifiers ("Password (required):", "Code (OAC) *:").
-const LABEL_REST = /^(?: ?(?:numbers?|no\.?))?(?: ?(?:\*|\([^()\n]{0,40}\))){0,3}[ :#=>*-]{0,8}$/i;
+// Nothing but label grammar after the label word ("Password (required):",
+// "2FA Backup Code:", "Account No.:", "Password: [required]").
+const LABEL_REST = new RegExp(`^${QUALIFIERS} ?$`, "i");
 // After a label wrapped across two lines: a value with a digit right after it
 // ("code is 482913.", "Number: 12345678").
 const VALUE_REST = /^(?: ?(?:numbers?|no\.?))? ?(?:(?:is|was|[:#=-]) ?){0,3}(?=[^\s]*\d)[^\s]{4,}/i;
 
-type Drop = { type: SensitiveType; labelOnly: boolean; separated: boolean; rest: string; weakWrap: boolean };
+// label: the dropped line reads as a form label or field (not prose), so the
+// line after it may hold the value. labelOnly: nothing but label grammar
+// follows the label word. separated: labelOnly with a ":", "#", "=", ">" or
+// "*", which always takes the next line.
+type Drop = { type: SensitiveType; label: boolean; labelOnly: boolean; separated: boolean; rest: string; weakWrap: boolean };
 function dropRule(line: string): Drop | null {
   for (const { type, rule, weakWrap } of DROP_LINE) {
     const match = rule.exec(line);
     if (match) {
-      // A dropped label line with nothing after the label ("Password:",
-      // "Online Access Code (OAC) *") means the value sits on the next line
-      // (copied <dt>/<dd> or form layouts). A line that only mentions a label
-      // mid-text ("Never share your password with anyone.") keeps the next
-      // line. A bare code line is not a label.
+      // A dropped label line ("Password:", "Online Access Code (OAC) *",
+      // "2FA Code", "PIN: 4829") may have its value on the next line (copied
+      // <dt>/<dd> or form layouts). A sentence that only mentions a label
+      // ("Never share your password with anyone.") keeps the next line. A
+      // bare code line is not a label.
       const rest = line.slice(match.index + match[0].length);
-      const labelOnly = /\p{L}/u.test(match[0]) && LABEL_REST.test(rest);
-      return { type, labelOnly, separated: labelOnly && /[:#=>*]/.test(match[0] + rest), rest, weakWrap: !!weakWrap };
+      const lettered = /\p{L}/u.test(match[0]);
+      const labelOnly = lettered && LABEL_REST.test(rest);
+      const separated = labelOnly && /[:#=>*]/.test(match[0] + rest);
+      return { type, label: lettered && (separated || !isSentence(line)), labelOnly, separated, rest, weakWrap: !!weakWrap };
     }
   }
   return null;
 }
 
-// "Case Was Received", "Response To USCIS' Request For Evidence Was Received".
-const TITLE_SMALL = new Set(["a", "an", "the", "and", "or", "of", "to", "for", "on", "in", "at", "by", "with", "from"]);
-const isTitleLine = (line: string) => {
+// Clearly a status headline: "Case Was Received", "Response To USCIS'
+// Request For Evidence Was Received", "Sign Out". Two to twenty words made of
+// letters only (apostrophes and inner hyphens allowed), the first one
+// capitalised, at least one with lowercase letters. A digit, a symbol or an
+// all-capitals run ("ZX81 QQ 1234", "ABCD EFGH", "K7M9 P2Q4") is not.
+const HEADLINE_WORD = /^[A-Za-z]+(?:-[A-Za-z]+)*(?:'s?)?$/;
+const isClearHeadline = (line: string) => {
   const words = line.split(" ");
-  return words.length > 1 && words.length <= 20 && words.every((word, index) => /^[A-Z0-9("']/.test(word) || (index > 0 && TITLE_SMALL.has(word)));
+  return words.length > 1 && words.length <= 20 && /^[A-Z]/.test(words[0])
+    && words.every((word) => HEADLINE_WORD.test(word)) && words.some((word) => /[a-z]{2}/.test(word));
 };
+// Clearly a status sentence: the dated opening ("On March 5, 2026, ..."), a
+// long line, or four or more words ending like a sentence. "hunter2-Secret!"
+// and "My Secret 2026!" are not.
+const isClearSentence = (line: string) =>
+  line.length > 150 || /^(on|as of)\s/i.test(line) || (line.split(" ").length >= 4 && isSentence(line));
 
-// Whether a label with no ":"/"*"/"#" after it ("Change Password", "Online
-// Access Code") takes the next line as its value. A single token or other
-// short text does; a status headline or a sentence does not, so a copied
-// "Reset Password" link does not swallow "Case Was Received".
+// Whether a dropped label line takes the next line as its value. After a
+// separator it always does. Otherwise ("Change Password", "Online Access
+// Code", "2FA Code", "Password: hunter2") the next line goes too unless it is
+// clearly a status headline or sentence, so a copied "Reset Password" link
+// keeps "Case Was Received" but "ZX81 QQ 1234" is removed. A sentence that
+// mentions a label never takes the next line.
 const takesValue = (drop: Drop, next: string) =>
-  drop.separated || !next.includes(" ") || !(isTitleLine(next) || isSentence(next));
+  drop.separated || (drop.label && !(isClearHeadline(next) || isClearSentence(next)));
 
 function redact(line: string, found: Set<SensitiveType>): string {
   let out = line;
@@ -269,13 +304,27 @@ function screenLines(lines: string[], found: Set<SensitiveType>): Array<string |
     if (out[i] === null) {
       // Already removed as the value of the label above. If it is itself a
       // label ("Old Password:" / "New Password:" / value), the chain goes on.
-      if (drop?.labelOnly) dropValue(drop, i);
+      if (drop) {
+        if (drop.label) dropValue(drop, i);
+        continue;
+      }
+      // It may also be the first half of a wrapped label ("A-Number:" /
+      // "Online Access" / "Code:" / value).
+      const nextIndex = nextOf[i];
+      if (nextIndex !== -1 && out[nextIndex] !== null && !dropRule(views[nextIndex])) {
+        const joined = dropRule(`${view.split(" ").slice(-3).join(" ")} ${views[nextIndex].split(" ").slice(0, 3).join(" ")}`);
+        if (joined?.labelOnly && views[nextIndex].split(" ").length <= 3) {
+          found.add(joined.type);
+          out[nextIndex] = null;
+          dropValue(joined, nextIndex);
+        }
+      }
       continue;
     }
     if (drop) {
       found.add(drop.type);
       out[i] = null;
-      if (drop.labelOnly) dropValue(drop, i);
+      if (drop.label) dropValue(drop, i);
       continue;
     }
     // A multi-word label wrapped across lines ("Your verification" / "code is ...").
@@ -315,16 +364,21 @@ export function findSensitive(text: string): SensitiveType[] {
 
 // Three letters and ten digits as printed on notices: contiguous
 // (EAC2112350001), grouped 2-3-5 (EAC-21-123-50001, EAC 21 123 50001), or a
-// known service-center prefix with one separator (EAC-2112350001). A word
+// known service-center prefix in any case ("eac 21 123 50001") or with one
+// separator (EAC-2112350001), or an asylum-office Z prefix with one separator
+// (ZLA-2112350001). A word
 // before a phone or tracking number ("TTY 8007671833", "was 1234567890") or
 // letters/digits continuing the token ("ref1234567890abc") are not receipts.
 // Runs on screeningText, so Unicode dashes and full-width forms are folded.
 const RECEIPT_CORE = "([A-Z]{3})[- ]?(\\d{2})[- ]?(\\d{3})[- ]?(\\d{5})";
 const CENTERS = "EAC|WAC|LIN|SRC|NBC|MSC|IOE|YSC|NSC|TSC|VSC|CSC";
+// Asylum-office receipts start with Z and two capitals (ZLA, ZNY, ZSF).
 const RECEIPTS = [
   /\b[A-Za-z]{3}\d{10}(?![A-Za-z\d])/g,
   /\b[A-Z]{3}[- ]?\d{2}[- ]\d{3}[- ]\d{5}(?![A-Za-z\d])/g,
+  new RegExp(`\\b(?:${CENTERS})[- ]?\\d{2}[- ]\\d{3}[- ]\\d{5}(?![A-Za-z\\d])`, "gi"),
   new RegExp(`\\b(?:${CENTERS})[- ]\\d{10}(?![A-Za-z\\d])`, "gi"),
+  /\bZ[A-Z]{2}[- ]\d{10}(?![A-Za-z\d])/g,
 ];
 export function receiptsIn(text: string): string[] {
   const view = screeningText(text);

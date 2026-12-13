@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import worker from "../dist/server/index.js";
 import { sqliteD1 } from "./helpers/sqlite-d1.mjs";
+import { importTs } from "./helpers/ts-module.mjs";
 
 // Built Worker against real in-memory SQLite with the production migrations
 // (same approach as agent-mcp.test.mjs). Synthetic owners and receipts only.
@@ -181,6 +182,68 @@ test("pasted case status: server boundary, storage shape, scoping and unchanged 
       assert.equal(saved.statusSource, "user-pasted");
       const [latest] = await events(a, mine.id);
       assert.equal(latest.statusText, `Case Was Received\nStatus date: 2026-03-05\n${body}`, body);
+    }
+  });
+
+  await t.test("third fix round: r3 labelled secrets refused; what the parser offers never stores them; prose saved as pasted", async () => {
+    const { parsePastedStatus } = await importTs("lib/case-paste.ts");
+    const DATED = "On March 5, 2026, we received your case.";
+    const before = JSON.stringify(await all("SELECT * FROM case_status_events"));
+    const leaks = [
+      [`2FA Code:\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`OTP Code:\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`MFA Code:\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`2FA Backup Code:\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`2FA Verification Code:\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`Online Access Code\nZX81 QQ 1234\n${DATED}`, "ZX81"],
+      [`Backup Code\nABCD 1234 EFGH 5678\n${DATED}`, "EFGH"],
+      [`Recovery Code\nK7M9 P2Q4\n${DATED}`, "K7M9"],
+      ["USCIS Online Account No.:\n0000-1234-5678", "0000-1234-5678"],
+      [`USCIS Online Account No.:\nA-SECRET-77\n${DATED}`, "SECRET"],
+      ["Alien Registration No.:\n000012345678", "000012345678"],
+      [`A No. *: 12345678\n${DATED}`, "12345678"],
+      [`A No. (if any): 12345678\n${DATED}`, "12345678"],
+      [`Password: (required)\nhunter2-Secret!\n${DATED}`, "hunter2"],
+      [`Online Access Code: (12 chars)\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`Password [required]:\nhunter2-Secret!\n${DATED}`, "hunter2"],
+      ["On March 5, 2026, we noted a-1234-5678.", "a-1234-5678"],
+      ["On March 5, 2026, we noted a-123-456-789.", "a-123-456-789"],
+      ["On March 5, 2026, we noted a no. 12-345-678.", "12-345-678"],
+      ["Passphrase: hunter2-Secret!", "hunter2"],
+      ["PIN: 482913", "482913"],
+      [`A-Number:\nOnline Access\nCode:\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+    ];
+    for (const [body, secret] of leaks) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: "Case Was Received", body } });
+      assert.equal(response.status, 400, body);
+      assert.ok(!(await response.text()).includes(secret));
+    }
+    for (const receipt of ["ioe-09-000-00002", "eac-21-123-50001", "eac 21 123 50001", "ZLA-2112350001"]) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: "Case Was Received", body: `On March 5, 2026, we received ${receipt}.` } });
+      assert.equal(response.status, 400, receipt);
+    }
+    assert.equal(JSON.stringify(await all("SELECT * FROM case_status_events")), before, "nothing stored by refused requests");
+    // End to end: whatever the parser offers for a leaking paste never stores
+    // the secret (only rows written from here on are checked).
+    const { mark } = await one("SELECT COALESCE(MAX(rowid), 0) AS mark FROM case_status_events");
+    for (const [body, secret] of leaks) {
+      const out = parsePastedStatus(`Case Was Received\n${body}`, R);
+      if (!out.headline) continue;
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: out.headline, date: out.date, body: out.body } });
+      assert.ok([200, 400].includes(response.status), body);
+      assert.ok(!JSON.stringify(await all("SELECT * FROM case_status_events WHERE rowid > ?", mark)).includes(secret), body);
+      assert.ok(!JSON.stringify(await all("SELECT status_text FROM tracked_cases WHERE id = ?", mine.id)).includes(secret), body);
+    }
+    for (const [headline, body] of [
+      ["Case Was Received", "On March 5, 2026, we received your case for the 2025 2026 school year."],
+      ["Case Was Approved", "On March 5, 2026, we approved your Form I-485. A number of notices may follow."],
+      ["Case Was Received", "On March 5, 2026, we received your case. Pin this notice somewhere safe."],
+      ["Card Was Mailed To Me", "On March 5, 2026, we mailed your card, tracking 9400 111 222 333 4444."],
+    ]) {
+      const saved = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline, date: "2026-03-05", body } })).case;
+      assert.equal(saved.statusSource, "user-pasted");
+      const [latest] = await events(a, mine.id);
+      assert.equal(latest.statusText, `${headline}\nStatus date: 2026-03-05\n${body}`, body);
     }
   });
 
