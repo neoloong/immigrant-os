@@ -7,12 +7,9 @@
 // - source relevance: no item may carry an unrelated official link.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
-import ts from "typescript";
 
-const source = await readFile(new URL("../lib/rules.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { buildPlan, segmentPlan, itemSources } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+import { importTs } from "./helpers/ts-module.mjs";
+const { buildPlan, segmentPlan, itemSources } = await importTs("lib/rules.ts");
 
 const TODAY = "2026-11-29";
 const byPrefix = (items, prefix) => items.find((item) => item.id.startsWith(prefix));

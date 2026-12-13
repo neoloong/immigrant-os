@@ -3,7 +3,7 @@
 // Pure, dependency-free date and checklist logic so it can be unit tested by
 // transpiling this single file. Compliance boundary: this module only
 // (1) computes dates from dates the user entered, and (2) lists checklist
-// items that mirror the structure of a real, previously filed I-539 B-2 case.
+// source-based preparation topics; not a complete filing checklist.
 // It makes no eligibility determination and gives no legal advice. Every
 // timing note cites an official USCIS source. No filing fee is stated as fact.
 
@@ -19,12 +19,16 @@ export const I539_SOURCES = {
     url: "https://www.uscis.gov/i-539",
   },
   instructions: {
-    label: "USCIS: Form I-539 Instructions",
+    label: "USCIS: Form I-539 Instructions (08/28/24 timing reference; verify current edition)",
     url: "https://www.uscis.gov/sites/default/files/document/forms/i-539instr.pdf",
+  },
+  receipt: {
+    label: "8 CFR 103.2(a)(7): Receipt and rejection",
+    url: "https://www.ecfr.gov/current/title-8/section-103.2#p-103.2(a)(7)",
   },
   extendStay: {
     label: "USCIS: Extend Your Stay",
-    url: "https://www.uscis.gov/visit-the-united-states/extend-your-stay",
+    url: "https://www.uscis.gov/visit-united-states/extend-your-stay",
   },
   fileOnline: {
     label: "USCIS: File Online",
@@ -35,14 +39,32 @@ export const I539_SOURCES = {
 const cite = (base: ExtensionSource, section?: string): ExtensionSource =>
   section ? { ...base, section } : { ...base };
 
-export const DRAFT_LABEL = "Draft — review carefully before use. This is not legal advice.";
+export const DRAFT_LABEL = "User-entered dates and app-generated planning references only. Not legal advice, a legal deadline determination, or an eligibility determination. Checklist completion does not establish filing readiness.";
+export const TIMING_NOTE = "USCIS generally requires an extension request before the current authorized stay expires. A mailed application generally must be received at the designated filing location; mailing it is not enough. A rejected request does not retain its filing date. Do not assume weekends or holidays extend your applicable deadline. If the date is near or has passed, consult an immigration attorney or accredited representative promptly.";
+
+export function visitorAdmissionClass(value: string | null | undefined): "B1" | "B2" | "WT" | "WB" | "unconfirmed" {
+  const key = String(value ?? "").toUpperCase().replace(/[\s_\-/\u2010-\u2015]/g, "");
+  if (key === "WTWB" || key === "WBWT") return "WT";
+  return key === "B1" || key === "B2" || key === "WT" || key === "WB" ? key : "unconfirmed";
+}
+export function visitorGateMessage(value: string | null | undefined, zh = false): string {
+  const cls = visitorAdmissionClass(value);
+  if (cls === "WT" || cls === "WB") return zh
+    ? "免签计划（WT/WB）入境者不能用 I-539 延期停留。本工具不适用；请咨询移民律师或经认可的代表。"
+    : "Visa Waiver Program (WT/WB) entrants cannot use Form I-539 to extend their stay. This helper is unavailable; consult an immigration attorney or accredited representative.";
+  return zh ? "请先核对现行 I-94 及之后 USCIS 通知上的入境类别，并在档案中确认 B-1 或 B-2；签证类别不等于入境类别。"
+    : "First verify the admission class on your current I-94 and any later USCIS notices, then confirm B-1 or B-2 in your profile. A visa category is not an admission class.";
+}
+export function confirmedVisitor(value: string | null | undefined) {
+  return ["B1", "B2"].includes(visitorAdmissionClass(value));
+}
 
 export const FEE_NOTE =
-  "Check the current filing fee on the USCIS Form I-539 page before you submit. This app does not state the fee.";
+  "Check the currently accepted form edition, filing location, fee and payment method on the USCIS Form I-539 page before you submit. This app does not state a fee or address.";
 
 export const RECOMMENDED_LEAD_DAYS = 45;
 export const EARLIEST_SUGGESTED_LEAD_MONTHS = 6;
-export const DEFAULT_REQUESTED_MONTHS = 6;
+
 
 // ---------------------------------------------------------------------------
 // Dates (ISO yyyy-mm-dd, interpreted as calendar dates in UTC)
@@ -84,9 +106,6 @@ export function daysBetween(from: string, to: string) {
   return Math.round((toDate(to).getTime() - toDate(from).getTime()) / 86_400_000);
 }
 
-export function defaultRequestedUntil(i94ExpirationDate: string) {
-  return addMonths(i94ExpirationDate, DEFAULT_REQUESTED_MONTHS);
-}
 
 // Input validation only (an extension request date must come after the
 // current I-94 date). This is not a judgment about what USCIS may grant.
@@ -124,7 +143,8 @@ export type ExtensionTimeline = {
   recommendedFileByDate: string;
   deadlineDate: string;
   requestedUntilDate: string;
-  requestedUntilIsDefault: boolean;
+  dateBasis: "user-entered dates and app planning references";
+  todayBasis: "client-local" | "server-UTC";
   // True when a saved requested-until date was ignored because it is not after
   // the current I-94 date (for example, left over from an earlier round).
   savedRequestedUntilIgnored: boolean;
@@ -136,9 +156,11 @@ export type ExtensionTimeline = {
 export function buildExtensionTimeline(
   i94ExpirationDate: string,
   savedRequestedUntil?: string | null,
-  today: string = iso(new Date()),
+  today?: string,
 ): ExtensionTimeline {
   toDate(i94ExpirationDate);
+  const todayBasis = today ? "client-local" : "server-UTC";
+  today = today ?? iso(new Date());
   toDate(today);
 
   const earliestSuggestedFileDate = addMonths(i94ExpirationDate, -EARLIEST_SUGGESTED_LEAD_MONTHS);
@@ -146,7 +168,7 @@ export function buildExtensionTimeline(
   const deadlineDate = i94ExpirationDate;
 
   const savedUsable = isIsoDate(savedRequestedUntil) && savedRequestedUntil > i94ExpirationDate;
-  const requestedUntilDate = savedUsable ? savedRequestedUntil : defaultRequestedUntil(i94ExpirationDate);
+  const requestedUntilDate = savedUsable ? savedRequestedUntil : "";
 
   let phase: ExtensionPhase;
   if (today > deadlineDate) phase = "after-i94-date";
@@ -158,7 +180,7 @@ export function buildExtensionTimeline(
   const dates: ExtensionDate[] = [
     {
       id: "earliest-suggested",
-      label: "Suggested window opens",
+      label: "Six-month suggestion reference (not a filing window)",
       date: earliestSuggestedFileDate,
       daysFromToday: daysBetween(today, earliestSuggestedFileDate),
       note: "6 months before your I-94 date. The I-539 instructions suggest filing \"generally not more than 6 months\" before your stay expires.",
@@ -166,30 +188,28 @@ export function buildExtensionTimeline(
     },
     {
       id: "recommended-file-by",
-      label: "Recommended file-by date",
+      label: "45-day suggestion reference (not a deadline)",
       date: recommendedFileByDate,
       daysFromToday: daysBetween(today, recommendedFileByDate),
-      note: "45 days before your I-94 date. USCIS recommends applying to extend your stay at least 45 days before your authorized stay expires.",
-      source: cite(I539_SOURCES.extendStay),
-    },
-    {
-      id: "deadline",
-      label: "I-94 admit-until date (file before this date)",
-      date: deadlineDate,
-      daysFromToday: daysBetween(today, deadlineDate),
-      note: "The date you entered from your I-94. The I-539 instructions state that you generally must submit your application before your current authorized stay expires.",
+      note: "45 days before your I-94 date. The I-539 instructions suggest filing at least 45 days before your stay expires; this computed reference is not a legal deadline.",
       source: cite(I539_SOURCES.instructions, timingSection),
     },
     {
-      id: "requested-until",
+      id: "deadline",
+      label: "I-94 admit-until date you entered — verify your records",
+      date: deadlineDate,
+      daysFromToday: daysBetween(today, deadlineDate),
+      note: `The date you entered from your I-94; verify against your current records. ${TIMING_NOTE}`,
+      source: cite(I539_SOURCES.instructions, timingSection),
+    },
+    ...(savedUsable ? [{
+      id: "requested-until" as const,
       label: "Requested-until date (your choice)",
       date: requestedUntilDate,
       daysFromToday: daysBetween(today, requestedUntilDate),
-      note: savedUsable
-        ? "The date you chose to request on Form I-539. USCIS decides whether and until when to approve any extension."
-        : "Defaults to 6 months after your I-94 date; change it to the date you intend to request. USCIS decides whether and until when to approve any extension.",
+      note: "The date you entered, not a recommendation or a departure plan. USCIS decides whether and until when to approve any extension.",
       source: cite(I539_SOURCES.form),
-    },
+    }] : []),
   ];
 
   return {
@@ -198,7 +218,8 @@ export function buildExtensionTimeline(
     recommendedFileByDate,
     deadlineDate,
     requestedUntilDate,
-    requestedUntilIsDefault: !savedUsable,
+    dateBasis: "user-entered dates and app planning references",
+    todayBasis,
     savedRequestedUntilIgnored: savedRequestedUntil != null && savedRequestedUntil !== "" && !savedUsable,
     today,
     phase,
@@ -207,7 +228,7 @@ export function buildExtensionTimeline(
 }
 
 // ---------------------------------------------------------------------------
-// Checklist (mirrors the structure of a real, approved 2024 online B-2 filing)
+// Checklist (source-based preparation overview, not a sufficiency assessment)
 // ---------------------------------------------------------------------------
 
 export type ChecklistGroup = "account" | "form" | "statement" | "documents" | "preparer" | "fee";
@@ -234,15 +255,9 @@ export type ExtensionChecklistItem = {
 
 type ChecklistTemplate = Omit<ExtensionChecklistItem, "id" | "completed">;
 
-const VISITOR_STATUS_LABELS: Record<string, string> = {
-  B1: "B-1 (visitor for business)",
-  B2: "B-2 (visitor for pleasure)",
-  "B1/B2": "B-1/B-2 visitor",
-};
-
 export function visitorStatusLabel(statusSubtype: string | null | undefined) {
-  const key = String(statusSubtype ?? "").toUpperCase().replace(/[\s-]/g, "");
-  return VISITOR_STATUS_LABELS[key] ?? "B-1/B-2 visitor (as shown on your I-94)";
+  const cls = visitorAdmissionClass(statusSubtype);
+  return cls === "B1" ? "B-1 (visitor for business)" : cls === "B2" ? "B-2 (visitor for pleasure)" : "Admission class not confirmed as B-1 or B-2";
 }
 
 export function checklistTemplate(input: {
@@ -252,17 +267,17 @@ export function checklistTemplate(input: {
 }): ChecklistTemplate[] {
   const status = visitorStatusLabel(input.statusSubtype);
   const i94 = input.i94ExpirationDate;
-  const until = input.requestedUntilDate;
+  const until = input.requestedUntilDate || "not entered";
   const instr = (section: string) => cite(I539_SOURCES.instructions, section);
 
   return [
     {
       itemId: "account-ready",
       group: "account",
-      title: "USCIS online account ready",
-      detail: "Sign in to the applicant's own USCIS online account and start Form I-539 there (paper filing is also described on the I-539 page).",
-      optional: false,
-      source: cite(I539_SOURCES.fileOnline),
+      title: "Check filing method (online is single-applicant only)",
+      detail: "Eligible individuals may file online without co-applicants, including through an authorized representative. Separate online applications are independent filings with separate fees. Check current eligibility; this worksheet does not recommend a method.",
+      optional: true,
+      source: { label: "USCIS: I-539 online eligibility", url: "https://www.uscis.gov/i539online" },
     },
     {
       itemId: "form-basis",
@@ -276,7 +291,7 @@ export function checklistTemplate(input: {
       itemId: "form-applicants",
       group: "form",
       title: "Applicants listed",
-      detail: "Confirm whether you are the only applicant. Each co-applicant (spouse or unmarried child under 21 in the same status) completes a separate Form I-539A.",
+      detail: "Online filing cannot include co-applicants. Eligible families applying together use paper Form I-539 with required I-539A forms. Sharing an app account does not establish eligibility to file together; check current instructions.",
       optional: false,
       source: instr("Who May File Form I-539? — Multiple Applicants"),
     },
@@ -309,22 +324,22 @@ export function checklistTemplate(input: {
       group: "documents",
       title: "Passport biographic page",
       detail: "Copy of the passport page showing your name, photo and passport validity.",
-      optional: false,
+      optional: true,
       source: cite(I539_SOURCES.form),
     },
     {
       itemId: "doc-visa",
       group: "documents",
       title: "Visa page",
-      detail: "Copy of the visa in your passport used for this entry.",
-      optional: false,
+      detail: "Reference item, not universally required: check current instructions for your category before including a visa-page copy.",
+      optional: true,
       source: cite(I539_SOURCES.form),
     },
     {
       itemId: "doc-i94",
       group: "documents",
       title: "Current I-94 record",
-      detail: `Your most recent I-94 showing the admit-until date you entered (${i94}). The B-1/B-2 instructions ask you to include Form I-94 for each person in the application.`,
+      detail: `Your most recent I-94 showing the admit-until date you entered (${i94}). Include any later USCIS-issued I-94. Official instructions and the evidence checklist differ on original/copy wording; confirm requirements for your filing method before sending an original paper record.`,
       optional: false,
       source: instr("B-1, Visitor for Business, or B-2, Visitor for Pleasure"),
     },
@@ -340,17 +355,32 @@ export function checklistTemplate(input: {
       itemId: "preparer",
       group: "preparer",
       title: "Preparer details (if someone helps you)",
-      detail: "If someone other than the applicant prepares the application, have the preparer's name, mailing address and contact details ready.",
-      optional: true,
+      detail: "Required if applicable: follow the current certification and signature instructions. If someone other than the applicant prepares the application, have the preparer's name, mailing address and contact details ready.",
+      optional: false,
       source: instr("Part 7. Contact Information, Declaration, and Signature of the Person Preparing this Application, if Other Than the Applicant"),
     },
     {
       itemId: "interpreter",
       group: "preparer",
       title: "Interpreter details (if used)",
-      detail: "If someone read the form and instructions to the applicant in another language, have the interpreter's name, contact details and language ready. The same person may act as both preparer and interpreter.",
-      optional: true,
+      detail: "Required if applicable: follow the current certification and signature instructions. If someone read the form and instructions to the applicant in another language, have the interpreter's name, contact details and language ready. The same person may act as both preparer and interpreter.",
+      optional: false,
       source: instr("Part 6. Interpreter's Contact Information, Certification, and Signature"),
+    },
+    {
+      itemId: "doc-financial-support", group: "documents", title: "Financial support evidence",
+      detail: "Review evidence showing how you will support yourself during the requested stay, such as financial records. Check the current instructions for your circumstances.",
+      optional: false, source: instr("B-1, Visitor for Business, or B-2, Visitor for Pleasure"),
+    },
+    {
+      itemId: "doc-temporary-stay", group: "documents", title: "Temporary stay and departure arrangements evidence",
+      detail: "Review records supporting why the stay is temporary and your departure arrangements. The older USCIS M-752 tips sheet gives a return ticket as an example, not a universal purchase requirement; current instructions control.",
+      optional: false, source: { label: "USCIS: older M-752 filing tips", url: "https://www.uscis.gov/sites/default/files/document/tips/m-752.pdf" },
+    },
+    {
+      itemId: "doc-translation", group: "documents", title: "English translations (required if applicable)",
+      detail: "For foreign-language documents, include a full English translation and certification that it is complete and accurate and that the translator is competent to translate from the original language into English.",
+      optional: false, source: instr("Translations"),
     },
     {
       itemId: "fee-check",
@@ -398,18 +428,18 @@ export type ExtensionProfileInput = {
 };
 
 export type ExtensionHelper =
-  | { available: false; reason: "not-visitor" | "missing-i94"; disclaimer: string; sources: ExtensionSource[] }
+  | { available: false; reason: "not-visitor" | "missing-i94" | "visa-waiver" | "unconfirmed-class"; message?: string; disclaimer: string; sources: ExtensionSource[] }
   | {
       available: true;
       disclaimer: string;
       feeNote: string;
       timeline: ExtensionTimeline;
       checklist: ExtensionChecklistItem[];
-      progress: { done: number; total: number; requiredDone: number; requiredTotal: number };
+      progress: { done: number; total: number; note: string };
       sources: ExtensionSource[];
     };
 
-const ALL_SOURCES: ExtensionSource[] = [I539_SOURCES.form, I539_SOURCES.instructions, I539_SOURCES.extendStay];
+const ALL_SOURCES: ExtensionSource[] = [I539_SOURCES.form, I539_SOURCES.instructions, I539_SOURCES.extendStay, I539_SOURCES.receipt];
 
 export function buildExtensionHelper(
   profile: ExtensionProfileInput,
@@ -418,6 +448,10 @@ export function buildExtensionHelper(
 ): ExtensionHelper {
   if (profile.lifecycleStage !== "VISITOR") {
     return { available: false, reason: "not-visitor", disclaimer: DRAFT_LABEL, sources: ALL_SOURCES };
+  }
+  if (!confirmedVisitor(profile.statusSubtype)) {
+    const cls = visitorAdmissionClass(profile.statusSubtype);
+    return { available: false, reason: cls === "WT" || cls === "WB" ? "visa-waiver" : "unconfirmed-class", message: visitorGateMessage(profile.statusSubtype), disclaimer: DRAFT_LABEL, sources: ALL_SOURCES };
   }
   if (!isIsoDate(profile.i94ExpirationDate)) {
     return { available: false, reason: "missing-i94", disclaimer: DRAFT_LABEL, sources: ALL_SOURCES };
@@ -431,7 +465,6 @@ export function buildExtensionHelper(
     },
     completedKeys,
   );
-  const required = checklist.filter((item) => !item.optional);
   return {
     available: true,
     disclaimer: DRAFT_LABEL,
@@ -441,8 +474,7 @@ export function buildExtensionHelper(
     progress: {
       done: checklist.filter((item) => item.completed).length,
       total: checklist.length,
-      requiredDone: required.filter((item) => item.completed).length,
-      requiredTotal: required.length,
+      note: "Worksheet items checked; not a complete list or a finding that an application is sufficient.",
     },
     sources: ALL_SOURCES,
   };
@@ -460,17 +492,16 @@ export type ExtensionCalendarEvent = {
   source: ExtensionSource;
 };
 
-const CALENDAR_NOTE = "Calendar reminder from your entered I-94 date only. Not legal advice or an eligibility determination.";
+const CALENDAR_NOTE = DRAFT_LABEL;
 
-// All-day events for the recommended file-by date (I-94 minus 45 days) and the
-// I-94 admit-until date (authorized stay ends). Only for VISITOR profiles with a
-// valid I-94 date; every other profile gets no extra events.
+// All-day planning references retain legacy event IDs for calendar stability.
+// Only confirmed B-1/B-2 profiles with a valid entered I-94 get these extras.
 export function extensionCalendarEvents(profile: ExtensionProfileInput): ExtensionCalendarEvent[] {
-  if (profile.lifecycleStage !== "VISITOR" || !isIsoDate(profile.i94ExpirationDate)) return [];
+  if (profile.lifecycleStage !== "VISITOR" || !confirmedVisitor(profile.statusSubtype) || !isIsoDate(profile.i94ExpirationDate)) return [];
   const timeline = buildExtensionTimeline(profile.i94ExpirationDate, null, profile.i94ExpirationDate);
   const titles: Partial<Record<ExtensionDate["id"], string>> = {
-    "recommended-file-by": "Form I-539: recommended file-by date (45 days before I-94 date)",
-    deadline: "Form I-539: I-94 admit-until date — authorized stay ends (file before this date)",
+    "recommended-file-by": "Form I-539: 45-day suggestion reference — not a deadline",
+    deadline: "Form I-539: entered I-94 date — verify current records",
   };
   return timeline.dates
     .filter((entry) => titles[entry.id])
@@ -478,7 +509,7 @@ export function extensionCalendarEvents(profile: ExtensionProfileInput): Extensi
       id: `i539-${entry.id}:${entry.date}`,
       dueDate: entry.date,
       title: titles[entry.id]!,
-      description: `${entry.note}\n${CALENDAR_NOTE}\nSource: ${entry.source.label}${entry.source.section ? ` — ${entry.source.section}` : ""}`,
+      description: `${entry.note}\n${CALENDAR_NOTE}\nReceipt and rejection: ${I539_SOURCES.receipt.url}\nSource: ${entry.source.label}${entry.source.section ? ` — ${entry.source.section}` : ""}`,
       source: entry.source,
     }));
 }

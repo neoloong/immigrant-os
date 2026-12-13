@@ -28,7 +28,7 @@ test("case card makes the official check primary and preserves API provenance", 
   const html = render("CaseCard", { ...base, item, docCount: 2 });
   assert.match(html, /<a class="primary" href="https:\/\/egov.uscis.gov\/casestatus\/mycasestatus.do\?appReceiptNum=IOE0123456789" target="_blank" rel="noreferrer"/);
   assert.match(html, /class="secondary">Record status/);
-  assert.match(html, /From USCIS/);
+  assert.match(html, /Legacy source label \(not live USCIS data\)/);
   assert.doesNotMatch(html, /Entered by you|Remove case|Copy receipt|Saved Dec/);
   assert.match(html, /id="case-case-test" tabindex="-1"/);
   assert.match(html, /More actions for IOE0123456789/);

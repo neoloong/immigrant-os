@@ -46,7 +46,8 @@ test("one-click connect: minted token self-checks over MCP, guide teaches the on
       assert.equal(profiles.result.isError, false);
       const cases = await (await rpc(minted.token, "tools/call", { name: "list_cases", arguments: {} })).json();
       assert.equal(cases.result.isError, false);
-      assert.deepEqual(cases.result.structuredContent, { cases: [] });
+      assert.deepEqual(cases.result.structuredContent.cases, []);
+      assert.match(cases.result.structuredContent.limitation, /legal deadline or eligibility determination/);
       // A read-scope token cannot write, even when the prompt asks nicely.
       const write = await (await rpc(minted.token, "tools/call", { name: "add_case", arguments: { receiptNumber: "IOE1234567890" } })).json();
       assert.ok(write.error?.code === -32003 || write.result?.isError === true, JSON.stringify(write));

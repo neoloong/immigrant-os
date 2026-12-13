@@ -1,3 +1,4 @@
+import { confirmedVisitor, visitorGateMessage } from "./extension";
 import type { ImmigrationProfile } from "./profile";
 
 export type Source = {
@@ -123,25 +124,14 @@ const SOURCES = {
   },
   i539: {
     label: "USCIS: Extend Your Stay (Form I-539)",
-    url: "https://www.uscis.gov/visit-the-united-states/extend-your-stay",
+    url: "https://www.uscis.gov/visit-united-states/extend-your-stay",
     ruleVersion: "Official reference · check current instructions",
   },
 };
 
-// Whether the saved Green Card looks like a 2-year conditional card. An
-// explicit form answer (statusSubtype CARD_2_YEAR / CARD_10_YEAR) wins;
-// otherwise the span between "resident since" and the card expiration date is
-// the estimate the audit spec allows (a first conditional card spans ~2
-// years, a regular card ~10).
-function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" {
-  if (profile.statusSubtype === "CARD_2_YEAR") return "conditional";
-  if (profile.statusSubtype === "CARD_10_YEAR") return "regular";
-  if (profile.greenCardSince && profile.greenCardExpirationDate) {
-    const spanYears =
-      (date(profile.greenCardExpirationDate).getTime() - date(profile.greenCardSince).getTime()) / (365.25 * 86_400_000);
-    return spanYears <= 3.5 ? "conditional" : "regular";
-  }
-  return "regular";
+// Only an explicit saved category selects category-specific references.
+function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" | "unconfirmed" {
+  return profile.statusSubtype === "CARD_2_YEAR" ? "conditional" : profile.statusSubtype === "CARD_10_YEAR" ? "regular" : "unconfirmed";
 }
 
 export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] = [], options: { hasSavedCases?: boolean } = {}): PlanResult {
@@ -222,8 +212,8 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     if (profile.i94ExpirationDate) {
       add({
         id: "visitor-i94-end",
-        title: "Check your I-94 date and Form I-539 options",
-        description: "To stay beyond this date, USCIS guidance points visitors to Form I-539, filed before the current authorized stay expires.",
+        title: "Review your saved I-94 date and admission class",
+        description: confirmedVisitor(profile.statusSubtype) ? "Review your current I-94 and later USCIS notices. For confirmed B-1/B-2 admission, the official I-539 page describes extension requests; this does not establish eligibility or a legal deadline." : visitorGateMessage(profile.statusSubtype),
         dueDate: profile.i94ExpirationDate,
         severity: "critical",
         confidence: "needs-review",
@@ -269,13 +259,11 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       if (kind === "conditional") {
         add({
           id: "lpr-card-expiry", title: "Green Card expires",
-          description: "Conditional cards use Form I-751 (marriage-based) or Form I-829 (investor-based). Open the form that matches how you received the card.",
+          description: "If your card is a 2-year conditional card, USCIS lists Form I-751 (marriage-based) or I-829 (investor-based). Verify your card type and current instructions with qualified counsel; this app does not select a form.",
           dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
           basis: [
             `Your card date: ${formatDate(profile.greenCardExpirationDate)}`,
-            profile.statusSubtype === "CARD_2_YEAR"
-              ? "You marked this as a 2-year conditional card"
-              : "Your saved dates suggest a 2-year conditional card — check the card and update Edit details if that is wrong",
+            "You marked this as a 2-year conditional card; verify against your current records",
           ],
           source: SOURCES.i751,
           sources: [SOURCES.i751, SOURCES.i829],
@@ -284,7 +272,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       } else {
         add({
           id: "lpr-card-expiry", title: "Green Card expires",
-          description: "As this date approaches, check the current Form I-90 instructions on the USCIS site and review questions with qualified counsel.",
+          description: kind === "unconfirmed" ? "Card type not confirmed. Review your card and official guidance with qualified counsel; this app does not select a form. The six-month cue is an app planning preference, not a filing window." : "As this date approaches, check the current Form I-90 instructions on the USCIS site and review questions with qualified counsel.",
           dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
           basis: [`Your card date: ${formatDate(profile.greenCardExpirationDate)}`], source: SOURCES.i90,
           leadMonths: 6,
@@ -345,7 +333,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
   const labels: Record<ImmigrationProfile["lifecycleStage"], string> = {
     F1: "F-1 / OPT",
     H1B: "H-1B / H-4",
-    VISITOR: "Visitor (B1/B2)",
+    VISITOR: "Visitor",
     GREEN_CARD: "Green card process",
     LPR: "Permanent resident",
     CITIZENSHIP: "Citizenship",

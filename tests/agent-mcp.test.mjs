@@ -1,3 +1,4 @@
+const LIMITATION = "Saved records, user-entered dates, app-generated planning references and official sources only. Not legal advice or a legal deadline or eligibility determination. Relative date comparisons use the server UTC date, not a filing cutoff.";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -28,6 +29,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
     const body = await good(rpc(token, "tools/call", { name, arguments: args }, headers));
     assert.equal(body.result?.isError, false, JSON.stringify(body));
     assert.deepEqual(JSON.parse(body.result.content[0].text), body.result.structuredContent);
+    assert.equal(body.result.structuredContent.limitation, LIMITATION);
     return body.result.structuredContent;
   };
   let read, write, other;
@@ -65,7 +67,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.equal((await good(web(b, "/api/agent-tokens"))).tokens.length, 1);
     });
     await t.test("calendar without a profile returns an explicit no-export result", async () => {
-      assert.deepEqual(await call(read.token, "get_calendar_export"), { available: false, reason: "no-dated-events" });
+      assert.deepEqual(await call(read.token, "get_calendar_export"), { available: false, reason: "no-dated-events", limitation: LIMITATION });
     });
     await t.test("missing, malformed, spoofed, unknown, expired and revoked credentials fail", async () => {
       for (const token of [null, "bad", `ios_${"a".repeat(64)}`]) {
@@ -95,7 +97,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.ok(writerTools.some((tool) => tool.name === "set_action_completed"));
       assert.ok(writerTools.some((tool) => tool.name === "update_case_status"));
       assert.ok(writerTools.some((tool) => tool.name === "delete_case"));
-      for (const tool of writerTools) { assert.match(tool.description, /No eligibility determinations, legal advice/); assert.equal(tool.inputSchema.additionalProperties, false); }
+      for (const tool of writerTools) { assert.match(tool.description, /Not legal advice or a legal deadline or eligibility determination/); assert.equal(tool.inputSchema.additionalProperties, false); }
       assert.ok((await DB.prepare("SELECT last_used_at FROM agent_tokens WHERE id = ?").bind(read.agentToken.id).first()).last_used_at);
       for (const name of ["update_profile_dates", "set_action_completed", "add_case"]) assert.equal((await good(rpc(read.token, "tools/call", { name, arguments: {} }))).error.code, -32003);
     });
@@ -114,11 +116,11 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       const initialized = await raw(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
       assert.equal(initialized.status, 202); assert.equal(await initialized.text(), "");
       assert.equal((await raw(JSON.stringify({ jsonrpc: "2.0", method: "tools/call", params: { name: "add_case", arguments: { receiptNumber: "IOE1234567890" } } }))).status, 400);
-      assert.deepEqual(await call(write.token, "list_cases"), { cases: [] });
+      assert.deepEqual(await call(write.token, "list_cases"), { cases: [], limitation: LIMITATION });
     });
     await t.test("MCP reads and writes use token owner even with spoofed identity headers", async () => {
-      assert.deepEqual(await call(read.token, "get_profile"), { profile: null });
-      assert.deepEqual(await call(read.token, "get_action_plan"), { actions: [], missingFields: [] });
+      assert.deepEqual(await call(read.token, "get_profile"), { profile: null, limitation: LIMITATION });
+      assert.deepEqual(await call(read.token, "get_action_plan"), { actions: [], missingFields: [], limitation: LIMITATION });
       const missing = await good(rpc(write.token, "tools/call", { name: "update_profile_dates", arguments: { i94ExpirationDate: "2028-03-31" } }));
       assert.equal(missing.result.isError, true);
       const savedA = (await good(web(a, "/api/profile", "PUT", { displayName: "Account A", lifecycleStage: "H1B", statusSubtype: "H1B", i94ExpirationDate: "2027-03-31" }))).profile;
@@ -186,6 +188,9 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
         opensAt: item.opensAt,
         severity: item.severity,
         basis: item.basis,
+        confidence: item.confidence,
+        dateProvenance: "Saved record or app-generated planning reference; consult basis and source. opensAt is an app planning cue, not a legal filing window.",
+        limitation: planPayload.limitation,
         status: item.completed ? "completed" : "open",
         source: item.source,
       })));
@@ -207,7 +212,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       assert.equal(saved.case.statusText, "Not checked");
       assert.equal(saved.case.lastCheckedAt, null);
       assert.match(saved.case.statusUrl, /^https:\/\/egov\.uscis\.gov\//);
-      assert.deepEqual(await call(other.token, "list_cases"), { cases: [] });
+      assert.deepEqual(await call(other.token, "list_cases"), { cases: [], limitation: LIMITATION });
       await call(other.token, "add_case", { receiptNumber: "IOE1234567890", formType: "I-765", nickname: "B" });
       const updatedCase = await call(write.token, "add_case", { receiptNumber: "IOE1234567890", formType: "I-539", nickname: "A updated" });
       assert.equal(updatedCase.case.formType, "I-539");
@@ -235,7 +240,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
         assert.deepEqual(mcpPlan.missingFields, []);
         for (const action of actions) {
           const webItem = plan.items.find((item) => item.id === action.id);
-          const expectedKeys = ["basis", "description", "dueDate", "id", "opensAt", "severity", "source", "status", "title"];
+          const expectedKeys = ["basis", "confidence", "dateProvenance", "limitation", "description", "dueDate", "id", "opensAt", "severity", "source", "status", "title"];
           if (webItem.sources) expectedKeys.push("sources");
           if (webItem.sourceNote) expectedKeys.push("sourceNote");
           assert.deepEqual(Object.keys(action).sort(), expectedKeys.sort());
@@ -265,7 +270,7 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       }
       assert.deepEqual(lprCardActionsSeen, ["LPR", "CITIZENSHIP"]);
       // Also verify MCP profile tools flow with VISITOR secondary profile isolation, calendar export, and teaching errors
-      const created = (await good(web(a, "/api/profile", "POST", { displayName: "Visitor MCP", lifecycleStage: "VISITOR", i94ExpirationDate: "2027-09-01", passportExpirationDate: "2029-12-31", visaExpirationDate: "2031-01-01" }))).profile;
+      const created = (await good(web(a, "/api/profile", "POST", { displayName: "Visitor MCP", lifecycleStage: "VISITOR", statusSubtype: "B2", i94ExpirationDate: "2027-09-01", passportExpirationDate: "2029-12-31", visaExpirationDate: "2031-01-01" }))).profile;
       const listed = await call(read.token, "list_profiles");
       assert.ok(listed.profiles.some((p) => p.id === created.id && p.lifecycleStage === "VISITOR"));
       const fetched = await call(read.token, "get_profile", { profile: "Visitor MCP" });
@@ -295,16 +300,16 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
         assert.match(event, /\r\nDTSTAMP:\d+T\d+Z\r\n/);
         assert.ok(event.includes(`DTSTART;VALUE=DATE:${date}\r\n`));
       }
-      assert.deepEqual(Object.keys(calBefore).sort(), ["calendar", "filename", "ics", "mimeType"]);
+      assert.deepEqual(Object.keys(calBefore).sort(), ["calendar", "filename", "ics", "limitation", "mimeType"]);
       assert.equal(calBefore.calendar, calBefore.ics);
-      const twin = (await good(web(a, "/api/profile", "POST", { displayName: "Same dates", lifecycleStage: "VISITOR", i94ExpirationDate: "2027-09-01", passportExpirationDate: "2029-12-31", visaExpirationDate: "2031-01-01" }))).profile;
+      const twin = (await good(web(a, "/api/profile", "POST", { displayName: "Same dates", lifecycleStage: "VISITOR", statusSubtype: "B2", i94ExpirationDate: "2027-09-01", passportExpirationDate: "2029-12-31", visaExpirationDate: "2031-01-01" }))).profile;
       const uids = (ics) => [...ics.replace(/\r\n /g, "").matchAll(/^UID:(.+)$/gm)].map((m) => m[1].trim());
       const twinCalendar = await call(read.token, "get_calendar_export", { profile: twin.id });
       assert.equal(uids(twinCalendar.ics).length, uids(calBefore.ics).length);
       assert.ok(uids(twinCalendar.ics).every((uid) => !uids(calBefore.ics).includes(uid)));
       assert.deepEqual(uids((await call(read.token, "get_calendar_export", { profile: created.id })).ics), uids(calBefore.ics));
       const empty = (await good(web(a, "/api/profile", "POST", { displayName: "No dates", lifecycleStage: "VISITOR" }))).profile;
-      assert.deepEqual(await call(read.token, "get_calendar_export", { profile: empty.id }), { available: false, reason: "no-dated-events" });
+      assert.deepEqual(await call(read.token, "get_calendar_export", { profile: empty.id }), { available: false, reason: "no-dated-events", limitation: LIMITATION });
 
       const visitorActions = (await call(read.token, "get_action_plan", { profile: "Visitor MCP" })).actions;
       assert.equal(visitorActions.length, 2);
@@ -319,10 +324,10 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       const ext = await call(read.token, "get_extension_helper", { profile: "Visitor MCP" });
       assert.equal(ext.available, true);
       assert.equal(ext.profileId, created.id);
-      assert.deepEqual(ext.dates.map((d) => [d.id, d.date]), [["earliest-suggested", "2027-03-01"], ["recommended-file-by", "2027-07-18"], ["deadline", "2027-09-01"], ["requested-until", "2028-03-01"]]);
-      assert.match(ext.disclaimer, /not legal advice/);
+      assert.deepEqual(ext.dates.map((d) => [d.id, d.date]), [["earliest-suggested", "2027-03-01"], ["recommended-file-by", "2027-07-18"], ["deadline", "2027-09-01"]]);
+      assert.match(ext.disclaimer, /Not legal advice/);
       assert.doesNotMatch(JSON.stringify(ext), /\$\d/, "no fee amount");
-      assert.equal(ext.checklist.length, 13);
+      assert.equal(ext.checklist.length, 16);
       assert.ok(ext.checklist.every((item) => item.status === "open" && item.source.url.startsWith("https://www.uscis.gov/")));
       const letterItem = ext.checklist.find((item) => item.id.endsWith(":statement-letter"));
       await call(write.token, "set_action_completed", { profile: created.id, actionId: letterItem.id, completed: true });
@@ -343,6 +348,33 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       const reopenedVisitor = updated.actions.find((item) => item.id.startsWith("visitor-i94-end:"));
       assert.equal(reopenedVisitor.dueDate, "2028-03-01");
       assert.equal(reopenedVisitor.status, "open");
+    });
+    await t.test("MCP gates admission class in helper, calendar and write paths", async () => {
+      const created = (await good(web(a, "/api/profile", "POST", { displayName: "Gate MCP", lifecycleStage: "VISITOR", i94ExpirationDate: "2027-01-06" }))).profile;
+      for (const statusSubtype of ["", "B1_B2", "B1/B2", "unknown", "w-t", "w_b", "WT/WB", "B-1", "b 2"]) {
+        const confirmed = ["B-1", "b 2"].includes(statusSubtype);
+        const updated = await call(write.token, "update_profile_dates", { profile: created.id, statusSubtype });
+        assert.match(updated.limitation, /legal deadline/);
+        const helper = await call(read.token, "get_extension_helper", { profile: created.id });
+        assert.equal(helper.available, confirmed, statusSubtype);
+        assert.equal(helper.letter, undefined);
+        assert.equal(helper.draft, undefined);
+        if (confirmed) {
+          assert.equal(helper.requestedUntilDate, null);
+          assert.equal(helper.todayBasis, "server-UTC");
+          assert.ok(helper.dates.every(d => d.id !== "requested-until"));
+        } else {
+          assert.equal(helper.dates, undefined);
+          assert.equal(helper.checklist, undefined);
+          assert.match(helper.message, /cannot use Form I-539|First verify/);
+          const rejected = await good(rpc(write.token, "tools/call", { name: "set_action_completed", arguments: { profile: created.id, actionId: "i539:2027-01-06:statement-letter", completed: true } }));
+          assert.equal(rejected.result.isError, true);
+        }
+        const calendar = await call(read.token, "get_calendar_export", { profile: created.id });
+        assert.equal(calendar.ics.includes("UID:i539-"), confirmed);
+        assert.match(calendar.ics, /visitor-i94-end/, "ordinary saved-date reminder remains");
+        assert.doesNotMatch(calendar.ics, /authorized stay ends|recommended file-by date/);
+      }
     });
     await t.test("session/Access users manage their own tokens; MCP bypasses only the web bridge", async (t) => {
       const access = accessFixture(t);

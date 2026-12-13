@@ -6,7 +6,7 @@ import { sqliteD1 } from "./helpers/sqlite-d1.mjs";
 
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const sentinel = "INTERNAL_SENTINEL: DB query failed at /private/runtime/database.ts; upstream secret";
-const profile = { displayName: "Test visitor", lifecycleStage: "VISITOR", i94ExpirationDate: "2027-06-01" };
+const profile = { displayName: "Test visitor", lifecycleStage: "VISITOR", statusSubtype: "B2", i94ExpirationDate: "2027-06-01" };
 const envFor = (DB) => ({ DB, BUCKET: {}, AUTH_MODE: "dispatch", AGENT_MCP_ENABLED: "true", ASSISTANT_LLM_ENABLED: "false" });
 function call(env, path, method = "GET", body, authenticated = true) {
   const headers = authenticated ? { "oai-authenticated-user-email": "errors@example.test" } : {};
@@ -114,7 +114,7 @@ test("API errors: extension preserves every allowlisted 400 and missing-profile 
   for (const method of ["GET", "PUT"]) {
     await expectError(call(env, "extension?profileId=missing", method, method === "PUT" ? { requestedUntil: null } : undefined), 404, "Profile not found.");
   }
-  await saveProfile(env, { displayName: "No date", lifecycleStage: "VISITOR" });
+  await saveProfile(env, { displayName: "No date", lifecycleStage: "VISITOR", statusSubtype: "B2" });
   await expectError(call(env, "extension", "PUT", { requestedUntil: null }), 400, "Add the I-94 admit-until date to this profile first.");
   await saveProfile(env, { displayName: "Other stage", lifecycleStage: "F1" });
   await expectError(call(env, "extension", "PUT", { requestedUntil: null }), 400,

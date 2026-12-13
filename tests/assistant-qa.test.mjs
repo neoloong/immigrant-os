@@ -216,7 +216,7 @@ test("endpoint: flag off, rate limits and fallback paths (built Worker)", async 
       assert.match(reply.answer, /Jun 30, 2032/);
       assert.equal(reply.limitations, offReply.limitations, "same limitations text as the deterministic engine");
       const later = await ask(mock(), undefined, owner, { historyCount: 3 });
-      assert.equal(later.limitations, undefined);
+      assert.match(later.limitations, /legal deadline/);
       assert.equal(await usage(owner), 2);
     });
 

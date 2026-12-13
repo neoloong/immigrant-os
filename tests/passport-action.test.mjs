@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
-import ts from "typescript";
 
-const source = await readFile(new URL("../lib/rules.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { buildPlan, itemSources } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+import { importTs } from "./helpers/ts-module.mjs";
+const { buildPlan, itemSources } = await importTs("lib/rules.ts");
 
 // UX audit 2026-11-29 (spec C): the passport action must not carry the
 // unrelated Department of State visitor-visa page as its "official source".

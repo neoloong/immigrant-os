@@ -58,7 +58,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       // in the <=600px media query (E2E 2026-11-28 measured 18-24px).
       assert.match(html, /footer nav a\{[^}]*min-height:44px/);
       assert.match(html, /class="access-links"/);
-      for (const phrase of [/Open beta/, /Not a law firm/, /No legal advice/, /does not decide whether you are eligible/, /not affiliated with USCIS/]) assert.match(html, phrase);
+      for (const phrase of [/Open beta/, /Not a law firm/, /No legal advice/, /does not determine your legal filing deadline or eligibility/, /not affiliated with USCIS/]) assert.match(html, phrase);
       assert.doesNotMatch(html, /invite-only|invitation/i);
       assert.doesNotMatch(html, /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
     }

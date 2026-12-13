@@ -88,7 +88,7 @@ test("saved workspace survives requests and stays isolated between accounts", as
       assert.notEqual(visitor1.id, visitor2.id);
 
       let plan1 = (await json(a, `/api/plan?profileId=${encodeURIComponent(visitor1.id)}`)).plan;
-      assert.equal(plan1.stageLabel, "Visitor (B1/B2)");
+      assert.equal(plan1.stageLabel, "Visitor");
       assert.deepEqual(plan1.missingFields, []);
       assert.equal(plan1.items.length, 2);
 
@@ -97,8 +97,8 @@ test("saved workspace survives requests and stays isolated between accounts", as
       assert.ok(i94Action);
       assert.equal(i94Action.id, "visitor-i94-end:2027-04-15");
       assert.equal(i94Action.dueDate, "2027-04-15");
-      assert.match(i94Action.description, /I-539/);
-      assert.equal(i94Action.source.url, "https://www.uscis.gov/visit-the-united-states/extend-your-stay");
+      assert.match(i94Action.description, /verify the admission class/);
+      assert.equal(i94Action.source.url, "https://www.uscis.gov/visit-united-states/extend-your-stay");
       assert.ok(passportAction);
       assert.equal(passportAction.id, "universal-passport-expiry:2029-10-01");
       assert.equal(passportAction.dueDate, "2029-10-01");

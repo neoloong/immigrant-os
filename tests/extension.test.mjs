@@ -7,10 +7,10 @@ const source = await readFile(new URL("../lib/extension.ts", import.meta.url), "
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
 const ext = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
-test("timeline reproduces the real 2024 approved case and the 2026 draft dates", () => {
+test("timeline keeps planning arithmetic without selecting a requested duration", () => {
   // 2024: I-94 09/08/2024, requested and approved until 03/08/2025.
   const t2024 = ext.buildExtensionTimeline("2024-09-08", null, "2024-07-13");
-  assert.equal(t2024.requestedUntilDate, "2025-03-08");
+  assert.equal(t2024.requestedUntilDate, "");
   assert.equal(t2024.recommendedFileByDate, "2024-07-25");
   assert.equal(t2024.phase, "suggested-window"); // filed 2024-07-13
 
@@ -19,17 +19,17 @@ test("timeline reproduces the real 2024 approved case and the 2026 draft dates",
   assert.equal(t.recommendedFileByDate, "2026-11-22");
   assert.equal(t.deadlineDate, "2027-01-06");
   assert.equal(t.earliestSuggestedFileDate, "2026-07-06");
-  assert.equal(t.requestedUntilDate, "2027-07-06");
-  assert.equal(t.requestedUntilIsDefault, true);
+  assert.equal(t.requestedUntilDate, "");
+  assert.equal(t.requestedUntilDate, "");
   assert.equal(t.savedRequestedUntilIgnored, false);
-  assert.deepEqual(t.dates.map((d) => d.id), ["earliest-suggested", "recommended-file-by", "deadline", "requested-until"]);
+  assert.deepEqual(t.dates.map((d) => d.id), ["earliest-suggested", "recommended-file-by", "deadline"]);
   assert.equal(t.dates.find((d) => d.id === "recommended-file-by").daysFromToday, 3);
   assert.equal(t.dates.find((d) => d.id === "deadline").daysFromToday, 48);
 });
 
 test("date arithmetic handles month ends, leap years and year boundaries", () => {
-  assert.equal(ext.defaultRequestedUntil("2026-08-31"), "2027-02-28");
-  assert.equal(ext.defaultRequestedUntil("2027-08-31"), "2028-02-29");
+  assert.equal(ext.addMonths("2026-08-31", 6), "2027-02-28");
+  assert.equal(ext.addMonths("2027-08-31", 6), "2028-02-29");
   assert.equal(ext.addDays("2027-02-14", -45), "2026-12-31");
   assert.equal(ext.addDays("2028-04-14", -45), "2028-02-29");
   assert.equal(ext.daysBetween("2026-12-31", "2027-01-01"), 1);
@@ -47,11 +47,11 @@ test("phase is a neutral date comparison", () => {
   assert.equal(phase("2027-01-07"), "after-i94-date");
 });
 
-test("requested-until is user-editable, validated, and stale values fall back to the default", () => {
+test("requested-until is user-editable, validated, and stale values remain unentered", () => {
   assert.equal(ext.buildExtensionTimeline("2027-01-06", "2027-05-01", "2026-11-19").requestedUntilDate, "2027-05-01");
-  assert.equal(ext.buildExtensionTimeline("2027-01-06", "2027-05-01", "2026-11-19").requestedUntilIsDefault, false);
+  assert.equal(ext.buildExtensionTimeline("2027-01-06", "2027-05-01", "2026-11-19").requestedUntilDate, "2027-05-01");
   const stale = ext.buildExtensionTimeline("2027-01-06", "2025-03-08", "2026-11-19");
-  assert.equal(stale.requestedUntilDate, "2027-07-06");
+  assert.equal(stale.requestedUntilDate, "");
   assert.equal(stale.savedRequestedUntilIgnored, true);
   assert.equal(ext.validateRequestedUntil("2027-01-06", "2027-07-06"), "2027-07-06");
   assert.throws(() => ext.validateRequestedUntil("2027-01-06", "2027-01-06"), /after the I-94/);
@@ -59,7 +59,7 @@ test("requested-until is user-editable, validated, and stale values fall back to
   assert.throws(() => ext.validateRequestedUntil("2027-01-06", 20270706), /YYYY-MM-DD/);
 });
 
-test("checklist mirrors the real case structure with round-scoped completion keys", () => {
+test("checklist preserves preparation topics with round-scoped completion keys", () => {
   const input = { statusSubtype: "B2", i94ExpirationDate: "2027-01-06", requestedUntilDate: "2027-07-06" };
   const list = ext.buildExtensionChecklist(input, ["i539:2027-01-06:account-ready", "i539:2024-09-08:doc-passport"]);
   const ids = list.map((item) => item.itemId);
@@ -72,7 +72,7 @@ test("checklist mirrors the real case structure with round-scoped completion key
   assert.equal(list.find((i) => i.itemId === "doc-passport").completed, false, "a previous round's record does not carry over");
   assert.match(list.find((i) => i.itemId === "form-basis").title, /B-2/);
   assert.match(list.find((i) => i.itemId === "form-requested-until").title, /2027-07-06/);
-  for (const id of ["doc-prior-approval", "preparer", "interpreter"]) assert.equal(list.find((i) => i.itemId === id).optional, true);
+  for (const id of ["doc-prior-approval", "doc-passport", "doc-visa"]) assert.equal(list.find((i) => i.itemId === id).optional, true);
   assert.match(list.find((i) => i.itemId === "statement-letter").detail, /financially support/);
   assert.deepEqual(ext.extensionChecklistKeys("2027-01-06"), list.map((i) => i.id));
 });
@@ -80,7 +80,7 @@ test("checklist mirrors the real case structure with round-scoped completion key
 test("compliance: official sources everywhere, no fee amount, no determinations", () => {
   const helper = ext.buildExtensionHelper({ lifecycleStage: "VISITOR", statusSubtype: "B2", i94ExpirationDate: "2027-01-06" }, [], "2026-11-19");
   assert.equal(helper.available, true);
-  assert.equal(helper.disclaimer, "Draft — review carefully before use. This is not legal advice.");
+  assert.match(helper.disclaimer, /legal deadline determination/);
   const cited = [...helper.timeline.dates, ...helper.checklist].map((x) => x.source);
   for (const source of cited) assert.equal(new URL(source.url).hostname, "www.uscis.gov");
   const urls = new Set(cited.map((s) => s.url));
@@ -91,12 +91,12 @@ test("compliance: official sources everywhere, no fee amount, no determinations"
   const text = JSON.stringify(helper);
   assert.doesNotMatch(text, /\$\s?\d/, "no hardcoded fee amount");
   assert.doesNotMatch(text, /you (are|may be) eligible|you qualify|will be approved|guarantee/i);
-  assert.deepEqual(helper.progress, { done: 0, total: 13, requiredDone: 0, requiredTotal: 10 });
+  assert.deepEqual(helper.progress, { done: 0, total: 16, note: helper.progress.note });
 });
 
 test("helper is only available for visitor profiles with an I-94 date", () => {
   assert.equal(ext.buildExtensionHelper({ lifecycleStage: "F1", i94ExpirationDate: "2027-01-06" }).reason, "not-visitor");
-  assert.equal(ext.buildExtensionHelper({ lifecycleStage: "VISITOR", i94ExpirationDate: null }).reason, "missing-i94");
+  assert.equal(ext.buildExtensionHelper({ lifecycleStage: "VISITOR", statusSubtype: "B2", i94ExpirationDate: null }).reason, "missing-i94");
 });
 
 test("edge: missing or malformed I-94 date never computes dates; it explains what to enter", () => {
@@ -125,8 +125,8 @@ test("edge: requested-until on or before the I-94 date is rejected; the day afte
   // A saved value equal to or before the I-94 date is never shown as the request.
   for (const saved of ["2027-01-06", "2026-12-01"]) {
     const t = ext.buildExtensionTimeline(i94, saved, "2026-11-19");
-    assert.equal(t.requestedUntilDate, "2027-07-06");
-    assert.equal(t.requestedUntilIsDefault, true);
+    assert.equal(t.requestedUntilDate, "");
+    assert.equal(t.requestedUntilDate, "");
     assert.equal(t.savedRequestedUntilIgnored, true);
   }
   const nextDay = ext.buildExtensionTimeline(i94, "2027-01-07", "2026-11-19");
@@ -143,9 +143,9 @@ test("checklist state: progress counts required vs optional, ignores unknown key
     "i539:2027-01-06:bogus",
     "visitor-i94-end",
   ], "2026-11-19");
-  assert.deepEqual(helper.progress, { done: 4, total: 13, requiredDone: 2, requiredTotal: 10 });
+  assert.deepEqual(helper.progress, { done: 4, total: 16, note: helper.progress.note });
   const all = ext.buildExtensionHelper(profile, ext.extensionChecklistKeys("2027-01-06"), "2026-11-19");
-  assert.deepEqual(all.progress, { done: 13, total: 13, requiredDone: 10, requiredTotal: 10 });
+  assert.deepEqual(all.progress, { done: 16, total: 16, note: all.progress.note });
   // Changing only the requested-until date keeps the same round and the same keys.
   const edited = ext.buildExtensionHelper({ ...profile, extensionRequestedUntil: "2027-05-01" }, keys(["account-ready"]), "2026-11-19");
   assert.equal(edited.progress.done, 1);

@@ -1,5 +1,7 @@
 "use client";
 
+import { visitorAdmissionClass, confirmedVisitor, visitorGateMessage } from "../lib/extension";
+
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ImmigrationProfile, LifecycleStage } from "../lib/profile";
 import type { PlanItem, PlanResult, Source } from "../lib/rules";
@@ -43,7 +45,7 @@ const EMPTY_PROFILE: ImmigrationProfile = {
 const STAGES: { id: LifecycleStage; label: string; short: string }[] = [
   { id: "F1", label: "F-1 / OPT", short: "Study & work" },
   { id: "H1B", label: "H-1B / H-4", short: "Temporary worker" },
-  { id: "VISITOR", label: "Visitor (B1/B2)", short: "Temporary visitor" },
+  { id: "VISITOR", label: "Visitor", short: "Temporary visitor" },
   { id: "GREEN_CARD", label: "Green card", short: "Permanent residence process" },
   { id: "LPR", label: "Permanent resident", short: "Maintain & renew" },
   { id: "CITIZENSHIP", label: "Citizenship", short: "Naturalization" },
@@ -659,14 +661,15 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
 // Entry point to the Extension of stay (Form I-539) workspace on visitor plans.
 // Dates are computed locally from the saved I-94 date with the same pure logic as the server.
 function ExtensionEntryCard({ profile, onOpen }: { profile: ImmigrationProfile; onOpen: () => void }) {
-  let summary = "Add the I-94 admit-until date to see the dates, checklist and statement drafter.";
+  let summary = "Confirm your I-94 admission class and date to view planning references and preparation topics.";
   let tone = "";
-  if (profile.i94ExpirationDate) {
+  if (!confirmedVisitor(profile.statusSubtype)) summary = visitorGateMessage(profile.statusSubtype);
+  if (confirmedVisitor(profile.statusSubtype) && profile.i94ExpirationDate) {
     try {
       const t = buildExtensionTimeline(profile.i94ExpirationDate, null, localToday());
       summary = t.phase === "after-i94-date"
         ? `The I-94 date you entered (${longDay(t.deadlineDate)}) has passed. Open to review the official sources.`
-        : `File by ${longDay(t.recommendedFileByDate)} if you can · stay ends ${longDay(t.deadlineDate)}`;
+        : `45-day suggestion reference: ${longDay(t.recommendedFileByDate)} · entered I-94 date: ${longDay(t.deadlineDate)}. Not a legal deadline.`;
       tone = t.phase === "after-i94-date" || t.phase === "after-recommended-date" ? "warn" : "";
     } catch { /* invalid stored date: keep the generic summary */ }
   }
@@ -1073,7 +1076,7 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
     <div className="case-status-box">
       {(!item.lastCheckedAt || isStale(item)) && <span className="tag soon">{item.lastCheckedAt ? statusAge(item) : "Not checked yet"}</span>}
       <p className="case-status-text">{item.lastCheckedAt ? item.statusText : "No status recorded yet."}</p>
-      {item.lastCheckedAt && <p className="case-status-label">{item.statusSource === "uscis_api" ? "From USCIS" : "Entered by you"} · {statusAge(item)}</p>}
+      {item.lastCheckedAt && <p className="case-status-label">{item.statusSource === "uscis_api" ? "Legacy source label (not live USCIS data)" : "Entered by you"} · {statusAge(item)}</p>}
       {editingStatus && <form className="status-form" data-keyboard-actions onSubmit={(event) => void saveStatus(event)}>
         <label><span>Status you saw on USCIS</span><input autoFocus enterKeyHint="done" autoCapitalize="words" value={statusDraft} onChange={(event) => setStatusDraft(event.target.value)} placeholder="e.g. Case Was Received" maxLength={300} required /><small>Copy the bold headline from the USCIS page.</small></label>
         {statusError && <p className="form-error" role="alert">{statusError}</p>}
@@ -1084,7 +1087,7 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
     <div className="case-tertiary"><button type="button" className="text-button" aria-expanded={showHistory} onClick={() => { setShowHistory(!showHistory); if (!showHistory && (history.state === "idle" || history.state === "error")) void loadHistory(); }}>History</button><button type="button" className="text-button" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button></div>
     {returnPrompt && !editingStatus && <div className="case-return"><p>Back from USCIS? Record the status you saw.</p><div><button type="button" className="primary" onClick={record}>Record status</button><button type="button" className="text-button" onClick={() => setReturnPrompt(false)}>Not now</button></div></div>}
     {showHistory && <div className="case-history" aria-live="polite">
-      {history.state === "loading" || history.state === "idle" ? <p>Loading history…</p> : history.state === "error" ? <><p>{"Couldn't load history."}</p><button type="button" className="secondary" onClick={() => void loadHistory()}>Try again</button></> : history.events.length ? <ol className="event-list">{history.events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "USCIS" : "You"}</span></li>)}</ol> : <p>No status history yet. Statuses you record will appear here.</p>}
+      {history.state === "loading" || history.state === "idle" ? <p>Loading history…</p> : history.state === "error" ? <><p>{"Couldn't load history."}</p><button type="button" className="secondary" onClick={() => void loadHistory()}>Try again</button></> : history.events.length ? <ol className="event-list">{history.events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "Legacy source label (not live USCIS data)" : "You"}</span></li>)}</ol> : <p>No status history yet. Statuses you record will appear here.</p>}
     </div>}
     {sheet && <ActionSheet title={sheet === "remove" ? "Remove this case?" : item.receiptNumber} onClose={() => { if (!removing) setSheet(null); }}>
       {sheet === "actions" ? <><button className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(item.receiptNumber); notify("Receipt number copied"); } catch { notify(item.receiptNumber); } setSheet(null); }}>Copy receipt number</button><button className="secondary" onClick={() => { setSheet(null); requestAnimationFrame(onEdit); }}>Edit case details</button><button className="secondary danger-text" onClick={() => setSheet("remove")}>Remove case</button></> : <><p>This removes {item.receiptNumber} and its saved history from Immigrant OS. It does not change anything with USCIS. Files you uploaded stay in Documents, but they are no longer linked to this case.</p><button className="primary destructive" disabled={removing} onClick={() => void remove()}>{removing ? "Removing…" : "Remove"}</button></>}
@@ -1218,9 +1221,9 @@ function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or 
     {!draft.isPrimary && <SelectField label="Relationship" hint="Relationship to you" value={draft.relationship ?? "other"} onChange={(value) => field("relationship", value)} options={[["spouse", "Spouse"], ["child", "Child"], ["parent", "Parent"], ["other", "Other"]]} />}
     {draft.lifecycleStage === "F1" && <>{statusSelect("Current F-1 stage", HINTS.f1Stage)}<SelectField label="What your I-94 shows" hint={HINTS.admission} value={draft.admissionBasis} onChange={(value) => field("admissionBasis", value)} options={[["DS_TRANSITION", "“D/S” (no end date)"], ["FIXED_DATE", "A specific end date"]]} /><DateField label="I-20 program end date" hint={HINTS.programEnd} value={draft.programEndDate} onChange={(value) => field("programEndDate", value)} />{draft.admissionBasis === "FIXED_DATE" && <DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} />}{draft.statusSubtype !== "STUDENT" && <DateField label="Work permit (EAD) expires" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}</>}
     {draft.lifecycleStage === "H1B" && <>{statusSelect("Status", HINTS.h1bStatus)}<DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
-    {draft.lifecycleStage === "VISITOR" && <><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
+    {draft.lifecycleStage === "VISITOR" && <><SelectField label="Admission class on your current I-94" hint="Confirm the class on your I-94 and any later USCIS notice, not your visa. WT/WB cannot use I-539; unconfirmed classes do not unlock the helper." value={visitorAdmissionClass(draft.statusSubtype)} onChange={(value) => field("statusSubtype", value === "unconfirmed" ? "" : value)} options={[["unconfirmed", "Not confirmed / other"], ["B1", "B-1"], ["B2", "B-2"], ["WT", "WT — Visa Waiver"], ["WB", "WB — Visa Waiver"]]} /><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
     {draft.lifecycleStage === "GREEN_CARD" && <>{statusSelect("Current step", HINTS.gcStep)}<DateField label="Priority date" hint={HINTS.priority} value={draft.priorityDate} onChange={(value) => field("priorityDate", value)} /></>}
-    {(draft.lifecycleStage === "LPR" || draft.lifecycleStage === "CITIZENSHIP") && <><DateField label="Resident since" hint={HINTS.residentSince} value={draft.greenCardSince} onChange={(value) => field("greenCardSince", value)} />{draft.lifecycleStage === "LPR" && <DateField label="Green Card expires" hint={HINTS.gcExpires} value={draft.greenCardExpirationDate} onChange={(value) => field("greenCardExpirationDate", value)} />}{draft.lifecycleStage === "LPR" && <SelectField label="Card validity" hint="Conditional cards are valid for 2 years; most others for 10. This chooses which official form reference your plan shows." value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={[["", "Use my dates (automatic)"], ["CARD_10_YEAR", "10-year card"], ["CARD_2_YEAR", "2-year conditional card"]]} />}<label className="field"><span>Naturalization rule to review</span><select aria-describedby="naturalization-basis-hint" value={draft.naturalizationBasis} onChange={(event) => field("naturalizationBasis", event.target.value)}><option value="five_year">General 5-year rule</option><option value="three_year">3-year rule for spouses of U.S. citizens</option></select><small id="naturalization-basis-hint">Conditions apply; this selection does not determine eligibility. Review <a href="https://www.uscis.gov/n-400" target="_blank" rel="noreferrer">USCIS Form N-400 requirements</a>.</small></label></>}
+    {(draft.lifecycleStage === "LPR" || draft.lifecycleStage === "CITIZENSHIP") && <><DateField label="Resident since" hint={HINTS.residentSince} value={draft.greenCardSince} onChange={(value) => field("greenCardSince", value)} />{draft.lifecycleStage === "LPR" && <DateField label="Green Card expires" hint={HINTS.gcExpires} value={draft.greenCardExpirationDate} onChange={(value) => field("greenCardExpirationDate", value)} />}{draft.lifecycleStage === "LPR" && <SelectField label="Card validity" hint="Confirm your card category from your records. Dates alone do not establish card type; this app does not select a filing form." value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={[["", "Not confirmed"], ["CARD_10_YEAR", "10-year card"], ["CARD_2_YEAR", "2-year conditional card"]]} />}<label className="field"><span>Naturalization rule to review</span><select aria-describedby="naturalization-basis-hint" value={draft.naturalizationBasis} onChange={(event) => field("naturalizationBasis", event.target.value)}><option value="five_year">General 5-year rule</option><option value="three_year">3-year rule for spouses of U.S. citizens</option></select><small id="naturalization-basis-hint">Conditions apply; this selection does not determine eligibility. Review <a href="https://www.uscis.gov/n-400" target="_blank" rel="noreferrer">USCIS Form N-400 requirements</a>.</small></label></>}
     {draft.lifecycleStage !== "F1" && draft.lifecycleStage !== "VISITOR" && <DateField label="Work permit (EAD) expires, if you have one" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}
     <DateField label="Passport expires" hint={HINTS.passport} value={draft.passportExpirationDate} onChange={(value) => field("passportExpirationDate", value)} />
   </div>;
@@ -1268,7 +1271,7 @@ function stageDefaults(stage: LifecycleStage, displayName: string): ImmigrationP
     ...EMPTY_PROFILE,
     displayName,
     lifecycleStage: stage,
-    statusSubtype: stage === "H1B" ? "H1B" : stage === "GREEN_CARD" ? "PERM" : stage === "VISITOR" ? "B1_B2" : stage === "F1" ? "STUDENT" : "",
+    statusSubtype: stage === "H1B" ? "H1B" : stage === "GREEN_CARD" ? "PERM" : stage === "VISITOR" ? "" : stage === "F1" ? "STUDENT" : "",
     admissionBasis: stage === "F1" ? "DS_TRANSITION" : stage === "VISITOR" ? "FIXED_DATE" : "",
   };
 }
