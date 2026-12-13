@@ -102,7 +102,7 @@ export default function ExtensionView({ profile, person, onBack, onEdit, notify 
   const intro = <section className="page-intro"><div><p className="eyebrow">Extension of stay · Form I-539</p><h1>{person.possessiveCap} extension of stay</h1><p>User-entered dates, app-generated planning references and preparation topics. This does not determine legal deadlines or eligibility. USCIS decides every application.</p></div><div className="intro-actions"><button type="button" className="secondary" onClick={onBack}><Icon name="back" /> Back to plan</button></div></section>;
 
   if (error && !data) return <div className="page ext-page">{intro}<section className="plan-empty"><span className="plan-empty-icon"><Icon name="alert" /></span><h2>Couldn’t load the extension helper</h2><p>{error}</p><button type="button" className="primary" onClick={() => void load()}>Try again</button></section></div>;
-  if (!data) return <div className="page ext-page">{intro}<p className="ext-loading"><span className="spinner" /> Loading…</p></div>;
+  if (!data) return <div className="page ext-page">{intro}<p className="ext-loading" role="status"><span className="spinner" aria-hidden="true" /> Loading…</p></div>;
   if (!data.available) {
     const missing = data.reason === "missing-i94";
     return <div className="page ext-page">{intro}<section className="plan-empty"><span className="plan-empty-icon"><Icon name={missing ? "calendar" : "info"} /></span>
@@ -186,7 +186,7 @@ function Checklist({ data, busy, onToggle }: { data: Available; busy: string; on
         <button type="button" className="check-button" disabled={busy === item.id} onClick={() => onToggle(item)} aria-label={item.completed ? `Mark “${item.title}” not done` : `Mark “${item.title}” done`} aria-pressed={item.completed}>{item.completed && <Icon name="check" size={14} />}</button>
         <div className="action-copy">
           {item.optional && <div className="tag-row"><span className="tag ongoing">Reference item — check applicability</span></div>}
-          <h3>{item.title}</h3>
+          <h4>{item.title}</h4>
           <p>{item.detail}</p>
           {item.group === "fee" && <p><a className="ext-inline-link" href={I539_SOURCES.form.url} target="_blank" rel="noreferrer">Check the current fee on the USCIS I-539 page <Icon name="external" size={14} /></a></p>}
           <details><summary>Source</summary><a href={item.source.url} target="_blank" rel="noreferrer">{item.source.label}{item.source.section ? ` — “${item.source.section}”` : ""} <Icon name="external" /></a></details>

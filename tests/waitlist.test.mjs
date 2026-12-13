@@ -179,7 +179,8 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.equal(response.headers.get("location"), null, "the 400 path does not redirect");
     assert.match(response.headers.get("content-type"), /^text\/html/);
     const html = await response.text();
-    assert.match(html, /<div class="alert-error" role="alert">Please enter a valid email address\.<\/div>/);
+    assert.match(html, /<div id="waitlist-error" class="alert-error" role="alert">Please enter a valid email address\.<\/div>/);
+    assert.match(html, /id="waitlist-email"[^>]*aria-invalid="true"[^>]*aria-describedby="waitlist-error"/);
     assert.match(html, /<form[^>]*action="\/waitlist#access"/, "the post target's fragment brings the error into view");
     assert.ok(html.indexOf('id="access"') < html.indexOf('role="alert"'), "error banner is inside #access");
     assert.match(html, /id="waitlist-email"[^>]*value="bad&quot;&lt;x&gt;@"/);
