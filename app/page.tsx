@@ -1,5 +1,7 @@
 "use client";
 
+import { NUDGE_COPY, NUDGE_LINKS, waitState, missingFields, caseFactsText } from "../lib/case-nudge";
+
 import { visitorAdmissionClass, confirmedVisitor, visitorGateMessage } from "../lib/extension";
 
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -1034,6 +1036,7 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [showNudge, setShowNudge] = useState(false);
   const [history, setHistory] = useState<HistoryState<CaseEvent>>({ state: "idle", events: [] });
   const [sheet, setSheet] = useState<"actions" | "remove" | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -1084,15 +1087,53 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
       </form>}
     </div>
     <div className="case-actions"><a className="primary" href={statusUrl} target="_blank" rel="noreferrer" onClick={() => setReturnPrompt(true)}>Check on USCIS <Icon name="external" /></a><button type="button" className="secondary" onClick={record}>Record status</button></div>
-    <div className="case-tertiary"><button type="button" className="text-button" aria-expanded={showHistory} onClick={() => { setShowHistory(!showHistory); if (!showHistory && (history.state === "idle" || history.state === "error")) void loadHistory(); }}>History</button><button type="button" className="text-button" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button></div>
+    <div className="case-tertiary"><button type="button" className="text-button" aria-expanded={showHistory} onClick={() => { setShowHistory(!showHistory); if (!showHistory && (history.state === "idle" || history.state === "error")) void loadHistory(); }}>History</button><button type="button" className="text-button" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button><button type="button" className="text-button" aria-expanded={showNudge} aria-controls={`case-nudge-${item.id}`} onClick={() => setShowNudge(!showNudge)}>{NUDGE_COPY["T.button"]}</button></div>
     {returnPrompt && !editingStatus && <div className="case-return"><p>Back from USCIS? Record the status you saw.</p><div><button type="button" className="primary" onClick={record}>Record status</button><button type="button" className="text-button" onClick={() => setReturnPrompt(false)}>Not now</button></div></div>}
     {showHistory && <div className="case-history" aria-live="polite">
       {history.state === "loading" || history.state === "idle" ? <p>Loading history…</p> : history.state === "error" ? <><p>{"Couldn't load history."}</p><button type="button" className="secondary" onClick={() => void loadHistory()}>Try again</button></> : history.events.length ? <ol className="event-list">{history.events.map((entry) => <li key={entry.id}><span className="event-date">{formatDateTime(entry.createdAt)}</span><span className="event-text">{entry.statusText}</span><span className="event-source">{entry.source === "uscis_api" ? "Legacy source label (not live USCIS data)" : "You"}</span></li>)}</ol> : <p>No status history yet. Statuses you record will appear here.</p>}
     </div>}
+    {showNudge && <CaseNudgePanel item={item} notify={notify} onEdit={onEdit} statusUrl={statusUrl} />}
     {sheet && <ActionSheet title={sheet === "remove" ? "Remove this case?" : item.receiptNumber} onClose={() => { if (!removing) setSheet(null); }}>
       {sheet === "actions" ? <><button className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(item.receiptNumber); notify("Receipt number copied"); } catch { notify(item.receiptNumber); } setSheet(null); }}>Copy receipt number</button><button className="secondary" onClick={() => { setSheet(null); requestAnimationFrame(onEdit); }}>Edit case details</button><button className="secondary danger-text" onClick={() => setSheet("remove")}>Remove case</button></> : <><p>This removes {item.receiptNumber} and its saved history from Immigrant OS. It does not change anything with USCIS. Files you uploaded stay in Documents, but they are no longer linked to this case.</p><button className="primary destructive" disabled={removing} onClick={() => void remove()}>{removing ? "Removing…" : "Remove"}</button></>}
     </ActionSheet>}
   </article>;
+}
+
+function CaseNudgePanel({ item, notify, onEdit, statusUrl }: { item: TrackedCase; notify: Notify; onEdit: () => void; statusUrl: string }) {
+  const state = waitState(item.filedDate);
+  const waitKey = state.kind === "days" ? (state.days === 1 ? "W.day1" : "W.days") : state.kind === "today" ? "W.today" : state.kind === "future-date" ? "W.future" : "W.missing";
+  const waitLine = NUDGE_COPY[waitKey].replace("{days}", state.kind === "days" ? String(state.days) : "").replace("{filedDateFormatted}", state.kind === "missing-date" ? "" : fmtDate(item.filedDate!));
+  const link = (label: keyof typeof NUDGE_COPY, href: string) => <a href={href} target="_blank" rel="noreferrer">{NUDGE_COPY[label]} <Icon name="external" /></a>;
+  const body = (key: keyof typeof NUDGE_COPY) => <p>{NUDGE_COPY[key].split(/(\*\*.*?\*\*)/g).map((part, index) => part.startsWith("**") ? <strong key={index}>{part.slice(2, -2)}</strong> : part)}</p>;
+  // Reuse the existing legal-help destination; assistant-mock's constant is private.
+  const LEGAL_HELP_URL = "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/find-legal-services";
+  return <section id={`case-nudge-${item.id}`} className="case-nudge" aria-labelledby={`case-nudge-title-${item.id}`}>
+    <h3 id={`case-nudge-title-${item.id}`}>{NUDGE_COPY["N.title"]}</h3>
+    <p>{waitLine}</p>
+    {(state.kind === "missing-date" || state.kind === "future-date") && <button type="button" className="text-button" onClick={onEdit}>{NUDGE_COPY["A.editDetails"]}</button>}
+    {missingFields(item).form && body("W.missingForm")}
+    {body("N.cannotTell")}
+    <ol start={0}>
+      <li><h4>{NUDGE_COPY["S0.title"]}</h4>{body("S0.body")}<div className="case-nudge-links">{link("S0.link", statusUrl)}</div></li>
+      <li><h4>{NUDGE_COPY["S1.title"]}</h4>{body("S1.body")}<div className="case-nudge-links">{link("S1.link1", NUDGE_LINKS.processingTimes)}{link("S1.link2", NUDGE_LINKS.inquiryTipSheet)}</div></li>
+      <li><h4>{NUDGE_COPY["S2.title"]}</h4>{body("S2.body")}<div className="case-nudge-links">{link("S2.link", NUDGE_LINKS.contactCenter)}</div></li>
+      <li><h4>{NUDGE_COPY["S3.title"]}</h4>{body("S3.body1")}{body("S3.body2")}<div className="case-nudge-links">{link("S3.link1", NUDGE_LINKS.expedite)}{link("S3.link2", NUDGE_LINKS.premium)}</div></li>
+      <li><h4>{NUDGE_COPY["S4.title"]}</h4>{body("S4.body")}<div className="case-nudge-links">{link("S4.link1", NUDGE_LINKS.findRepresentative)}{link("S4.link2", NUDGE_LINKS.findSenators)}</div></li>
+      <li><h4>{NUDGE_COPY["S5.title"]}</h4>{body("S5.body")}<div className="case-nudge-links">{link("S5.link1", NUDGE_LINKS.ombudsmanCaseAssistance)}{link("S5.link2", NUDGE_LINKS.ombudsmanForm7001)}</div></li>
+    </ol>
+    {body("S.special")}
+    <details><summary>{NUDGE_COPY["O.summary"]}</summary>
+      <h4>{NUDGE_COPY["O.wh.title"]}</h4>{body("O.wh.body")}<div className="case-nudge-links">{link("O.wh.link1", NUDGE_LINKS.whiteHouseHelp)}{link("O.wh.link2", NUDGE_LINKS.whiteHouseTerms)}</div>
+      <h4>{NUDGE_COPY["O.foia.title"]}</h4>{body("O.foia.body")}<div className="case-nudge-links">{link("O.foia.link", NUDGE_LINKS.foia)}</div>
+      <h4>{NUDGE_COPY["O.court.title"]}</h4>{body("O.court.body")}<div className="case-nudge-links">{link("O.court.link", LEGAL_HELP_URL)}</div>
+    </details>
+    {body("F.hint")}
+    <button type="button" className="secondary" onClick={async () => {
+      try { await navigator.clipboard.writeText(caseFactsText(item)); notify(NUDGE_COPY["F.toastOk"]); }
+      catch { notify(NUDGE_COPY["F.toastFail"]); }
+    }}>{NUDGE_COPY["F.button"]}</button>
+    <p className="case-nudge-footer">{NUDGE_COPY["N.footer"]}</p>
+  </section>;
 }
 
 function AssistantView({ profileId, person, plan, messages, setMessages, onConnect }: { profileId?: string; person: Person; plan: PlanResult | null; messages: ChatMessage[]; setMessages: (update: (current: ChatMessage[]) => ChatMessage[]) => void; onConnect: () => void }) {

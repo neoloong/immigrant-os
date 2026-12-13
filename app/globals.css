@@ -852,3 +852,16 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
   [data-keyboard-actions] input,[data-keyboard-actions] select{scroll-margin-block:12px 56px}
   [data-form-action]{scroll-margin-bottom:56px}
 }
+
+/* Case follow-up information uses neutral styling regardless of elapsed days. */
+.case-tertiary{flex-wrap:wrap}
+.case-nudge{min-width:0;margin-top:14px;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}
+.case-nudge h3,.case-nudge h4{margin:0 0 8px}
+.case-nudge p{margin:8px 0;line-height:1.6}
+.case-nudge ol{padding-left:22px}
+.case-nudge li{margin:18px 0}
+.case-nudge-links{display:flex;flex-wrap:wrap;gap:8px 16px}
+.case-nudge a{overflow-wrap:anywhere;min-width:0;max-width:100%}
+.case-nudge a svg{display:inline-block;width:16px;height:16px;vertical-align:middle}
+.case-nudge summary{cursor:pointer;min-height:44px;padding:10px 0}
+.case-nudge-footer{font-size:13px;color:var(--muted)}
