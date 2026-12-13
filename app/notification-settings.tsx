@@ -25,7 +25,7 @@ export default function NotificationSettings({ profiles }: { profiles: Immigrati
       setMessage(`${error instanceof Error ? error.message : "Unable to update device reminders."} Some reminders may have changed. You can turn them off and try again.`);
     } finally { setBusy(false); }
   }
-  return <section className="section-block" aria-labelledby="device-reminders-title">
+  return <section className="settings-card settings-stack" aria-labelledby="device-reminders-title">
     <h2 id="device-reminders-title">Device date reminders</h2>
     {!available ? <p>Local reminders are unavailable in this browser or app version. They require an app build with notification support.</p> : <>
       <p>Optional reminders for passport and visa expiry dates saved across your family profiles: seven days before and on each date, around 9 a.m. using this device’s time zone when scheduled. They are planning references, not filing instructions. They do not assess immigration status.</p>
