@@ -176,7 +176,8 @@ const DROP_LINE: LineRule[] = [
   { type: "code", rule: new RegExp(`\\b(${CODE_WORDS}) ?(pass)?codes?\\b|\\b(otp|2fa|mfa|totp)\\b`, "i") },
   // A PIN label: in capitals anywhere ("PIN", "PIN:"); "Pin"/"pin" only with
   // a separator ("pin: 4829"), so "pin your notice to the fridge" is prose.
-  { type: "code", rule: /\bPINs?\b|\b[Pp]ins?(?: ?(?:[Nn]umber|[Cc]ode))? ?[:#=]/ },
+  // Qualifiers may sit before the separator ("Pin (4 digits):", "pin *:").
+  { type: "code", rule: /\bPINs?\b|\b[Pp]ins?(?: ?(?:[Nn]umbers?|[Nn]o\b\.?|[Cc]odes?|\([^()\n]{0,40}\)|\[[^\[\]\n]{0,40}\]|\*)){0,4} ?[:#=]/ },
   // A line holding nothing but a 6-8 digit code, optionally split in two
   // groups; a year range ("2025-2026", "2025 2026") is not a code.
   { type: "code", rule: /^\d{6,8}$|^(?!(?:19|20)\d\d[- ](?:19|20)\d\d$)\d{3,4}[- ]\d{3,4}$/ },
@@ -184,14 +185,15 @@ const DROP_LINE: LineRule[] = [
   // Case-sensitive on purpose: "a number of notices" is ordinary prose. A
   // single "A" ending a line ("Schedule A") is not joined with the next line
   // unless a value follows (weakWrap). Qualifiers between the label and the
-  // value ("A No. *: 12345678", "A No. (if any): 12345678") still count.
-  { type: "a-number", rule: new RegExp(`\\bA ?Number\\b|\\bA ?(?:No\\.?|#)${QUALIFIERS} ?(?=\\d|$)|\\bA#`), weakWrap: true },
+  // value ("A No. *: 12345678", "A No. (if any): 12345678") still count. A
+  // short reference ("Part A No. 1 of your application") is not a value.
+  { type: "a-number", rule: new RegExp(`\\bA ?Number\\b|\\bA ?(?:No\\.?|#)${QUALIFIERS} ?(?=\\d[\\d -]{5}|$)|\\bA#`), weakWrap: true },
   // Any case, with a 7+ digit value, plain or grouped: "a no. 12345678",
   // "A No. - 12345678", "a no. 12-345-678".
   { type: "a-number", rule: new RegExp(`\\bA ?(?:No\\.?|#)${QUALIFIERS} ?(?:\\d{7}|\\d{1,3}[- ]\\d{3}[- ]\\d{3}|\\d{4}[- ]\\d{4})`, "i") },
   // A Social Security label, not a mention: "Social Security card" and
   // "Social Security Administration" are ordinary prose.
-  { type: "ssn", rule: /\b(?:SSN|Social Security (?:numbers?|no\b\.?|#))(?= ?(?:[:#=]|is\b|-? ?\d|$|\*|\())|\bSocial Security ?[:#=]/i },
+  { type: "ssn", rule: /\b(?:SSN|Social Security (?:numbers?|no\b\.?|#))(?= ?(?:[:#=]|is\b|-? ?\d|$|\*|\(|\[))|\bSocial Security ?[:#=]/i },
 ];
 const REDACT: Array<[SensitiveType, RegExp]> = [
   // Starts only at a token boundary and is length-bounded, so a long run of
@@ -215,6 +217,7 @@ export const REMOVED = "[removed]";
 // Nothing but label grammar after the label word ("Password (required):",
 // "2FA Backup Code:", "Account No.:", "Password: [required]").
 const LABEL_REST = new RegExp(`^${QUALIFIERS} ?$`, "i");
+const LABEL_HEAD = new RegExp(`^${QUALIFIERS} ?`, "i");
 // After a label wrapped across two lines: a value with a digit right after it
 // ("code is 482913.", "Number: 12345678").
 const VALUE_REST = /^(?: ?(?:numbers?|no\.?))? ?(?:(?:is|was|[:#=-]) ?){0,3}(?=[^\s]*\d)[^\s]{4,}/i;
@@ -237,7 +240,14 @@ function dropRule(line: string): Drop | null {
       const lettered = /\p{L}/u.test(match[0]);
       const labelOnly = lettered && LABEL_REST.test(rest);
       const separated = labelOnly && /[:#=>*]/.test(match[0] + rest);
-      return { type, label: lettered && (separated || !isSentence(line)), labelOnly, separated, rest, weakWrap: !!weakWrap };
+      // A label with a separator and then a value ("Password: hunter2")
+      // holds its value on the same line, so the next line is left alone.
+      const grammar = LABEL_HEAD.exec(rest)?.[0] ?? "";
+      const inlineValue = !labelOnly && /[:#=]/.test(match[0] + grammar) && rest.length > grammar.length;
+      // Nothing but label grammar ("Account No.", "A-No.") is a label even
+      // though "No." ends like a sentence.
+      const label = labelOnly || (lettered && !inlineValue && !isSentence(line));
+      return { type, label, labelOnly, separated, rest, weakWrap: !!weakWrap };
     }
   }
   return null;
@@ -248,11 +258,14 @@ function dropRule(line: string): Drop | null {
 // letters only (apostrophes and inner hyphens allowed), the first one
 // capitalised, at least one with lowercase letters. A digit, a symbol or an
 // all-capitals run ("ZX81 QQ 1234", "ABCD EFGH", "K7M9 P2Q4") is not.
-const HEADLINE_WORD = /^[A-Za-z]+(?:-[A-Za-z]+)*(?:'s?)?$/;
+// Also allowed: letters in any script ("Se Recibió el Caso"), words joined by
+// "/" ("Petition/Application"), dotted initials ("U.S.") and form numbers
+// ("Form G-28", "I-130A", "AR-11"), with an optional trailing comma.
+const HEADLINE_WORD = /^(?:\p{L}+(?:[-/]\p{L}+)*(?:'s?)?|(?:\p{Lu}\.){2,}|[A-Z]{1,2}-\d{1,4}[A-Z]?),?$/u;
 const isClearHeadline = (line: string) => {
   const words = line.split(" ");
-  return words.length > 1 && words.length <= 20 && /^[A-Z]/.test(words[0])
-    && words.every((word) => HEADLINE_WORD.test(word)) && words.some((word) => /[a-z]{2}/.test(word));
+  return words.length > 1 && words.length <= 20 && /^\p{Lu}/u.test(words[0])
+    && words.every((word) => HEADLINE_WORD.test(word)) && words.some((word) => /\p{Ll}{2}/u.test(word));
 };
 // Clearly a status sentence: the dated opening ("On March 5, 2026, ..."), a
 // long line, or four or more words ending like a sentence. "hunter2-Secret!"
@@ -262,10 +275,11 @@ const isClearSentence = (line: string) =>
 
 // Whether a dropped label line takes the next line as its value. After a
 // separator it always does. Otherwise ("Change Password", "Online Access
-// Code", "2FA Code", "Password: hunter2") the next line goes too unless it is
+// Code", "2FA Code", "Account No.") the next line goes too unless it is
 // clearly a status headline or sentence, so a copied "Reset Password" link
 // keeps "Case Was Received" but "ZX81 QQ 1234" is removed. A sentence that
-// mentions a label never takes the next line.
+// mentions a label, or a label with its value inline ("Password: hunter2"),
+// never takes the next line.
 const takesValue = (drop: Drop, next: string) =>
   drop.separated || (drop.label && !(isClearHeadline(next) || isClearSentence(next)));
 
@@ -491,16 +505,23 @@ export function parsePastedStatus(raw: string, caseReceipt: string): PasteParse 
   let labelIndex = 0;
   let labelledNext = false;
   const lines: string[] = [];
-  // Chrome is removed before screening, so a dropped label never pulls in a
-  // value line across page furniture it should not reach.
+  // Screening sees the page as pasted, chrome included (as the server
+  // re-screen does), so a label takes the line right under it ("Password:" /
+  // "Reset") and never reaches past page furniture to the status. Chrome is
+  // removed afterwards.
+  const pasted = text.split("\n").filter(Boolean);
+  const screenedAll = screenLines(pasted, found);
   const pageLines: string[] = [];
-  for (const original of text.split("\n")) {
-    if (!original) continue;
+  const screenedLines: Array<string | null> = [];
+  pasted.forEach((original, index) => {
     const view = screeningText(original);
-    if (!CURRENT_STATUS.test(view) && (isChrome(view) || RECEIPT_ONLY.test(view))) { warnings.add("chrome-removed"); continue; }
+    if (!CURRENT_STATUS.test(view) && (isChrome(view) || RECEIPT_ONLY.test(view))) {
+      if (screenedAll[index] !== null) warnings.add("chrome-removed");
+      return;
+    }
     pageLines.push(original);
-  }
-  const screenedLines = screenLines(pageLines, found);
+    screenedLines.push(screenedAll[index]);
+  });
   pageLines.forEach((original, index) => {
     // A line removed by screening (for example the value under a label) is
     // gone before anything else looks at it.

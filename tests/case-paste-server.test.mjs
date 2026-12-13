@@ -247,6 +247,56 @@ test("pasted case status: server boundary, storage shape, scoping and unchanged 
     }
   });
 
+  await t.test("fourth fix round: r4 colon-less No./bracketed labels refused; parser output never stores them; headlines saved", async () => {
+    const { parsePastedStatus } = await importTs("lib/case-paste.ts");
+    const DATED = "On March 5, 2026, we received your case.";
+    const before = JSON.stringify(await all("SELECT * FROM case_status_events"));
+    const leaks = [
+      ["USCIS Online Account No.\n0000-1234-5678", "0000-1234-5678"],
+      [`USCIS Online Account No.\nA-SECRET-77\n${DATED}`, "SECRET"],
+      ["Alien Registration No.\n000012345678", "000012345678"],
+      ["A-No.\n000012345678", "000012345678"],
+      ["A No.\n000012345678", "000012345678"],
+      ["PIN No.\n4829", "4829"],
+      [`Social Security No.\nXXX-XX-6789\n${DATED}`, "6789"],
+      [`Access Code No.\nZX81-QQ-1234\n${DATED}`, "ZX81"],
+      [`Social Security Number [if any]:\nXXX-XX-6789\n${DATED}`, "6789"],
+      [`SSN [optional]: XXX-XX-6789\n${DATED}`, "6789"],
+      [`Pin (4 digits): 4829\n${DATED}`, "4829"],
+      [`pin *: 4829\n${DATED}`, "4829"],
+    ];
+    for (const [body, secret] of leaks) {
+      const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: "Case Was Received", body } });
+      assert.equal(response.status, 400, body);
+      assert.ok(!(await response.text()).includes(secret));
+    }
+    assert.equal(JSON.stringify(await all("SELECT * FROM case_status_events")), before, "nothing stored by refused requests");
+    const { mark } = await one("SELECT COALESCE(MAX(rowid), 0) AS mark FROM case_status_events");
+    for (const [body, secret] of leaks) {
+      for (const text of [body, `Case Was Received\n${body}`]) {
+        const out = parsePastedStatus(text, R);
+        if (!out.headline) continue;
+        const response = await web(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: out.headline, date: out.date, body: out.body } });
+        assert.ok([200, 400].includes(response.status), text);
+        assert.ok(!JSON.stringify(await all("SELECT * FROM case_status_events WHERE rowid > ?", mark)).includes(secret), text);
+        assert.ok(!JSON.stringify(await all("SELECT status_text FROM tracked_cases WHERE id = ?", mine.id)).includes(secret), text);
+      }
+    }
+    for (const [headline, body] of [
+      ["Form G-28 Was Rejected Because It Was Improperly Filed", "On March 5, 2026, we rejected your Form G-28 because it was improperly filed."],
+      ["U.S. Citizenship Application Received", "On March 5, 2026, we received your Form N-400."],
+      ["Se Recibió el Caso", "El 5 de marzo de 2026, recibimos su caso."],
+      ["Case Was Received", "On March 5, 2026, we reviewed Part A No. 1 of your application."],
+    ]) {
+      const out = parsePastedStatus(`Change Password\n${headline}\n${body}`, R);
+      assert.equal(out.headline, headline);
+      const saved = (await json(a, "/api/cases", "PATCH", { id: mine.id, pasted: { headline: out.headline, date: out.date, body: out.body } })).case;
+      assert.equal(saved.statusSource, "user-pasted");
+      const [latest] = await events(a, mine.id);
+      assert.equal(latest.statusText, out.date ? `${headline}\nStatus date: ${out.date}\n${body}` : `${headline}\n${body}`, body);
+    }
+  });
+
   await t.test("owner and profile scoping match the existing path", async () => {
     assert.equal((await web(b, "/api/cases", "PATCH", { id: mine.id, pasted })).status, 404);
     assert.equal((await web(a, "/api/cases", "PATCH", { id: spouseCase.id, pasted })).status, 404, "primary scope cannot write a spouse case");
