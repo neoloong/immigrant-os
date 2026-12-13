@@ -33,8 +33,15 @@ function throwingDb() {
   });
 }
 
-function signedSessionCookie(secret = SESSION_SECRET) {
-  const id = randomUUID();
+function throwingBucket() {
+  return new Proxy({}, {
+    get(_target, prop) {
+      throw new Error(`R2 BUCKET must not be touched on MCP path (accessed ${String(prop)})`);
+    },
+  });
+}
+
+function signedSessionCookie(secret = SESSION_SECRET, id = randomUUID()) {
   const sig = createHmac("sha256", secret).update(id).digest("base64url");
   return `immigrant_session=${id}.${sig}`;
 }
@@ -58,6 +65,7 @@ function assertUnauthorized(response, label = "") {
   assert.equal(response.status, 401, label);
   assert.equal(response.headers.get("www-authenticate"), 'Bearer realm="immigrant-os"', label);
   assert.equal(response.headers.get("cache-control"), "private, no-store", label);
+  assert.equal(response.headers.get("vary"), "Authorization", label);
 }
 
 async function createSeededFixture() {
@@ -75,7 +83,7 @@ async function createSeededFixture() {
   }
   const env = {
     DB,
-    BUCKET: {},
+    BUCKET: throwingBucket(),
     ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
     AGENT_MCP_ENABLED: "true",
     SESSION_SECRET,
@@ -118,7 +126,7 @@ async function createSeededFixture() {
 test("unauthenticated MCP discovery happy path touches zero DB and follows protocol", async () => {
   const env = {
     DB: throwingDb(),
-    BUCKET: {},
+    BUCKET: throwingBucket(),
     ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
     AGENT_MCP_ENABLED: "true",
     AUTH_MODE: "session",
@@ -139,6 +147,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
     );
     assert.equal(initRes.status, 200);
     assert.equal(initRes.headers.get("cache-control"), "private, no-store");
+    assert.equal(initRes.headers.get("vary"), "Authorization");
     const initBody = await initRes.json();
     assert.equal(initBody.result.protocolVersion, version === "2026-01-01" ? "2025-11-25" : version);
     assert.deepEqual(initBody.result.capabilities, { tools: { listChanged: false } });
@@ -151,6 +160,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
   // Invalid initialize params return JSON-RPC -32602 without touching DB.
   const badInit = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 2, method: "initialize", params: {} }, strayHeaders), env, ctx);
   assert.equal(badInit.status, 200);
+  assert.equal(badInit.headers.get("vary"), "Authorization");
   assert.equal((await badInit.json()).error.code, -32602);
 
   // notifications/initialized and notifications/cancelled return 202 empty body.
@@ -162,6 +172,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
     );
     assert.equal(notifRes.status, 202, method);
     assert.equal(notifRes.headers.get("cache-control"), "private, no-store");
+    assert.equal(notifRes.headers.get("vary"), "Authorization");
     assert.equal(await notifRes.text(), "");
   }
 
@@ -172,6 +183,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
     ctx,
   );
   assert.equal(pingRes.status, 200);
+  assert.equal(pingRes.headers.get("vary"), "Authorization");
   assert.deepEqual(await pingRes.json(), { jsonrpc: "2.0", id: "p1", result: {} });
 
   // tools/list returns all 12 public tool definitions (with omitted or empty params).
@@ -186,6 +198,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
     );
     assert.equal(listRes.status, 200);
     assert.equal(listRes.headers.get("cache-control"), "private, no-store");
+    assert.equal(listRes.headers.get("vary"), "Authorization");
     const listBody = await listRes.json();
     assert.deepEqual(listBody.result.tools.map((tool) => tool.name), ALL_TOOL_NAMES);
     for (const tool of listBody.result.tools) {
@@ -203,6 +216,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
       ctx,
     );
     assert.equal(res.status, 200, method);
+    assert.equal(res.headers.get("vary"), "Authorization", method);
     const body = await res.json();
     assert.equal(body.error.code, -32601, method);
   }
@@ -213,6 +227,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
     assert.equal(res.status, 405, method);
     assert.equal(res.headers.get("allow"), "POST", method);
     assert.equal(res.headers.get("cache-control"), "private, no-store", method);
+    assert.equal(res.headers.get("vary"), "Authorization", method);
   }
 
   // Dark by default remains 404 without touching DB.
@@ -223,6 +238,7 @@ test("unauthenticated MCP discovery happy path touches zero DB and follows proto
       ctx,
     );
     assert.equal(res.status, 404);
+    assert.equal(res.headers.get("vary"), "Authorization");
   }
 });
 
@@ -262,6 +278,32 @@ test("no-token tools/call for each of the 12 tools and data/disguised methods re
       assert.doesNotMatch(text, canaryPattern, `no canary leakage on ${name}`);
     }
 
+    // Seed a real DB-backed active session under AUTH_MODE: "session", confirm it
+    // genuinely authorizes a web API route, and prove it still cannot authorize tools/call.
+    const activeSessionId = randomUUID();
+    await f.DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+      .bind(activeSessionId, f.owner, new Date(Date.now() + 86400_000).toISOString()).run();
+    const activeSessionCookie = signedSessionCookie(SESSION_SECRET, activeSessionId);
+    const sessionEnv = { ...f.env, AUTH_MODE: "session", BRANDED_LOGIN_ENABLED: "true" };
+    const sessionWebCheck = await worker.fetch(
+      new Request("https://test.local/api/profile", { headers: { cookie: activeSessionCookie } }),
+      sessionEnv,
+      ctx,
+    );
+    assert.equal(sessionWebCheck.status, 200);
+    assert.equal((await sessionWebCheck.json()).profile.displayName, "CanarySecretName");
+
+    for (const name of ALL_TOOL_NAMES) {
+      const res = await worker.fetch(
+        mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: toolArgs[name] } }, { cookie: activeSessionCookie }),
+        sessionEnv,
+        ctx,
+      );
+      assertUnauthorized(res, `active DB session cookie tools/call ${name}`);
+      const text = await res.text();
+      assert.doesNotMatch(text, canaryPattern, `no canary leakage under session mode on ${name}`);
+    }
+
     // Confirm seeded DB state was not modified by any unauthenticated write tool attempt.
     const cases = (await (await f.web("/api/cases")).json()).cases;
     assert.equal(cases.length, 1);
@@ -272,7 +314,7 @@ test("no-token tools/call for each of the 12 tools and data/disguised methods re
 
     // Also prove with a throwing DB stub that unauthenticated tools/call and disguised methods
     // return 401 before touching DB or validating tool names/arguments.
-    const noDbEnv = { ...f.env, DB: throwingDb() };
+    const noDbEnv = { ...f.env, DB: throwingDb(), BUCKET: throwingBucket() };
     const blockedRequests = [
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nonexistent_tool", arguments: {} } },
       { jsonrpc: "2.0", id: 1, method: "tools/call" },
@@ -338,6 +380,46 @@ test("fake, expired, and revoked tokens return 401 and never downgrade to unauth
       const getRes = await worker.fetch(mcpRequest(undefined, { authorization: `Bearer ${token}` }, "GET"), f.env, ctx);
       assertUnauthorized(getRes, `${kind} token GET`);
     }
+
+    // Uppercase variants of a real active token fail format check with 401 and touch zero DB/R2.
+    const noDbEnv = { ...f.env, DB: throwingDb(), BUCKET: throwingBucket() };
+    const upperPrefixReal = `IOS_${f.writeToken.token.slice(4)}`;
+    const upperHexReal = `ios_${f.writeToken.token.slice(4).toUpperCase()}`;
+    const upperAllReal = f.writeToken.token.toUpperCase();
+    for (const [label, upperToken] of [["upper-prefix-real", upperPrefixReal], ["upper-hex-real", upperHexReal], ["upper-all-real", upperAllReal]]) {
+      for (const [probeLabel, body] of probes) {
+        const res = await worker.fetch(mcpRequest(body, { Authorization: `Bearer ${upperToken}` }), noDbEnv, ctx);
+        assertUnauthorized(res, `${label} ${probeLabel}`);
+      }
+      const getRes = await worker.fetch(mcpRequest(undefined, { AUTHORIZATION: `Bearer ${upperToken}` }, "GET"), noDbEnv, ctx);
+      assertUnauthorized(getRes, `${label} GET`);
+    }
+
+    // Duplicate Authorization headers containing a real valid token fail closed with 401
+    // (never authenticating and never downgrading to unauthenticated discovery).
+    const duplicateCases = [
+      ["dup-valid-valid", [["Authorization", `Bearer ${f.writeToken.token}`], ["AUTHORIZATION", `Bearer ${f.writeToken.token}`]]],
+      ["dup-valid-empty", [["Authorization", `Bearer ${f.writeToken.token}`], ["authorization", ""]]],
+      ["dup-empty-valid", [["authorization", ""], ["Authorization", `Bearer ${f.writeToken.token}`]]],
+    ];
+    for (const [label, headerPairs] of duplicateCases) {
+      for (const [probeLabel, body] of [
+        ["tools/list", { jsonrpc: "2.0", id: 1, method: "tools/list" }],
+        ["tools/call", { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_profiles", arguments: {} } }],
+      ]) {
+        const headers = new Headers({
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        });
+        for (const [name, value] of headerPairs) headers.append(name, value);
+        const res = await worker.fetch(
+          new Request("https://test.local/mcp", { method: "POST", headers, body: JSON.stringify(body) }),
+          f.env,
+          ctx,
+        );
+        assertUnauthorized(res, `${label} ${probeLabel}`);
+      }
+    }
   } finally {
     f.DB.close();
   }
@@ -346,7 +428,7 @@ test("fake, expired, and revoked tokens return 401 and never downgrade to unauth
 test("malformed, empty, whitespace, wrong-scheme, and duplicate Authorization headers return 401 without downgrade or DB access", async () => {
   const env = {
     DB: throwingDb(),
-    BUCKET: {},
+    BUCKET: throwingBucket(),
     ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
     AGENT_MCP_ENABLED: "true",
     AUTH_MODE: "session",
@@ -366,6 +448,9 @@ test("malformed, empty, whitespace, wrong-scheme, and duplicate Authorization he
     ["bearer-65hex", `Bearer ios_${"a".repeat(65)}`],
     ["bearer-nonhex", `Bearer ios_${"g".repeat(64)}`],
     ["bearer-trailing", `Bearer ios_${"a".repeat(64)} extra`],
+    ["bearer-upper-prefix", `Bearer IOS_${"a".repeat(64)}`],
+    ["bearer-upper-hex", `Bearer ios_${"A".repeat(64)}`],
+    ["bearer-mixed-hex", `Bearer ios_${"aB".repeat(32)}`],
   ];
   const bodies = [
     ["initialize", { jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }],
@@ -382,6 +467,24 @@ test("malformed, empty, whitespace, wrong-scheme, and duplicate Authorization he
     }
     const getRes = await worker.fetch(mcpRequest(undefined, { authorization: authValue }, "GET"), env, ctx);
     assertUnauthorized(getRes, `${label} GET`);
+  }
+
+  // Mixed-case Authorization header names are equally recognized and fail closed without DB/R2 access.
+  for (const headerName of ["Authorization", "AUTHORIZATION", "aUtHoRiZaTiOn"]) {
+    for (const [label, authValue] of [
+      ["empty", ""],
+      ["whitespace", "   "],
+      ["malformed", "Bearer bad"],
+      ["upper-prefix", `Bearer IOS_${"a".repeat(64)}`],
+      ["upper-hex", `Bearer ios_${"F".repeat(64)}`],
+    ]) {
+      const res = await worker.fetch(
+        mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { [headerName]: authValue }),
+        env,
+        ctx,
+      );
+      assertUnauthorized(res, `${headerName} ${label}`);
+    }
   }
 
   // Multiple Authorization headers appended -> Fetch combines with ", " -> rejected with 401.
@@ -428,12 +531,13 @@ test("notifications cannot execute tools; batch, malformed, oversized, cross-ori
     assert.equal((await (await f.web("/api/cases")).json()).cases.length, 1);
 
     // Everything below runs with a throwing DB stub to prove zero DB touch.
-    const noDbEnv = { ...f.env, DB: throwingDb() };
+    const noDbEnv = { ...f.env, DB: throwingDb(), BUCKET: throwingBucket() };
 
     // Malformed JSON and invalid JSON-RPC envelopes -> 400.
     for (const rawBody of ["{", "", "null", "42", '"str"']) {
       const res = await worker.fetch(mcpRequest(rawBody), noDbEnv, ctx);
       assert.equal(res.status, 400, `malformed body ${rawBody}`);
+      assert.equal(res.headers.get("vary"), "Authorization");
     }
     for (const invalidEnvelope of [
       { jsonrpc: "1.0", id: 1, method: "tools/list" },
@@ -447,11 +551,61 @@ test("notifications cannot execute tools; batch, malformed, oversized, cross-ori
     ]) {
       const res = await worker.fetch(mcpRequest(invalidEnvelope), noDbEnv, ctx);
       assert.equal(res.status, 400, `invalid envelope ${JSON.stringify(invalidEnvelope)}`);
+      assert.equal(res.headers.get("vary"), "Authorization");
     }
 
-    // Oversized body (> 32 KiB) -> 413 without touching DB.
+    // Exact 32,768-byte body succeeds; 32,769-byte ASCII body returns 413 without touching DB/R2.
+    const pingBase = JSON.stringify({ jsonrpc: "2.0", id: "exact-cap", method: "ping" });
+    const exactCapRes = await worker.fetch(mcpRequest(pingBase + " ".repeat(32_768 - pingBase.length)), noDbEnv, ctx);
+    assert.equal(exactCapRes.status, 200);
+    assert.equal(exactCapRes.headers.get("vary"), "Authorization");
+
     const oversized = await worker.fetch(mcpRequest(" ".repeat(32_769)), noDbEnv, ctx);
     assert.equal(oversized.status, 413);
+    assert.equal(oversized.headers.get("vary"), "Authorization");
+
+    // Multi-byte UTF-8 payloads (> 32,768 UTF-8 bytes, < 32,768 JS code units) return 413 without touching DB/R2.
+    for (const [label, utf8Body] of [
+      ["4-byte-emoji", "😀".repeat(8_200)],
+      ["2-byte-accented", "é".repeat(16_385)],
+    ]) {
+      assert.ok(utf8Body.length < 32_768, `${label} JS length under 32,768`);
+      assert.ok(Buffer.byteLength(utf8Body, "utf8") > 32_768, `${label} UTF-8 bytes over 32,768`);
+      const res = await worker.fetch(mcpRequest(utf8Body), noDbEnv, ctx);
+      assert.equal(res.status, 413, label);
+      assert.equal(res.headers.get("cache-control"), "private, no-store", label);
+      assert.equal(res.headers.get("vary"), "Authorization", label);
+    }
+
+    // Chunked ReadableStream without Content-Length stops reading and returns 413 once > 32,768 bytes.
+    let chunksPulled = 0;
+    let streamCancelled = false;
+    const chunkedStream = new ReadableStream({
+      pull(controller) {
+        if (chunksPulled >= 10) {
+          controller.close();
+          return;
+        }
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(9_000).fill(0x20));
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+    const chunkedReq = new Request("https://test.local/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: chunkedStream,
+      duplex: "half",
+    });
+    assert.equal(chunkedReq.headers.get("content-length"), null);
+    const chunkedRes = await worker.fetch(chunkedReq, noDbEnv, ctx);
+    assert.equal(chunkedRes.status, 413);
+    assert.equal(chunkedRes.headers.get("cache-control"), "private, no-store");
+    assert.equal(chunkedRes.headers.get("vary"), "Authorization");
+    assert.equal(streamCancelled, true);
+    assert.ok(chunksPulled <= 5, `expected early stream cancellation, got ${chunksPulled} chunks`);
 
     // Cross-origin and cross-site -> 403 on initialize, tools/list, and GET.
     for (const originHeaders of [
@@ -459,21 +613,33 @@ test("notifications cannot execute tools; batch, malformed, oversized, cross-ori
       { "sec-fetch-site": "cross-site" },
       { origin: "null", "sec-fetch-site": "cross-site" },
     ]) {
-      assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, originHeaders), noDbEnv, ctx)).status, 403);
-      assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" }, originHeaders), noDbEnv, ctx)).status, 403);
-      assert.equal((await worker.fetch(mcpRequest(undefined, originHeaders, "GET"), noDbEnv, ctx)).status, 403);
+      const r1 = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, originHeaders), noDbEnv, ctx);
+      assert.equal(r1.status, 403);
+      assert.equal(r1.headers.get("vary"), "Authorization");
+      const r2 = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" }, originHeaders), noDbEnv, ctx);
+      assert.equal(r2.status, 403);
+      assert.equal(r2.headers.get("vary"), "Authorization");
+      const r3 = await worker.fetch(mcpRequest(undefined, originHeaders, "GET"), noDbEnv, ctx);
+      assert.equal(r3.status, 403);
+      assert.equal(r3.headers.get("vary"), "Authorization");
     }
 
     // Same-origin is accepted.
     assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, { origin: "https://test.local" }), noDbEnv, ctx)).status, 200);
 
     // Content-Type, Accept, and MCP-Protocol-Version validation apply unauthenticated.
-    assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { "content-type": "text/plain" }), noDbEnv, ctx)).status, 415);
+    const r415a = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { "content-type": "text/plain" }), noDbEnv, ctx);
+    assert.equal(r415a.status, 415);
+    assert.equal(r415a.headers.get("vary"), "Authorization");
     assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { "content-type": undefined }), noDbEnv, ctx)).status, 415);
-    assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { accept: "application/json" }), noDbEnv, ctx)).status, 406);
+    const r406a = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { accept: "application/json" }), noDbEnv, ctx);
+    assert.equal(r406a.status, 406);
+    assert.equal(r406a.headers.get("vary"), "Authorization");
     assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { accept: "text/event-stream" }), noDbEnv, ctx)).status, 406);
     assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { accept: undefined }), noDbEnv, ctx)).status, 406);
-    assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { "mcp-protocol-version": "2024-11-05" }), noDbEnv, ctx)).status, 400);
+    const r400v = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { "mcp-protocol-version": "2024-11-05" }), noDbEnv, ctx);
+    assert.equal(r400v.status, 400);
+    assert.equal(r400v.headers.get("vary"), "Authorization");
     // Mixed-case media types with parameters remain valid.
     assert.equal((await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "ping" }, {
       "content-type": "Application/JSON; charset=utf-8",
@@ -490,11 +656,46 @@ test("authenticated read and write token behavior remains unchanged", async () =
     const readAuth = { authorization: `Bearer ${f.readToken.token}` };
     const writeAuth = { authorization: `Bearer ${f.writeToken.token}` };
 
-    // Authenticated initialize keeps exact original LIMITATION instructions.
-    const readInit = await (await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, readAuth), f.env, ctx)).json();
+    // Authenticated initialize keeps exact original LIMITATION instructions and sets Vary: Authorization.
+    const readInitRes = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, readAuth), f.env, ctx);
+    assert.equal(readInitRes.headers.get("vary"), "Authorization");
+    const readInit = await readInitRes.json();
     assert.equal(readInit.result.instructions, LIMITATION);
-    const writeInit = await (await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, writeAuth), f.env, ctx)).json();
+    const writeInitRes = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }, writeAuth), f.env, ctx);
+    assert.equal(writeInitRes.headers.get("vary"), "Authorization");
+    const writeInit = await writeInitRes.json();
     assert.equal(writeInit.result.instructions, LIMITATION);
+
+    // Lowercase and mixed-case Bearer scheme with valid lowercase token and mixed-case header name continue working.
+    const lowerSchemeRes = await worker.fetch(
+      mcpRequest({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "get_profile", arguments: {} } }, { Authorization: `bearer ${f.readToken.token}` }),
+      f.env,
+      ctx,
+    );
+    assert.equal(lowerSchemeRes.status, 200);
+    assert.equal(lowerSchemeRes.headers.get("vary"), "Authorization");
+    const lowerSchemeBody = await lowerSchemeRes.json();
+    assert.equal(lowerSchemeBody.result.isError, false);
+    assert.equal(lowerSchemeBody.result.structuredContent.profile.displayName, "CanarySecretName");
+
+    const mixedSchemeRes = await worker.fetch(
+      mcpRequest({ jsonrpc: "2.0", id: 9, method: "tools/list" }, { AUTHORIZATION: `BeArEr ${f.writeToken.token}` }),
+      f.env,
+      ctx,
+    );
+    assert.equal(mixedSchemeRes.status, 200);
+    assert.equal(mixedSchemeRes.headers.get("vary"), "Authorization");
+    assert.deepEqual((await mixedSchemeRes.json()).result.tools.map((t) => t.name), ALL_TOOL_NAMES);
+
+    // Guard 503 on DB error with a valid-format bearer token also sets Cache-Control and Vary: Authorization.
+    const guard503 = await worker.fetch(
+      mcpRequest({ jsonrpc: "2.0", id: 10, method: "tools/list" }, readAuth),
+      { ...f.env, DB: throwingDb(), BUCKET: throwingBucket() },
+      ctx,
+    );
+    assert.equal(guard503.status, 503);
+    assert.equal(guard503.headers.get("cache-control"), "private, no-store");
+    assert.equal(guard503.headers.get("vary"), "Authorization");
 
     // Read token still sees only 7 read-only tools; write token sees all 12.
     const readList = await (await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" }, readAuth), f.env, ctx)).json();

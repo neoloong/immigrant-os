@@ -295,9 +295,10 @@ async function executeTool(name: string, owner: string, args: Record<string, unk
 // JSON responses are permitted by the transport; no SSE/session store is needed.
 const UNAUTHENTICATED_INSTRUCTIONS = `${LIMITATION} Tool calls (tools/call) require a personal bearer token (Authorization: Bearer <token>) created on the signed-in Settings page; see /agents for setup.`;
 const UNDECLARED_LIST_METHODS = ["resources/list", "resources/templates/list", "prompts/list"];
+const MCP_HEADERS = { ...PRIVATE_HEADERS, vary: "Authorization" };
 
 export async function handleMcp(request: Request, enabled: boolean): Promise<Response> {
-  const json = (body: unknown, status = 200, extra = {}) => Response.json(body, { status, headers: { ...PRIVATE_HEADERS, ...extra } });
+  const json = (body: unknown, status = 200, extra = {}) => Response.json(body, { status, headers: { ...MCP_HEADERS, ...extra } });
   const rpcError = (id: unknown, code: number, message: string, status = 200) => json({ jsonrpc: "2.0", id, error: { code, message } }, status);
   const unauthorized = () => json({ error: "A valid agent bearer token is required." }, 401, { "www-authenticate": 'Bearer realm="immigrant-os"' });
   if (!enabled) return json({ error: "Not found." }, 404);
@@ -310,7 +311,7 @@ export async function handleMcp(request: Request, enabled: boolean): Promise<Res
     catch { return json({ error: "Agent service unavailable." }, 503); }
     if (!auth) return unauthorized();
   }
-  if (request.method !== "POST") return new Response(null, { status: 405, headers: { ...PRIVATE_HEADERS, allow: "POST" } });
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { ...MCP_HEADERS, allow: "POST" } });
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return rpcError(null, -32600, "Use application/json.", 415);
   const accept = request.headers.get("accept") ?? "";
   if (!["application/json", "text/event-stream"].every((type) => accept.split(",").some((part) => part.trim().split(";")[0].trim().toLowerCase() === type))) return rpcError(null, -32600, "Accept application/json and text/event-stream.", 406);
@@ -338,7 +339,7 @@ export async function handleMcp(request: Request, enabled: boolean): Promise<Res
     (Object.hasOwn(message, "params") && !record(message.params))) return rpcError(null, -32600, "Invalid JSON-RPC request.", 400);
   if (!Object.hasOwn(message, "id")) {
     // Notifications never execute tools, including write tools.
-    if (["notifications/initialized", "notifications/cancelled"].includes(message.method)) return new Response(null, { status: 202, headers: PRIVATE_HEADERS });
+    if (["notifications/initialized", "notifications/cancelled"].includes(message.method)) return new Response(null, { status: 202, headers: MCP_HEADERS });
     return rpcError(null, -32600, "Unsupported notification.", 400);
   }
   const id = message.id, params = (message.params ?? {}) as Record<string, unknown>;
