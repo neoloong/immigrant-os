@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { agentTokens, documentUploads } from "../db/schema";
 import { ownerFromSessionCookie, sessionIdFromRequest } from "./auth";
-import { hashAgentToken } from "./agent-tokens";
+import { extractAgentBearerToken, hashAgentToken } from "./agent-tokens";
 import type { D1BindingLike } from "./runtime-env";
 import { deletionLockCutoff } from "./account-operation-limits";
 
@@ -15,14 +15,16 @@ const context = new AsyncLocalStorage<Guard>();
 // records, even if that email later creates a new account.
 export async function withAccountWriteGuard(request: Request, run: () => Promise<Response>): Promise<Response> {
   let guard: Guard | undefined;
-  const bearer = /^Bearer (ios_[a-f0-9]{64})$/i.exec(request.headers.get("authorization") ?? "");
-  if (new URL(request.url).pathname === "/mcp" && bearer) {
-    try {
-      await ensureDatabase();
-      const [token] = await getDb().select().from(agentTokens).where(eq(agentTokens.tokenHash, await hashAgentToken(bearer[1]))).limit(1);
-      if (token && !token.revokedAt && token.expiresAt > new Date().toISOString()) guard = { owner: token.owner, id: token.id, kind: "agent" };
-    } catch {
-      return Response.json({ error: "Agent service unavailable." }, { status: 503, headers: { "cache-control": "private, no-store" } });
+  if (new URL(request.url).pathname === "/mcp") {
+    const bearer = extractAgentBearerToken(request);
+    if (bearer) {
+      try {
+        await ensureDatabase();
+        const [token] = await getDb().select().from(agentTokens).where(eq(agentTokens.tokenHash, await hashAgentToken(bearer))).limit(1);
+        if (token && !token.revokedAt && token.expiresAt > new Date().toISOString()) guard = { owner: token.owner, id: token.id, kind: "agent" };
+      } catch {
+        return Response.json({ error: "Agent service unavailable." }, { status: 503, headers: { "cache-control": "private, no-store", vary: "Authorization" } });
+      }
     }
   } else {
     try {

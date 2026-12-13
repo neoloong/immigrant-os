@@ -59,7 +59,7 @@ test("round1 HTTP boundary preserves routing and authentication", async (t) => {
     const r = await call(path, { method }, session); assert.equal(r.status, 404);
     const body = await r.text(); if (method !== "HEAD") { assert.match(body, /https:\/\/immigrantos.com\/mcp/); assert.doesNotMatch(body, /Sign in/); } else assert.equal(body, "");
   }
-  const mcp = await call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }, session);
+  const mcp = await call("/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_profiles", arguments: {} } }) }, session);
   assert.equal(mcp.status, 401); assert.equal(mcp.headers.get("strict-transport-security"), "max-age=86400");
   const missing = await call("/nope", { headers: { accept: "text/html" } }, session);
   assert.equal(missing.status, 404); assert.match(await missing.text(), /Page not found.*Immigrant OS/s);
