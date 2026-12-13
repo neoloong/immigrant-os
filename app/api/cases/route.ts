@@ -6,6 +6,7 @@ import {
   listCaseEvents,
   listCases,
   ProfileNotFound,
+  recordPastedStatus,
   removeCase,
   saveCase,
   updateCaseStatus,
@@ -75,6 +76,7 @@ export async function PATCH(request: Request) {
     const payload = (await request.json()) as {
       id?: string;
       statusText?: string;
+      pasted?: unknown;
       profileId?: string;
     };
     const profileId =
@@ -84,7 +86,15 @@ export async function PATCH(request: Request) {
         : null);
     const id = typeof payload?.id === "string" ? payload.id.trim() : "";
     if (!id) return Response.json({ error: "Case id is required." }, { status: 400 });
-    const saved = await updateCaseStatus(owner, id, payload?.statusText, profileId);
+    // A pasted status arrives as structured, user-confirmed fields and is
+    // always recorded as "user-pasted". No client field chooses the source.
+    const hasPasted = payload?.pasted !== undefined;
+    if (hasPasted && payload?.statusText !== undefined) {
+      return Response.json({ error: "Send either a typed status or a pasted status, not both." }, { status: 400 });
+    }
+    const saved = hasPasted
+      ? await recordPastedStatus(owner, id, payload.pasted, profileId)
+      : await updateCaseStatus(owner, id, payload?.statusText, profileId);
     if (!saved) return Response.json({ error: "Case not found." }, { status: 404 });
     return Response.json({ case: saved });
   } catch (error) {

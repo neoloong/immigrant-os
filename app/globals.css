@@ -881,6 +881,13 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .case-recheck-form{display:grid;gap:8px;margin:12px 0;max-width:100%}
 .case-recheck-form input{box-sizing:border-box;min-width:0;width:100%;min-height:44px;border:1px solid var(--control-border);border-radius:10px;background:#fff;padding:0 12px;color:var(--ink);font-size:var(--fs-base)}
 .case-recheck-form input:focus{border-color:var(--green-2);box-shadow:0 0 0 3px var(--green-ring)}
+/* Paste-your-USCIS-status form */
+.status-form textarea{box-sizing:border-box;width:100%;min-height:96px;border:1px solid var(--control-border);border-radius:10px;background:#fff;padding:10px 12px;color:var(--ink);font:inherit;font-size:16px;line-height:1.5;resize:vertical}
+.status-form textarea:focus{border-color:var(--green-2);box-shadow:0 0 0 3px var(--green-ring)}
+.status-paste .paste-hint,.status-paste small{color:var(--muted);font-size:14px;font-weight:400;margin:0}
+.paste-notes{background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:12px;padding:10px 12px;font-size:14px}
+.paste-notes p,.paste-notes ul{margin:0 0 6px}.paste-notes ul{padding-left:18px}
+.event-text.pasted{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
 
 /* Stacked Settings cards (device date reminders, account deletion) and #connect spacing */
 .settings-card.settings-stack{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px}
