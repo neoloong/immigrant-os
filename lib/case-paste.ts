@@ -162,13 +162,13 @@ const CODE_WORDS = "verification|one-?time|security|authentication|access|log-?i
 // The label grammar shared by every rule. After a label word may come, in any
 // order and any mix: qualifier words ("Code", "Backup Code", "Number", "No."),
 // required-field stars, a short parenthetical or bracketed qualifier
-// ("(required)", "[if any]", "(12 chars)") and separators (":", "#", "=",
+// ("(required)", "[if any]", "(12 chars)", up to 80 characters) and separators (":", "#", "=",
 // ">", "-"; "." only after a word, as in "No."), so "2FA Backup Code:", "Password: (required)", "Password
 // [required]:" and "Account No.:" all read as a label. Each step consumes at
 // least one character and the alternatives start differently, so matching is
 // linear and bounded.
 const QUALIFIER_WORDS = `numbers?|no|codes?|pass ?codes?|pins?|${CODE_WORDS}|required|optional|if any|new|current`;
-const QUALIFIER = `(?:${QUALIFIER_WORDS})\\b\\.?|\\([^()\\n]{0,40}\\)|\\[[^\\[\\]\\n]{0,40}\\]|[:#=>*-]`;
+const QUALIFIER = `(?:${QUALIFIER_WORDS})\\b\\.?|\\([^()\\n]{0,80}\\)|\\[[^\\[\\]\\n]{0,80}\\]|[:#=>*-]`;
 const QUALIFIERS = `(?: ?(?:${QUALIFIER})){0,10}`;
 type LineRule = { type: SensitiveType; rule: RegExp; weakWrap?: boolean };
 const DROP_LINE: LineRule[] = [
@@ -181,7 +181,7 @@ const DROP_LINE: LineRule[] = [
   // A line holding nothing but a 6-8 digit code, optionally split in two
   // groups; a year range ("2025-2026", "2025 2026") is not a code.
   { type: "code", rule: /^\d{6,8}$|^(?!(?:19|20)\d\d[- ](?:19|20)\d\d$)\d{3,4}[- ]\d{3,4}$/ },
-  { type: "a-number", rule: /\bA-(number|no\b\.?|#)|\bAlien (Registration )?(Number|No\b\.?)|\bUSCIS (Online )?Account (Number|No\b\.?)/i },
+  { type: "a-number", rule: /\bA-(number|no\b\.?|#)|\bAlien (Registration ?)?(Number|No\b\.?|#)|\bUSCIS (Online )?Account ?(Number|No\b\.?|#)/i },
   // Case-sensitive on purpose: "a number of notices" is ordinary prose. A
   // single "A" ending a line ("Schedule A") is not joined with the next line
   // unless a value follows (weakWrap). Qualifiers between the label and the
@@ -280,8 +280,14 @@ const isClearSentence = (line: string) =>
 // keeps "Case Was Received" but "ZX81 QQ 1234" is removed. A sentence that
 // mentions a label, or a label with its value inline ("Password: hunter2"),
 // never takes the next line.
+// A one-line "Your Current Status: Case Was Received" header counts as a
+// clear headline when its value is one.
+const isStatusHeadline = (line: string) => {
+  const value = CURRENT_STATUS.exec(line)?.[1].trim();
+  return !!value && isClearHeadline(value);
+};
 const takesValue = (drop: Drop, next: string) =>
-  drop.separated || (drop.label && !(isClearHeadline(next) || isClearSentence(next)));
+  drop.separated || (drop.label && !(isClearHeadline(next) || isStatusHeadline(next) || isClearSentence(next)));
 
 function redact(line: string, found: Set<SensitiveType>): string {
   let out = line;
