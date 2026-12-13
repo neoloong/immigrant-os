@@ -26,6 +26,11 @@ export function useViewRouter(ready: boolean, profileId: string | undefined) {
     window.history.scrollRestoration = "manual";
     const read = () => {
       if (started.current && lastHash.current === window.location.hash) return; // popstate + hashchange pair
+      if (started.current && window.location.hash === "#main-content") {
+        window.history.replaceState(window.history.state, "", lastHash.current);
+        document.getElementById("main-content")?.focus();
+        return;
+      }
       if (started.current) remember();
       retapping.current = false;
       const route = parseRoute(window.location.hash);

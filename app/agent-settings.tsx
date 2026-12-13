@@ -101,7 +101,7 @@ export default function AgentConnect() {
       <summary>Advanced: create a token manually</summary>
       <p>Use this only if your assistant asks for the raw token or connector settings itself. The full manual steps are in the <a href="/agents" target="_blank" rel="noreferrer">connection guide (new tab)</a>.</p>
       {secret && <section className="agent-secret" aria-label="New token">
-        <h2>Copy your token now</h2><p>This is the only time it is shown. Copy it before leaving this page. Keep it in your agent’s private credential settings; never paste it into chat.</p>
+        <h3>Copy your token now</h3><p>This is the only time it is shown. Copy it before leaving this page. Keep it in your agent’s private credential settings; never paste it into chat.</p>
         <code>{secret.value}</code><div className="agent-buttons">
           <button className="primary" onClick={async () => { try { await navigator.clipboard.writeText(secret.value); setMessage("Token copied."); } catch { setMessage("Copy was unavailable. Select the token and copy it manually."); } }}>Copy token</button>
           <button className="secondary" onClick={() => setSecret(null)}>I saved it — dismiss</button>
@@ -116,7 +116,7 @@ export default function AgentConnect() {
     <h3>Your tokens</h3>
     {ready && !tokens.length && <p>No assistants connected yet. Copy a connect prompt above to connect your first one.</p>}
     <div className="agent-token-list">{tokens.map((token) => <article key={token.id}>
-      <div><h3>{token.label}</h3><p>{token.scopes === "write" ? "Read + write" : "Read only"} · {token.revokedAt ? "Revoked" : new Date(token.expiresAt).getTime() <= now ? "Expired" : "Active"}</p>
+      <div><h4>{token.label}</h4><p>{token.scopes === "write" ? "Read + write" : "Read only"} · {token.revokedAt ? "Revoked" : new Date(token.expiresAt).getTime() <= now ? "Expired" : "Active"}</p>
       <p>Last used: {token.lastUsedAt ? dateTime(token.lastUsedAt) : "Never"}<br />Created: {dateTime(token.createdAt)}<br />Expires: {dateTime(token.expiresAt)}</p>{!token.revokedAt && new Date(token.expiresAt).getTime() <= now && <p>Expired. Copy a fresh connect prompt above to replace it.</p>}</div>
       {!token.revokedAt && <button className="secondary" disabled={busy} onClick={() => void revoke(token.id)}>Revoke<span className="visually-hidden"> {token.label}</span></button>}
     </article>)}</div>

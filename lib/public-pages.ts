@@ -71,40 +71,44 @@ function escapeHtml(value: string): string {
 }
 
 const STYLE = `
-:root{color-scheme:light;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--tabbar-h:56px;--topbar-h:52px;--gutter:16px;--hit:44px;--btn-h:44px;--fs-xs:12px;--fs-sm:14px;--fs-base:16px;--fs-md:17px;--fs-lg:20px;--fs-xl:26px;--faint:#59635e;--ink:#17231f;--muted:#5d6b65;--line:#e2e7e2;--paper:#f8f9f6;--green:#174f3e;--green-2:#2f725c;--green-soft:#e8f1ec;--cream:#f5f0e6;--orange:#b8552d}
+:root{color-scheme:light;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--tabbar-h:56px;--topbar-h:52px;--gutter:16px;--hit:44px;--btn-h:44px;--fs-xs:14px;--fs-sm:14px;--fs-base:16px;--fs-md:17px;--fs-lg:20px;--fs-xl:26px;--faint:#59635e;--ink:#17231f;--muted:#5d6b65;--line:#e2e7e2;--control-border:#76867e;--paper:#f8f9f6;--green:#174f3e;--green-2:#2f725c;--green-soft:#e8f1ec;--cream:#f5f0e6;--orange:#b8552d}
 *{box-sizing:border-box}html{background:var(--paper)}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+:focus-visible{outline:3px solid var(--green-2);outline-offset:2px}
 a{color:var(--green)}a:focus-visible{outline:3px solid var(--green-2);outline-offset:3px;border-radius:6px}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+.skip-link{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+.skip-link:focus{left:12px;top:12px;width:auto;height:auto;overflow:visible;z-index:100;background:var(--green);color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:650;min-height:44px;display:inline-flex;align-items:center}
 .wrap{max-width:1040px;margin:0 auto;padding:0 max(20px,var(--sar)) 0 max(20px,var(--sal))}
 header{border-bottom:1px solid var(--line);background:#fff;padding-top:var(--sat)}
 header .wrap{display:flex;align-items:center;justify-content:space-between;min-height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.4px;text-decoration:none;color:var(--ink)}
 .brand-mark{display:grid;place-items:center;width:31px;height:31px;background:var(--green);color:#fff;border-radius:9px;font-family:Georgia,serif;font-size:18px;font-style:italic}
-.signin{font-size:15px;font-weight:600;text-decoration:none;padding:8px 16px;border:1px solid #cbd7cd;border-radius:10px;background:#fff}
-.hero{padding:72px 0 48px}.eyebrow{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--green-2);font-weight:750;margin:0 0 14px}
+.signin{font-size:15px;font-weight:600;text-decoration:none;padding:8px 16px;border:1px solid var(--control-border);border-radius:10px;background:#fff}
+.hero{padding:72px 0 48px}.eyebrow{font-size:14px;letter-spacing:.02em;color:var(--green-2);font-weight:750;margin:0 0 14px}
 h1{font-size:clamp(2.1rem,5vw,3.3rem);line-height:1.1;letter-spacing:-1.2px;margin:0 0 20px;max-width:780px}
 .lead{font-size:1.18rem;color:var(--muted);max-width:680px;margin:0 0 30px}
 .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .primary{display:inline-block;background:var(--green);color:#fff;text-decoration:none;font-weight:650;padding:13px 22px;border-radius:11px}
-.secondary{display:inline-block;color:var(--green);text-decoration:none;font-weight:650;padding:13px 18px;border-radius:11px;border:1px solid #cbd7cd;background:#fff}
+.secondary{display:inline-block;color:var(--green);text-decoration:none;font-weight:650;padding:13px 18px;border-radius:11px;border:1px solid var(--control-border);background:#fff}
 section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:0;margin:0;list-style:none}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 18px 55px rgba(26,43,35,.05)}
 .card h3{margin:0 0 8px;font-size:1.05rem}.card p{margin:0;color:var(--muted);font-size:.97rem}
-.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--green-2);background:var(--green-soft);border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
+.tag{display:inline-block;font-size:14px;font-weight:700;letter-spacing:0;color:var(--green-2);background:var(--green-soft);border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:1px}
 .boundaries{background:var(--cream);border:1px solid #e6dcc8;border-radius:16px;padding:26px 28px}
 .boundaries ul{margin:0;padding-left:20px}.boundaries li{margin:.45em 0}
 .prose{max-width:720px;padding:56px max(20px,var(--sar)) 56px max(20px,var(--sal))}.prose h1{font-size:2.4rem}.prose h2{font-size:1.25rem;margin-top:2rem}.prose li{margin:.4em 0}
 .login-shell{max-width:540px;margin:0 auto;padding:20px 0 24px}.login-shell h1{font-size:26px;margin:0 0 12px}.login-shell .lead{font-size:1.02rem;margin:0 0 22px}
 .login-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 18px 55px rgba(26,43,35,.06);margin-bottom:24px}
 .field{margin-bottom:16px}.field label{display:block;font-size:.92rem;font-weight:650;margin-bottom:6px;color:var(--ink)}
-.field input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1px solid #cbd7cd;border-radius:10px;background:#fff;color:var(--ink)}
+.field input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1px solid var(--control-border);border-radius:10px;background:#fff;color:var(--ink)}
 .field input:focus{outline:3px solid var(--green-2);outline-offset:1px;border-color:var(--green)}
 .field input.code-input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;height:56px;font-size:22px;letter-spacing:.3em;text-align:center}
 .btn-submit{width:100%;border:0;cursor:pointer;font:inherit;font-weight:650;background:var(--green);color:#fff;padding:13px 20px;border-radius:11px}
 .btn-submit:hover{background:var(--green-2)}.btn-submit:focus-visible{outline:3px solid var(--green-2);outline-offset:3px}
-.auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:.86rem}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:14px}
 .auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:var(--line)}
-.btn-google{display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font:inherit;font-weight:650;color:var(--ink);background:#fff;border:1px solid #cbd7cd;padding:12px 20px;border-radius:11px}
+.btn-google{display:flex;align-items:center;justify-content:center;width:100%;text-decoration:none;font:inherit;font-weight:650;color:var(--ink);background:#fff;border:1px solid var(--control-border);padding:12px 20px;border-radius:11px}
 .btn-google:hover{background:var(--paper);border-color:var(--green-2)}.btn-google:focus-visible{outline:3px solid var(--green-2);outline-offset:3px}
 .notice{background:var(--green-soft);border:1px solid #c3dbce;color:var(--ink);border-radius:12px;padding:13px 15px;font-size:.95rem;margin-bottom:18px}
 .notice-signin{display:inline-block;margin-top:10px;text-decoration:none;font-weight:650;background:var(--green);color:#fff;padding:9px 18px;border-radius:10px}
@@ -119,16 +123,19 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .hp{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
 footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 calc(24px + var(--sab));color:var(--muted);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between}footer nav{display:flex;gap:18px}
-.agent-guide pre,.agent-guide textarea{box-sizing:border-box;width:100%;padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.5 ui-monospace,monospace}.agent-guide textarea{height:360px}.agent-guide code{overflow-wrap:anywhere}.agent-guide summary{min-height:44px;cursor:pointer;align-content:center}.agent-guide details{margin-top:2rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}.back,.agent-links a,.standalone-link,.notice-signin{display:inline-flex;min-height:44px;min-width:44px;align-items:center}.back{padding:0 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none}
-input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-links a,.access-links a,footer a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}button{min-width:44px}.btn-submit{min-height:48px}.login-links form{margin:0}.login-links button{font:inherit;color:var(--green);background:none;border:0;padding:0}.login-card>p{font-size:14px}.login-shell .lead{overflow-wrap:anywhere}.wrap{overflow-wrap:anywhere}footer nav{flex-wrap:wrap}.brand{flex-shrink:0}.signin{white-space:nowrap}.field input{scroll-margin-block:24px}
+.agent-guide pre,.agent-guide textarea{box-sizing:border-box;width:100%;padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.5 ui-monospace,monospace}.agent-guide textarea{height:360px;border-color:var(--control-border)}.agent-guide code{overflow-wrap:anywhere}.agent-guide summary{min-height:44px;cursor:pointer;align-content:center}.agent-guide details{margin-top:2rem;background:#fff;border:1px solid var(--control-border);border-radius:12px;padding:12px 16px}.back,.agent-links a,.standalone-link,.notice-signin{display:inline-flex;min-height:44px;min-width:44px;align-items:center}.back{padding:0 16px;border:1px solid var(--control-border);border-radius:10px;text-decoration:none}
+input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-links a,.access-links a,footer a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}button{min-width:44px}.btn-submit{min-height:48px}.login-links form{margin:0}.login-links button{font:inherit;color:var(--green);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}.login-card>p{font-size:14px}.login-shell .lead{overflow-wrap:anywhere}.wrap{overflow-wrap:anywhere}footer nav{flex-wrap:wrap}.brand{flex-shrink:0}.signin{white-space:nowrap}.field input{scroll-margin-block:24px}
 @media(max-width:600px){body{font-size:16px}.hero{padding:44px 0 28px}.boundaries{padding:20px}footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 8px}.login-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}.access-links a{display:inline-flex;align-items:center;min-height:44px;padding:10px 6px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}}
 `;
 
 export function publicPage(title: string, body: string, description = "A private tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en"): string {
   const zh = language === "zh-CN";
+  const mainBody = body.includes('id="main-content"') ? body : body.replace(/<main\b([^>]*)>/i, '<main$1 id="main-content" tabindex="-1">');
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
+<a class="skip-link" href="#main-content">${zh ? "跳到主要内容" : "Skip to main content"}</a>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">${zh ? "登录" : "Sign in"}</a></div></header>
-${body}
+${mainBody}
 <footer><div class="wrap"><span>Immigrant OS · ${zh ? "公开测试中 · 不是律师事务所 · 不提供法律建议" : "Open beta · Not a law firm · No legal advice"}</span><nav aria-label="${zh ? "页脚导航" : "Footer"}"><a href="/privacy">${zh ? "隐私" : "Privacy"}</a><a href="/support${zh ? "?lang=zh" : ""}">${zh ? "帮助" : "Support"}</a><a href="/agents">${zh ? "连接 AI 助手" : "Connect an AI agent"}</a><a href="${WAITLIST_HREF}">${zh ? "加入公开测试" : "Join open beta"}</a></nav></div></footer>
 </body></html>`;
 }
@@ -158,7 +165,8 @@ export function landingPage(options: LandingPageOptions = {}): string {
   const waitlistNoticeHtml = options.waitlistNotice
     ? `\n<div class="notice" role="status">${escapeHtml(options.waitlistNotice)}<br><a class="notice-signin" href="${SIGN_IN_HREF}">Sign in</a></div>`
     : "";
-  const waitlistErrorHtml = options.waitlistError ? `\n<div class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
+  const waitlistErrorHtml = options.waitlistError ? `\n<div id="waitlist-error" class="alert-error" role="alert">${escapeHtml(options.waitlistError)}</div>` : "";
+  const waitlistErrorAttr = options.waitlistError ? ' aria-invalid="true" aria-describedby="waitlist-error"' : "";
   return publicPage("Immigrant OS · Private tracker for immigration dates and documents", `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Open beta</p>
@@ -195,7 +203,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <p>Join open beta below and access opens right away for the email address you enter. Then sign in with a one-time code sent to that address. Please don't include case details or personal documents in your note.</p>
 <p class="waitlist-zh" lang="zh">公测中：在下面留下邮箱，提交即开通，随后可用该邮箱收到的验证码直接登录。</p>${waitlistNoticeHtml}${waitlistErrorHtml}
 <form class="waitlist-card" method="post" action="/waitlist#access">
-<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${valueAttr(values.email)}></div>
+<div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${waitlistErrorAttr}${valueAttr(values.email)}></div>
 <div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
 <div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"${valueAttr(values.note)}></div>
 <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
@@ -224,20 +232,24 @@ export function privacyPage(): string {
 <h2>Where it is stored</h2>
 <p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Server records are tied to your account and app access is limited to your signed-in account or agents using your tokens. The data is not end-to-end encrypted: the operator and hosting provider may access it as needed to operate and support the service.</p>
 <h2>Browser copies and connected AI</h2>
-<p>The statement drafter is now unavailable and no longer creates drafts. Drafts saved before it was disabled may still be in this browser’s local storage, including names, addresses and personal narratives. Signing out or deleting your server account does not remove those drafts. Avoid shared devices. To remove your copies yourself, use your browser’s privacy/site-data settings to clear stored data for this site (this may also sign you out and reset local preferences), or remove keys beginning <code>immigrant-os:i539-statement:</code> in the browser’s developer tools under Local Storage. Repeat for each browser, device and site address you used.</p>
+<p>The statement drafter is now unavailable and no longer creates drafts. Drafts saved before it was disabled may still be in this browser’s local storage, including names, addresses and personal narratives. Signing out or deleting your server account does not remove those drafts. Avoid shared devices.</p>
+<p>To remove your copies yourself, use your browser’s privacy/site-data settings to clear stored data for this site (this may also sign you out and reset local preferences), or remove keys beginning <code>immigrant-os:i539-statement:</code> in the browser’s developer tools under Local Storage. Repeat for each browser, device and site address you used.</p>
 <p>A connected AI can access the family profiles in your account within its token’s read/write permissions. Obtain family members’ permission before sharing their records. Returned data is handled by the AI provider under its own terms and privacy policy. Revoking a token stops future token access; it does not erase copies already received by that provider. Keep tokens private.</p>
 <h2>Optional device reminders</h2>
-<p>App builds with notification support can schedule local reminders from saved passport and visa expiry dates when you opt in in Settings. Only notification times and generic text are scheduled on that device; no push server is used. Refresh the snapshot after changing dates. Signing out or deleting your account in that app attempts to clear its reminders on that device. Web deletion cannot reach reminders on other devices; turn those off separately. Device settings may hide or delay notifications. Existing app versions may not include this feature.</p>
+<p>App builds with notification support can schedule local reminders from saved passport and visa expiry dates when you opt in in Settings. Only notification times and generic text are scheduled on that device; no push server is used. Refresh the snapshot after changing dates.</p>
+<p>Signing out or deleting your account in that app attempts to clear its reminders on that device. Web deletion cannot reach reminders on other devices; turn those off separately. Device settings may hide or delay notifications. Existing app versions may not include this feature.</p>
 <h2>What we don't do</h2>
 <ul>
 <li>Your data is never sold.</li>
-<li>We do not add advertising trackers or analytics ourselves. Cloudflare, which hosts the app, adds its Web Analytics code to web pages to help measure visits. Our public pages, including this privacy page and the sign-in page, block that code from running. We have not yet checked whether it runs on pages you use after signing in, so we cannot promise that those visits are not measured. A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
+<li>We do not add advertising trackers or analytics ourselves. Cloudflare, which hosts the app, adds its Web Analytics code to web pages to help measure visits. Our public pages, including this privacy page and the sign-in page, block that code from running. We have not yet checked whether it runs on pages you use after signing in, so we cannot promise that those visits are not measured.</li>
+<li>A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
 </ul>
 <p>The app does not implement a response to browser Do Not Track signals. We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.</p>
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
 <h2>Deleting your data</h2>
-<p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To delete your whole account, open Settings → Delete account, review the scope, request a fresh email deletion code, and enter it with the word DELETE. This removes every family profile, saved date, case and status event, completed task, uploaded file, AI token, account-specific assistant usage record, sign-in session and verification code, plus the beta registration for your sign-in email. Tokens stop working when their records are removed. If deletion fails, it does not report success; some files may already be removed, and you can retry.</p>
+<p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To delete your whole account, open Settings → Delete account, review the scope, request a fresh email deletion code, and enter it with the word DELETE.</p>
+<p>This removes every family profile, saved date, case and status event, completed task, uploaded file, AI token, account-specific assistant usage record, sign-in session and verification code, plus the beta registration for your sign-in email. Tokens stop working when their records are removed. If deletion fails, it does not report success; some files may already be removed, and you can retry.</p>
 <p>${ACCOUNT_DELETION_BOUNDARIES} For help or correction requests, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from your sign-in address. See <a href="/delete-account">account deletion steps</a> and <a href="/support">support</a>.</p>
 <p><a class="back" href="/">Back to Immigrant OS</a></p>
 </main>`, "A private tracker for your and your family's US immigration dates and documents.");
@@ -261,7 +273,8 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
   const step = options.step === "verify" ? "verify" : "email";
   const safeEmail = options.email ? escapeHtml(options.email) : "";
   const noticeHtml = step === "email" && options.notice ? `<div class="notice" role="status">${escapeHtml(options.notice)}</div>` : "";
-  const errorHtml = options.error ? `<div class="alert-error" role="alert">${escapeHtml(options.error)}</div>` : "";
+  const errorHtml = options.error ? `<div id="login-error" class="alert-error" role="alert">${escapeHtml(options.error)}</div>` : "";
+  const errorAttr = options.error ? ' aria-invalid="true" aria-describedby="login-error"' : "";
   const googleHtml = options.googleLogin
     ? `\n<div class="auth-divider" role="separator"><span>or</span></div>\n<a class="btn-google" href="/auth/google/start">Continue with Google</a>`
     : "";
@@ -269,13 +282,13 @@ export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string 
   const formHtml = step === "verify"
     ? `<form method="post" action="/auth/login/verify">
 ${safeEmail ? `<input name="email" type="hidden" value="${safeEmail}">` : `<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>`}
-<div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required></div>
+<div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required${errorAttr}></div>
 <button class="btn-submit" type="submit">Sign in</button>
 </form>
 <div class="login-links">${safeEmail ? `<form method="post" action="/auth/login/code"><input type="hidden" name="email" value="${safeEmail}"><button type="submit">Resend code</button></form>` : `<a href="/auth/login">Resend code</a>`}<a href="/auth/login">Use a different email</a></div>
 <p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. If it has expired, request a new code. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>${googleHtml}`
     : `<form method="post" action="/auth/login/code">
-<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required></div>
+<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required${errorAttr}></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
 </form>
 <div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>${googleHtml}`;
@@ -315,7 +328,7 @@ export function deleteAccountPage(): string {
 }
 
 export function supportPage(language = "en"): string {
-  const zh = language === "zh";
+  const zh = /^zh(?:-|$)/i.test(language.trim());
   const toggle = `<nav aria-label="${zh ? "语言" : "Language"}"><a href="/support" lang="en" hreflang="en"${zh ? "" : ' aria-current="page"'}>EN</a> · <a href="/support?lang=zh" lang="zh-CN" hreflang="zh-CN"${zh ? ' aria-current="page"' : ""}>中文</a></nav>`;
   if (zh) return publicPage("帮助 · Immigrant OS", `<main class="wrap prose">
 ${toggle}<h1>帮助</h1>
