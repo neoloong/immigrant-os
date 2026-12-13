@@ -15,7 +15,7 @@ import { listCases,
   setActionCompleted, updateCaseStatus, removeCase, } from "./workspace";
 
 const VERSIONS = ["2025-03-26", "2025-06-18", "2025-11-25"];
-const LIMITATION = "Saved records, dates, tasks and official sources only. No eligibility determinations, legal advice, or filing-date calculations beyond the web app.";
+const LIMITATION = "Saved records, user-entered dates, app-generated planning references and official sources only. Not legal advice or a legal deadline or eligibility determination. Relative date comparisons use the server UTC date, not a filing cutoff.";
 const dateSchema = { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Date from your records (YYYY-MM-DD); null clears it." };
 const profileProperty = { type: "string", maxLength: 100, description: "Optional profile id or nickname; defaults to your primary profile." };
 const dateFields = ["programEndDate", "eadEndDate", "i94ExpirationDate", "passportExpirationDate", "visaExpirationDate", "priorityDate", "greenCardSince", "greenCardExpirationDate"];
@@ -38,9 +38,9 @@ export const AGENT_TOOLS = [
   tool("get_profile", "Read your saved profile fields; these are user-entered records, not verified findings.", false, { profile: profileProperty }),
   tool("get_action_plan", "Read open and completed tasks, explanations, missing required dates, and official rule sources from your web action plan. Planning reminders are not legal filing deadlines.", false, { profile: profileProperty }),
   tool("get_calendar_export", "Export open dated tasks for the selected or primary profile as an iCalendar (.ics) snapshot matching the web calendar download. If there are no exportable dates, returns { available: false, reason: 'no-dated-events' } without a file; otherwise returns filename, mimeType, ics and calendar.", false, { profile: profileProperty }),
-  tool("get_extension_helper", "Read the Extension of stay (Form I-539) workspace for a visitor (B-1/B-2) profile: dates computed from the saved I-94 date (suggested window, recommended 45-day file-by date, I-94 date, requested-until date), checklist items with done/not-done state, and official USCIS sources. Checklist ids can be passed to set_action_completed. The statement letter draft stays on the user's device and is not returned. The filing fee is not stated; check the USCIS I-539 page.", false, { profile: profileProperty }),
+  tool("get_extension_helper", "Read the Extension of stay (Form I-539) workspace for a visitor (B-1/B-2) profile: dates computed from the saved I-94 date (six-month and 45-day suggestion references, entered I-94 date, and requested-until date only if entered), checklist items with done/not-done state, and official USCIS sources. Checklist ids can be passed to set_action_completed. The statement drafter is unavailable and no draft is returned. Only explicitly confirmed B-1/B-2 admission classes unlock the helper; WT/WB and unconfirmed classes are blocked. The filing fee is not stated; check the USCIS I-539 page.", false, { profile: profileProperty }),
   tool("list_documents", "List document type, name and upload date only. Does not read file contents.", false, { profile: profileProperty }),
-  tool("list_cases", "List your saved USCIS cases: receipt, category, filed date, the latest saved status text, who entered it (user or uscis_api) and when. Does not fetch live statuses.", false, { profile: profileProperty }),
+  tool("list_cases", "List your saved USCIS cases: receipt, category, filed date, the latest saved status text, its recorded source label (user or a legacy label; not evidence of a live USCIS connection) and when. Does not fetch live statuses.", false, { profile: profileProperty }),
   tool("update_profile_dates", "Update only your saved date/status fields using web validation and task recalculation. Requires write scope; changed task dates reopen completion. Requires an existing profile.", true, updateProperties),
   tool("set_action_completed", "Mark an action completed or reopen it for the selected or primary profile using web completion rules. Requires write scope.", true,
     { profile: profileProperty, actionId: { type: "string", maxLength: 140, description: "Action id from get_action_plan." }, completed: { type: "boolean", description: "True to mark completed; false to reopen." } }, ["actionId", "completed"]),
@@ -88,6 +88,9 @@ const actionRecord = (item: PlanItem & { summary?: string }) => ({
   opensAt: item.opensAt,
   severity: item.severity,
   basis: item.basis,
+  confidence: item.confidence,
+  dateProvenance: "Saved record or app-generated planning reference; consult basis and source. opensAt is an app planning cue, not a legal filing window.",
+  limitation: LIMITATION,
   ...(item.summary !== undefined ? { summary: item.summary } : {}),
   status: item.completed ? "completed" : "open",
   source: item.source,
@@ -176,14 +179,17 @@ async function executeTool(name: string, owner: string, args: Record<string, unk
     const loaded = profile ? await loadExtensionHelper(owner, profile.id) : null;
     if (!loaded) return { available: false, reason: "no-profile" };
     const helper = loaded.extension;
-    if (!helper.available) return { profileId: loaded.profileId, available: false, reason: helper.reason, disclaimer: helper.disclaimer, sources: helper.sources };
+    if (!helper.available) return { profileId: loaded.profileId, available: false, reason: helper.reason, message: helper.message, disclaimer: helper.disclaimer, sources: helper.sources };
     return {
       profileId: loaded.profileId,
       available: true,
       disclaimer: helper.disclaimer,
       feeNote: helper.feeNote,
       dates: helper.timeline.dates,
-      requestedUntilIsDefault: helper.timeline.requestedUntilIsDefault,
+      requestedUntilDate: helper.timeline.requestedUntilDate || null,
+      dateBasis: helper.timeline.dateBasis,
+      todayBasis: helper.timeline.todayBasis,
+      comparisonDate: helper.timeline.today,
       phase: helper.timeline.phase,
       checklist: helper.checklist.map((item) => ({
         id: item.id,
@@ -355,7 +361,7 @@ export async function handleMcp(request: Request, enabled: boolean): Promise<Res
     return rpcError(id, -32602, `Invalid tool arguments (${details.join("; ")}). Only declared fields are accepted.`);
   }
   try {
-    const output = await executeTool(definition.name, auth.owner, args);
+    const output = { ...await executeTool(definition.name, auth.owner, args), limitation: LIMITATION };
     return result({ content: [{ type: "text", text: JSON.stringify(output) }], structuredContent: output, isError: false });
   } catch (error) {
     return result({ content: [{ type: "text", text: error instanceof ToolInputError ? error.message : "Unable to load or save your workspace. Please try again." }], isError: true });

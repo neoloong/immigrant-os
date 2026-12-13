@@ -20,7 +20,7 @@ const temp = await mkdtemp(join(cache, "ui99-round2-"));
 let components;
 try {
   await build({
-    stdin: { contents: `${source}\nexport { DocumentsView, PlanView, AssistantView, SettingsPage };\nexport { StatementDrafter } from './extension-view';`, loader: "tsx", resolveDir: join(root, "app") },
+    stdin: { contents: `${source}\nexport { DocumentsView, PlanView, AssistantView, SettingsPage };`, loader: "tsx", resolveDir: join(root, "app") },
     bundle: true, platform: "node", format: "esm", jsx: "automatic", packages: "external", outfile: join(temp, "components.mjs"),
     plugins: [{ name: "component-state", setup(builder) {
       builder.onResolve({ filter: /^react$/ }, () => ({ path: "hooks", namespace: "test-hooks" }));
@@ -31,7 +31,6 @@ try {
         export const useId = () => globalThis.__ui99Hooks.useId();
         export const useMemo = (fn) => fn();
       ` }));
-      builder.onLoad({ filter: /extension-view\.tsx$/ }, async (args) => ({ contents: `${await readFile(args.path, "utf8")}\nexport { StatementDrafter };`, loader: "tsx", resolveDir: join(root, "app") }));
     } }],
   });
   components = await import(pathToFileURL(join(temp, "components.mjs")).href);
@@ -186,26 +185,11 @@ test("Assistant puts remaining chips above the field, hides them while typing/fo
   assert.match(css, /\.chat-end\{scroll-margin-bottom:calc\(var\(--tabbar-h\) \+ var\(--sab\) \+ 128px\)\}/);
 });
 
-test("extension rebuild requires explicit sheet confirmation, cancel preserves edited text", () => {
-  const component = mount("StatementDrafter", { profile: { id: "synthetic", displayName: "Alex Example" }, data: { timeline: { i94ExpirationDate: "2027-01-01", requestedUntilDate: "2027-02-01" } }, notify: noop });
-  let tree = component.render();
-  find(tree, cls("ext-letter-text")).props.onChange({ target: { value: "My edited letter" } });
-  tree = component.render();
-  button(tree, "Rebuild from answers").props.onClick();
-  tree = component.render();
-  let sheet = find(tree, (node) => node.type.name === "ActionSheet");
-  assert.equal(sheet.props.title, "Replace your edited letter?");
-  assert.equal(find(tree, cls("ext-letter-text")).props.value, "My edited letter");
-  sheet.props.onClose();
-  tree = component.render();
-  assert.equal(find(tree, (node) => node.type.name === "ActionSheet"), undefined);
-  assert.equal(find(tree, cls("ext-letter-text")).props.value, "My edited letter");
-  button(tree, "Rebuild from answers").props.onClick();
-  tree = component.render();
-  button(tree, "Replace letter").props.onClick();
-  tree = component.render();
-  assert.notEqual(find(tree, cls("ext-letter-text")).props.value, "My edited letter");
-  assert.equal(button(tree, "Rebuild from answers"), undefined);
+test("retired statement drafter cannot render or alter existing browser drafts", async () => {
+  const view = await readFile(join(root, "app/extension-view.tsx"), "utf8");
+  assert.doesNotMatch(view, /StatementDrafter|extension-letter|localStorage|buildStatementLetter/);
+  assert.doesNotMatch(source, /statement drafter|File by .*if you can/);
+  assert.ok((await readFile(join(root, "lib/extension-letter.ts"), "utf8")).includes("buildStatementLetter"));
 });
 
 test("Settings Connect uses the shared router callback", () => {

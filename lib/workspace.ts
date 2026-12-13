@@ -3,7 +3,7 @@ import { ensureDatabase, getDb } from "../db";
 import { caseStatusEvents, completedActions, documents, profiles, trackedCases } from "../db/schema";
 import { normalizeProfile, type ImmigrationProfile } from "./profile";
 import { buildPlan } from "./rules";
-import { buildExtensionHelper, extensionChecklistKeys, isIsoDate, validateRequestedUntil } from "./extension";
+import { buildExtensionHelper, confirmedVisitor, extensionChecklistKeys, isIsoDate, validateRequestedUntil } from "./extension";
 import { getRuntimeBindings } from "./runtime-env";
 
 export class ProfileNotFound extends Error {
@@ -267,17 +267,18 @@ export async function loadExtensionHelper(owner: string, profileId?: string | nu
   };
 }
 
-// Saves the user's chosen requested-until date; null clears it back to the
-// default (I-94 date + 6 months). Not part of saveProfile, so ordinary profile
+// Saves the user's chosen requested-until date; null returns it to
+// an unentered state. Not part of saveProfile, so ordinary profile
 // edits never overwrite it.
 export async function setExtensionRequestedUntil(
   owner: string,
   requestedUntil: unknown,
   profileId?: string | null,
+  today?: string,
 ) {
   const profile = await loadProfile(owner, profileId);
   if (!profile) throw new ProfileNotFound();
-  if (profile.lifecycleStage !== "VISITOR") {
+  if (profile.lifecycleStage !== "VISITOR" || !confirmedVisitor(profile.statusSubtype)) {
     throw new Error("The extension helper is only available for visitor (B-1/B-2) profiles.");
   }
   if (!isIsoDate(profile.i94ExpirationDate)) {
@@ -291,7 +292,7 @@ export async function setExtensionRequestedUntil(
     .update(profiles)
     .set({ extensionRequestedUntil: value, updatedAt: new Date().toISOString() })
     .where(and(eq(profiles.owner, owner), eq(profiles.id, profile.id)));
-  return loadExtensionHelper(owner, profile.id);
+  return loadExtensionHelper(owner, profile.id, today);
 }
 
 export async function setActionCompleted(
@@ -309,7 +310,7 @@ export async function setActionCompleted(
   const isPlanItem = buildPlan(profile as ImmigrationProfile, [],
     { hasSavedCases: await hasSavedCases(owner, profile) }).items.some((item) => item.id === actionKey);
   const isExtensionItem =
-    profile.lifecycleStage === "VISITOR" &&
+    profile.lifecycleStage === "VISITOR" && confirmedVisitor(profile.statusSubtype) &&
     isIsoDate(profile.i94ExpirationDate) &&
     extensionChecklistKeys(profile.i94ExpirationDate).includes(actionKey);
   if (!isPlanItem && !isExtensionItem) {

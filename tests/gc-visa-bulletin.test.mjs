@@ -8,7 +8,8 @@ const load = async (file) => {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 };
-const { buildPlan } = await load("../lib/rules.ts");
+import { importTs } from "./helpers/ts-module.mjs";
+const { buildPlan } = await importTs("lib/rules.ts");
 const { calendarFile } = await load("../lib/calendar.ts");
 
 const SOURCE = {

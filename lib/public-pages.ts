@@ -184,7 +184,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <li><strong>Open beta.</strong> Anyone can join while the product is being tested: leave your email address on the home page and access opens right away.</li>
 <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
 <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
-<li><strong>It tracks, it does not judge.</strong> It organizes the dates you enter. It does not decide whether you are eligible for anything or calculate filing deadlines for you.</li>
+<li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility. Verify dates and requirements against official sources.</li>
 </ul>
 </div>
 </section>
@@ -207,28 +207,33 @@ export function landingPage(options: LandingPageOptions = {}): string {
 export function privacyPage(): string {
   return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
+<p>Effective December 12, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
 <ul>
-<li>The email address you sign in with.</li>
-<li>The profiles you create: a nickname, the immigration status you select and the dates you enter.</li>
-<li>USCIS case receipt numbers you add, with the form type and label you give them, and which tasks you mark as done.</li>
-<li>Copies of documents you choose to upload.</li>
-<li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), when it was last used, and when it expires.</li>
+<li>The email address you sign in with, account/session records, and temporary login verification records used to authenticate you and limit abuse.</li>
+<li>The profiles you create: a nickname, family relationship, the immigration status and admission class you select, the dates you enter, and any requested extension end date.</li>
+<li>USCIS case receipt numbers you add, with the form type, category, label, filed date, saved status text, status source and status history with timestamps, and which tasks you mark as done.</li>
+<li>Copies of documents you choose to upload, their filenames, types, sizes, upload dates and any case links.</li>
+<li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), its name and read/write permissions, when it was created and last used, when it expires and whether it was revoked.</li>
 </ul>
 <h2>Open beta registration</h2>
 <p>If you join the open beta from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A registration entry is not an account and holds none of your immigration data. To have your registration entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
 <h2>Where it is stored</h2>
-<p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Each record is tied to your account and is shown only to you when you are signed in, or to an AI agent you connect with your own token.</p>
+<p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Server records are tied to your account and app access is limited to your signed-in account or agents using your tokens. The data is not end-to-end encrypted: the operator and hosting provider may access it as needed to operate and support the service.</p>
+<h2>Browser copies and connected AI</h2>
+<p>The statement drafter is now unavailable and no longer creates drafts. Drafts saved before it was disabled may still be in this browser’s local storage, including names, addresses and personal narratives. Signing out or deleting your server account does not remove those drafts. Avoid shared devices. To remove your copies yourself, use your browser’s privacy/site-data settings to clear stored data for this site (this may also sign you out and reset local preferences), or remove keys beginning <code>immigrant-os:i539-statement:</code> in the browser’s developer tools under Local Storage. Repeat for each browser, device and site address you used.</p>
+<p>A connected AI can access the family profiles in your account within its token’s read/write permissions. Obtain family members’ permission before sharing their records. Returned data is handled by the AI provider under its own terms and privacy policy. Revoking a token stops future token access; it does not erase copies already received by that provider. Keep tokens private.</p>
 <h2>What we don't do</h2>
 <ul>
 <li>Your data is never sold.</li>
 <li>We do not add advertising trackers or analytics ourselves. Cloudflare, which hosts the app, adds its Web Analytics code to web pages to help measure visits. Our public pages, including this privacy page and the sign-in page, block that code from running. We have not yet checked whether it runs on pages you use after signing in, so we cannot promise that those visits are not measured. A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
 </ul>
+<p>The app does not implement a response to browser Do Not Track signals. We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.</p>
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
 <h2>Deleting your data</h2>
-<p>You can delete uploaded documents in the app at any time. To delete your account and all of its data, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from the address you sign in with.</p>
+<p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To request correction or deletion of account data held on the server by Immigrant OS, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from the address you sign in with. Tell us whether you also want the separate beta registration entry removed. Browser drafts, downloaded files, imported calendar events and copies held by connected AI providers must be deleted separately in those locations. We do not promise a fixed retention period or backup deletion timetable in this notice; contact us about the scope and handling of your deletion request.</p>
 <p><a class="back" href="/">Back to Immigrant OS</a></p>
 </main>`, "A private tracker for your and your family's US immigration dates and documents.");
 }

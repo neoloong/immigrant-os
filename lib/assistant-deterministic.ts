@@ -1,3 +1,4 @@
+import { visitorGateMessage } from "./extension";
 import type { AssistantSnapshot } from "./assistant-context";
 import { formatDate, itemSources, segmentPlan, type PlanItem, type PlanResult, type Source } from "./rules";
 
@@ -15,16 +16,15 @@ export type AssistantReply = {
 //   example questions generated from this profile's actual items, instead of
 //   reading the first three plan items aloud;
 // - sources come only from the items the answer is actually about;
-// - the limitations line is attached to the first answer of a session only
-//   (the client reports how many assistant replies came before).
+// - limitations accompany every answer, including later turns.
 
 const ZH_NEXT_STEP: Record<string, string> = {
   "universal-passport-expiry": "续期由护照签发机关办理，不归 USCIS 管；请先查签发机关官网的最新续期说明。",
-  "f1-i94-end": "这是 I-94 上准入期的最后一天；如需更多时间，请尽早联系学校的 DSO。",
+  "f1-i94-end": "这是你保存的 I-94 日期；如需更多时间，请尽早联系学校的 DSO。",
   "f1-program-end": "请向 DSO 确认项目结束日期，并询问 OPT 申请窗口与推荐截止时间。",
   "h1b-extension-planning": "这是按你保存的 I-94 日期提前六个月设的规划日期，不会发送通知；请尽早与雇主和律师沟通延期安排。",
   "h1b-i94-end": "请核对你最新的 I-94 记录与这个日期是否一致，有疑问时咨询合格律师。",
-  "visitor-i94-end": "如需停留超过这个日期，USCIS 的指引是提交 Form I-539，在当前停留到期前申请。",
+  "visitor-i94-end": "请核对现行 I-94 及之后 USCIS 通知上的入境类别和日期。I-539 是否适用取决于具体情况；本应用不判断资格或法律期限。",
   "gc-visa-bulletin": "请打开本月的 Visa Bulletin，与你保存的优先日对照查看。",
   "gc-case-receipts": "把每个 USCIS 收据号加到 Cases 里，查状态时都在一处。",
   "lpr-card-expiry": "请到 USCIS 官网查看当前适用的表格说明，临近时咨询合格律师。",
@@ -34,15 +34,15 @@ const ZH_NEXT_STEP: Record<string, string> = {
 
 const ZH_TITLE: Record<string, string> = {
   "universal-passport-expiry": "护照到期",
-  "f1-i94-end": "I-94 准入期结束",
+  "f1-i94-end": "已保存的 I-94 日期",
   "f1-program-end": "I-20 项目结束",
   "h1b-extension-planning": "I-94 延期规划提醒",
   "h1b-i94-end": "I-94 到期",
-  "visitor-i94-end": "I-94 到期",
+  "visitor-i94-end": "已保存的 I-94 日期",
   "gc-visa-bulletin": "查看本月 Visa Bulletin",
   "gc-case-receipts": "登记 USCIS 收据",
   "lpr-card-expiry": "绿卡到期",
-  "lpr-n400-review": "入籍资格审查",
+  "lpr-n400-review": "查阅官方入籍资格指引",
   "ead-expiry": "工作许可（EAD）到期",
 };
 
@@ -73,6 +73,10 @@ function fact(item: PlanItem, zh: boolean): string {
 }
 
 function nextStep(item: PlanItem, zh: boolean): string {
+  if (zh && ruleKey(item) === "visitor-i94-end") {
+    if (item.description.includes("Visa Waiver Program")) return visitorGateMessage("WT", true);
+    if (item.description.startsWith("First verify")) return visitorGateMessage("", true);
+  }
   if (zh) return ZH_NEXT_STEP[ruleKey(item)] ?? item.description;
   return item.description;
 }
@@ -93,7 +97,7 @@ export function isChineseQuestion(question: string): boolean {
   return /[㐀-鿿]/.test(question);
 }
 
-// Attached by the server (never by a model) to the first answer of a session.
+// Limitations are attached by the server (never by a model).
 // Greeting / thanks detection shared by the deterministic engine and the LLM
 // path (which attaches server-generated suggestions to greeting answers).
 export function isGreeting(question: string): boolean {
@@ -105,8 +109,8 @@ export function isGreeting(question: string): boolean {
 
 export function limitationsText(zh: boolean): string {
   return zh
-    ? "仅提供一般行政信息，不构成法律建议，也不做资格判定。"
-    : "General administrative information only; not legal advice and not an eligibility determination.";
+    ? "仅显示已保存记录及应用规划参考；不构成法律建议，不判定法律期限或资格。计划的相对日期以服务器 UTC 日期为参考，不代表递交截止时间。"
+    : "Saved records and app-generated planning references only; not legal advice or a legal deadline or eligibility determination. Relative plan dates use the server UTC date and are not filing cutoffs.";
 }
 
 const DATE_LABELS: Record<string, [string, string]> = {
@@ -225,5 +229,5 @@ export function deterministicAnswer(question: string, historyCount: number, plan
     }
   }
   sources = [...new Map([...sources, ...relevant.flatMap(itemSources)].map((s) => [s.url, s])).values()];
-  return { answer, sources, ...(historyCount === 0 ? { limitations: limitationsText(zh) } : {}), ...(suggestions?.length ? { suggestions } : {}) };
+  return { answer, sources, limitations: limitationsText(zh), ...(suggestions?.length ? { suggestions } : {}) };
 }

@@ -73,7 +73,7 @@ export async function answerWithLlm(input: {
     return {
       answer: checked.answer,
       sources: checked.sources,
-      ...(input.historyCount === 0 ? { limitations: limitationsText(zh) } : {}),
+      limitations: limitationsText(zh),
       ...(suggestions.length ? { suggestions } : {}),
       mode: "llm",
     };

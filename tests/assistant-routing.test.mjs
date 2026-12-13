@@ -50,7 +50,7 @@ test("assistant routing, language, and session behavior", async (t) => {
       assert.doesNotMatch(reply.answer, /2027/, "saved dates do not answer a filing decision");
       assert.ok(reply.sources.length > 0, "selected actions carry their existing sources");
       assert.ok(reply.sources.some((s) => s.url.includes("find-legal-services")));
-      assert.match(reply.limitations, /not an eligibility determination/);
+      assert.match(reply.limitations, /eligibility determination/);
     });
 
     await t.test("green card renewal question on LPR profile returns card-expiry action", async () => {
@@ -63,11 +63,11 @@ test("assistant routing, language, and session behavior", async (t) => {
       assert.deepEqual(reply.sources.map((s) => s.url), ["https://www.uscis.gov/i-90"], "date lookup links only its existing plan reference");
     });
 
-    await t.test("limitations appear only on the first answer of a session", async () => {
+    await t.test("limitations accompany every answer", async () => {
       const first = await ask(f1, "When should I apply for OPT?");
-      assert.match(first.limitations ?? "", /not an eligibility determination/);
+      assert.match(first.limitations ?? "", /eligibility determination/);
       const later = await ask(f1, "When should I apply for OPT?", { historyCount: 2 });
-      assert.equal(later.limitations, undefined);
+      assert.match(later.limitations, /legal deadline/);
       assert.match(later.answer, /cannot judge eligibility/);
     });
 

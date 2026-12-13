@@ -1,15 +1,20 @@
+import { isIsoDate } from "../../../lib/extension";
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { loadExtensionHelper, ProfileNotFound, setExtensionRequestedUntil } from "../../../lib/workspace";
 
 // Extension of stay (Form I-539) helper data for a VISITOR profile: dates
 // computed from the saved I-94 date and the per-profile checklist. Checklist
 // items are toggled through POST /api/actions with their i539:* keys.
+function clientToday(request: Request) {
+  const value = new URL(request.url).searchParams.get("today");
+  return isIsoDate(value) ? value : undefined;
+}
 export async function GET(request: Request) {
   const owner = await ownerFromRequest(request);
   if (!owner) return unauthorized();
   const profileId = new URL(request.url).searchParams.get("profileId");
   try {
-    const result = await loadExtensionHelper(owner, profileId);
+    const result = await loadExtensionHelper(owner, profileId, clientToday(request));
     if (!result) {
       return profileId && profileId.trim()
         ? Response.json({ error: "Profile not found." }, { status: 404 })
@@ -31,7 +36,7 @@ const INPUT_ERRORS = new Set([
   "Add the I-94 admit-until date to this profile first.",
 ]);
 
-// Body: { requestedUntil: "YYYY-MM-DD" | null }. null restores the default.
+// Body: { requestedUntil: "YYYY-MM-DD" | null }. null clears the saved request date.
 export async function PUT(request: Request) {
   const owner = await ownerFromRequest(request);
   if (!owner) return unauthorized();
@@ -49,7 +54,7 @@ export async function PUT(request: Request) {
     queryProfileId?.trim() ||
     (typeof body.profileId === "string" && body.profileId.trim() ? body.profileId.trim() : null);
   try {
-    return Response.json(await setExtensionRequestedUntil(owner, body.requestedUntil, profileId));
+    return Response.json(await setExtensionRequestedUntil(owner, body.requestedUntil, profileId, clientToday(request)));
   } catch (error) {
     if (error instanceof ProfileNotFound) return Response.json({ error: error.message }, { status: 404 });
     if (error instanceof Error && INPUT_ERRORS.has(error.message)) {
