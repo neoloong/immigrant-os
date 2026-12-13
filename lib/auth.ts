@@ -162,3 +162,10 @@ function base64UrlDecode(value: string): Uint8Array {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
+
+// Used only to fence in-flight database writes to the original credential.
+export async function sessionIdFromRequest(request: Request): Promise<string | null> {
+  const config = getAuthConfig();
+  const cookie = sessionCookieFromRequest(request);
+  return config.sessionSecret && cookie ? verifySessionValue(cookie, config.sessionSecret) : null;
+}

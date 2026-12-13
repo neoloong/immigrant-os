@@ -48,7 +48,7 @@ function redirect(location: string, cookie?: string): Response {
   return new Response(null, { status: 303, headers });
 }
 
-function isCrossSite(request: Request): boolean {
+export function isCrossSite(request: Request): boolean {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
   const secFetchSite = request.headers.get("sec-fetch-site");

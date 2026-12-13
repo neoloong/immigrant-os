@@ -5,9 +5,10 @@ export type D1BindingLike = {
 };
 export type R2ObjectLike = { body: ReadableStream };
 export type R2BindingLike = {
+  list(options: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
   get(key: string): Promise<R2ObjectLike | null>;
   put(key: string, value: ArrayBuffer, options?: unknown): Promise<unknown>;
-  delete(key: string): Promise<unknown>;
+  delete(key: string | string[]): Promise<unknown>;
 };
 
 export type ImmigrantSiteBindings = {

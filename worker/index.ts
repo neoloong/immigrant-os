@@ -1,3 +1,5 @@
+import { withAccountWriteGuard } from "../lib/account-write-guard";
+import { handleAccountDeletion } from "../lib/account-deletion";
 import { httpBoundary, withTransportHeaders } from "../lib/http-boundary";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
@@ -12,7 +14,7 @@ import type { BrandedLoginEnv } from "../lib/branded-login";
 import type { GoogleLoginEnv } from "../lib/google-login";
 import type { UscisTorchEnv } from "../lib/uscis-torch";
 import { assistantConfigFromEnv, type AssistantEnv } from "../lib/assistant-llm";
-import { privacyPage, publicPageResponse } from "../lib/public-pages";
+import { deleteAccountPage, supportPage, privacyPage, publicPageResponse } from "../lib/public-pages";
 import { handleWaitlist } from "../lib/waitlist";
 import { handleWaitlistApprovals, type WaitlistApprovalEnv } from "../lib/waitlist-approvals";
 
@@ -75,7 +77,7 @@ const worker = {
     // handleAccessAuth) are public/independently authenticated. The web
     // Access bridge and all existing authenticated routes remain unchanged.
     const agentsEnabled = env.AGENT_MCP_ENABLED === "true";
-    if (url.pathname === "/mcp") return handleMcp(request, agentsEnabled);
+    if (url.pathname === "/mcp") return agentsEnabled ? withAccountWriteGuard(request, () => handleMcp(request, true)) : handleMcp(request, false);
     if (url.pathname === "/agents" || url.pathname === "/llms.txt") {
       if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
       const guide = url.pathname === "/agents";
@@ -85,11 +87,15 @@ const worker = {
           "x-content-type-options": "nosniff", "referrer-policy": "same-origin" },
       });
     }
+    if (url.pathname === "/delete-account") return publicPageResponse(request, deleteAccountPage());
+    if (url.pathname === "/support") return publicPageResponse(request, supportPage());
     if (url.pathname === "/privacy") return publicPageResponse(request, privacyPage());
     if (url.pathname === "/waitlist") return handleWaitlist(request);
     if (url.pathname === "/api/waitlist-approvals") return handleWaitlistApprovals(request, env);
     const authResponse = await handleAccessAuth(request, env);
     if (authResponse) return authResponse;
+    if (url.pathname === "/api/account-deletion" || url.pathname === "/api/account-deletion/code") return handleAccountDeletion(request, env);
+    return withAccountWriteGuard(request, async () => {
     if (url.pathname === "/api/agent-tokens") {
       const response = await handleAgentTokens(request, agentsEnabled);
       response.headers.set("cache-control", "private, no-store");
@@ -112,6 +118,7 @@ const worker = {
       response.headers.set("cache-control", "private, no-store");
     }
     return response;
+    });
   },
 };
 

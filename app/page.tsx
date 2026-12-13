@@ -13,6 +13,8 @@ import { requestHistory, type HistoryState } from "../lib/ui-history";
 import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search";
 import { initialSuggestions, remainingSuggestions } from "../lib/ui-suggestions";
 import AgentConnect from "./agent-settings";
+import AccountDeletion from "./account-settings";
+import NotificationSettings, { AccountSignOut } from "./notification-settings";
 import Icon from "./icon";
 import ExtensionView from "./extension-view";
 import { buildExtensionTimeline, extensionCalendarEvents } from "../lib/extension";
@@ -262,7 +264,8 @@ export default function Home() {
 
   if (loading) return <LoadingScreen />;
   if (fatalError) return <ErrorScreen message={fatalError} signIn={fatalSignIn} onRetry={() => { setLoading(true); void refresh(); }} />;
-  if (!profile) return <Onboarding onSaved={(createdId) => { setLoading(true); void refresh(createdId ?? null); }} />;
+  if (!profile && view === "settings") return <main className="onboarding-shell"><button type="button" className="secondary" onClick={() => go("home")}>Back to setup</button><SettingsPage memberCount={0} onManageFamily={() => go("home")} onConnect={() => go("settings", { connect: true })} /></main>;
+  if (!profile) return <Onboarding onSettings={() => go("settings")} onSaved={(createdId) => { setLoading(true); void refresh(createdId ?? null); }} />;
   if (addingProfile) {
     return (
       <>
@@ -348,7 +351,7 @@ export default function Home() {
             setMessages={(update) => { const id = profile.id ?? "primary"; setConversations((current) => ({ ...current, [id]: update(current[id] ?? []) })); }}
             onConnect={() => go("settings", { connect: true })} />}
           {view === "extension" && <ExtensionView key={profile.id ?? "primary"} profile={profile} person={person} onBack={() => go("plan")} onEdit={() => setProfileOpen(true)} notify={notify} />}
-          {view === "settings" && <SettingsPage memberCount={profileList.length} onManageFamily={openFamily} onConnect={() => go("settings", { connect: true })} />}
+          {view === "settings" && <SettingsPage notificationProfiles={profileList} memberCount={profileList.length} onManageFamily={openFamily} onConnect={() => go("settings", { connect: true })} />}
           {view === "family" && (
             <FamilyMembersView
               profiles={profileList}
@@ -523,19 +526,21 @@ function FamilySwitcher({ profiles, colors, active, familyCases, familyCasesUnav
 }
 
 // Account-holder settings: family members, the signed-in account and sign-out.
-function SettingsPage({ memberCount, onManageFamily, onConnect }: { memberCount: number; onManageFamily: () => void; onConnect: () => void }) {
+function SettingsPage({ memberCount, onManageFamily, onConnect, notificationProfiles = [] }: { notificationProfiles?: ImmigrationProfile[]; memberCount: number; onManageFamily: () => void; onConnect: () => void }) {
   const others = memberCount - 1;
   return <div className="page settings-page">
     <section className="page-intro"><div><h1>Settings</h1><p>Manage your family members and your signed-in account.</p></div></section>
     <button type="button" className="text-button" onClick={onConnect}>Connect your own AI ›</button>
     <section className="settings-card">
-      <div><h2>Family members</h2><p>{others > 0 ? `You and ${others} family member${others === 1 ? "" : "s"}.` : "Just you so far."} Add someone, or update a member’s details.</p></div>
+      <div><h2>Family members</h2><p>{others > 0 ? `You and ${others} family member${others === 1 ? "" : "s"}.` : memberCount === 0 ? "No profiles saved yet." : "Just you so far."} Add someone, or update a member’s details.</p></div>
       <div className="settings-actions"><button type="button" className="secondary" onClick={onManageFamily}><Icon name="users" /> Manage family members</button></div>
     </section>
     <section className="settings-card">
       <div><h2>Account</h2><p>Your files and records are private to your signed-in account. Signing out ends the session for every family member in this account.</p></div>
-      <div className="settings-actions"><form action="/auth/logout" method="post"><button type="submit" className="secondary"><Icon name="logout" /> Sign out</button></form></div>
+      <div className="settings-actions"><AccountSignOut /></div>
     </section>
+    <NotificationSettings profiles={notificationProfiles} />
+    <AccountDeletion />
     <section id="connect"><p>Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p><AgentConnect /></section>
     <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
@@ -572,7 +577,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     const link = document.createElement("a");
     link.href = url; link.download = "immigrant-os-dates.ics"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("Calendar downloaded: a snapshot with calendar alarms and planning-window events where applicable. Your calendar app handles imported alarms; later edits do not auto-sync. Immigrant OS itself sends no reminders.");
+    notify("Calendar downloaded: a snapshot with calendar alarms and planning-window events where applicable. Your calendar app handles imported alarms; later edits do not auto-sync. Calendar export does not schedule app notifications. Supported app builds offer separate opt-in device reminders in Settings.");
   };
 
   const toggle = async (item: PlanItem) => {
@@ -1199,7 +1204,7 @@ function AssistantView({ profileId, person, plan, messages, setMessages, onConne
   </div>;
 }
 
-function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" | "add"; onCancel?: () => void; onSaved: (createdProfileId?: string) => void }) {
+function Onboarding({ mode = "initial", onCancel, onSettings, onSaved }: { mode?: "initial" | "add"; onCancel?: () => void; onSettings?: () => void; onSaved: (createdProfileId?: string) => void }) {
   const [draft, setDraft] = useState<ImmigrationProfile>({ ...EMPTY_PROFILE, isPrimary: mode === "initial", relationship: mode === "add" ? "other" : null });
   // No stage is preselected: the user picks one before the date fields and submit appear.
   const [stageChosen, setStageChosen] = useState(false);
@@ -1222,7 +1227,7 @@ function Onboarding({ mode = "initial", onCancel, onSaved }: { mode?: "initial" 
     }
   };
 
-  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? starterDateHint(draft) : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
+  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onSettings && <button type="button" className="secondary" onClick={onSettings}>Settings</button>}{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? starterDateHint(draft) : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
 }
 
 function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { profile: ImmigrationProfile; canDelete?: boolean; onDelete?: () => Promise<void>; onClose: () => void; onSaved: () => Promise<void> }) {

@@ -1,5 +1,13 @@
 # Immigrant OS mobile shell
 
+## Current local status — December 12, 2026
+
+This section supersedes the historical scaffold notes below. The checked-in shell uses Capacitor 8.6.0, loads `https://immigrantos.com`, and permits navigation only to that host. Both native projects exist. iOS source is version 1.1, build 3, supporting iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`). TestFlight availability is operator-reported; no console was inspected.
+
+This app-launch branch adds `@capacitor/local-notifications` 8.3.1 and opt-in local passport/visa expiry reminders. `npx cap sync` succeeded for iOS and Android. A new shell build is required; existing TestFlight 1.1(3) lacks the plugin. No native build, signing or upload was performed. See [native notifications](native-notifications.md), [account deletion](account-deletion.md), [reviewer access design](app-review-demo-path.md) and [store preparation](store/README.md).
+
+The remaining November sections are historical evidence, not current installation, hostname, login, plugin or release status. Do not follow their stale Access-host allowlist or create accounts/purchases from that old runbook. The operator controls release, signing and store work.
+
 ## Delivery status — 2026-11-09
 
 This is a **partial scaffold, not a buildable native release**. Branch `app-capacitor`

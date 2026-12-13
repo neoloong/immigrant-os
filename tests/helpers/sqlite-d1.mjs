@@ -7,7 +7,10 @@ export function sqliteD1() {
   function prepare(sql, args = []) {
     return {
       bind: (...values) => prepare(sql, values),
-      async run() { return { success: true, meta: database.prepare(sql).run(...args) }; },
+      async run() {
+        if (/^\s*select\b|\breturning\b/i.test(sql)) return { success: true, results: database.prepare(sql).all(...args), meta: {} };
+        return { success: true, meta: database.prepare(sql).run(...args) };
+      },
       async all() { return { success: true, results: database.prepare(sql).all(...args) }; },
       async raw() { return database.prepare(sql).all(...args).map((row) => Object.values(row)); },
       async first() { return database.prepare(sql).get(...args) ?? null; },
