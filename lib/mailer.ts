@@ -1,4 +1,5 @@
 export interface Mailer {
+  sendDeletionCode(email: string, code: string): Promise<void>;
   sendLoginCode(email: string, code: string): Promise<void>;
   sendWaitlistApproval(email: string): Promise<void>;
 }
@@ -67,6 +68,14 @@ export function createResendMailer(apiKey: string, from = DEFAULT_FROM): Mailer 
     }
   };
   return {
+    async sendDeletionCode(email: string, code: string): Promise<void> {
+      await deliver({ to: [email], subject: "Confirm deletion of your Immigrant OS account", text: [
+        `Your account deletion code is: ${code}`,
+        "This code expires in 10 minutes. It is only for deleting your account, not signing in.",
+        "Enter it in Settings with the word DELETE only if you want to remove your account and all family records and uploaded files in it.",
+        "If you did not request deletion, do not share or enter this code. Your account has not been deleted.",
+      ].join("\n\n") });
+    },
     async sendWaitlistApproval(email: string): Promise<void> {
       await deliver({ to: [email], subject: APPROVAL_SUBJECT, text: approvalText(), html: approvalHtml() });
     },
@@ -112,6 +121,7 @@ export function createResendMailer(apiKey: string, from = DEFAULT_FROM): Mailer 
 export function createDevMailer(isDevOverride?: boolean): Mailer {
   const dev = isDevRuntime(isDevOverride);
   return {
+    async sendDeletionCode(): Promise<void> { throw new Error("Deletion email delivery is not configured."); },
     async sendWaitlistApproval(email: string): Promise<void> {
       if (!dev) {
         throw new Error("Email delivery is not configured.");

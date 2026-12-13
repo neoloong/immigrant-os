@@ -8,7 +8,7 @@ The open beta is free. Sign up with your email on the home page for immediate ac
 
 - There is no live USCIS lookup or automatic sync. You enter case status yourself, and saved receipt numbers link to official USCIS pages for status checks.
 - The in-product Assistant uses fixed rules and does not use a language model.
-- The web app has no scheduled reminder service or notice OCR.
+- The web app has no scheduled reminder service or notice OCR. New native builds can offer opt-in local date reminders; the existing TestFlight 1.1(3) build does not include the plugin.
 - Immigrant OS provides no legal advice or determinations of eligibility or legal filing deadlines.
 - Planning dates and checklist items come from your entries. Use them as planning cues only and verify filing deadlines independently.
 
@@ -16,7 +16,7 @@ The open beta is free. Sign up with your email on the home page for immediate ac
 
 - Switch between family profiles in one account. Profile categories include F-1 / OPT, H-1B / H-4, green-card process, permanent residence (LPR), citizenship, and visitor (B1/B2). Each category is in beta and covers a limited set of administrative checks.
 - Record dates, receipt numbers, and case status history. Store copies of documents as PDF, JPEG, or PNG files up to 10 MB each.
-- Build a checklist from the dates you enter, with links to official sources where available. Export open dated actions as an all-day `.ics` snapshot. For each due date, the file includes two alarms (`VALARM`), one on the morning seven days before and one on the morning of the due date. When a planning window has an opening date, the file includes a separate event for that date. Calendar apps may handle alarms differently. Imports into Apple Calendar and Google Calendar are unverified. Later edits do not sync to your calendar.
+- Build a checklist from the dates you enter, with links to official sources where available. Export open dated actions as an all-day `.ics` snapshot with calendar alarms and planning-window events where applicable. Alarms are handled by your calendar app after import; later edits do not auto-sync. Calendar export does not schedule app notifications. Supported app builds offer separate opt-in device reminders in Settings. For each due date, the file includes two alarms (`VALARM`), one on the morning seven days before and one on the morning of the due date. When a planning window has an opening date, the file includes a separate event for that date. Calendar apps may handle alarms differently. Imports into Apple Calendar and Google Calendar are unverified. Later edits do not sync to your calendar.
 - Ask the in-product Assistant about your saved records. It uses fixed rules, cites sources where available, and tells you when it cannot answer.
 
 ## Waiting on a case
@@ -48,7 +48,7 @@ Signed-in end-to-end testing of the case wait panel in production with a synthet
 
 ## Privacy
 
-The app runs on a Cloudflare Worker. Account records live in Cloudflare D1, and uploaded files live in Cloudflare R2. Your data is tied to your account and is accessible to you when signed in or to an agent you connect, within its token scope. MCP exposes document metadata only. We never sell your data. Your data is not end-to-end encrypted. The privacy page explains how to request account and data deletion. [Privacy](https://immigrantos.com/privacy)
+The app runs on a Cloudflare Worker. Account records live in Cloudflare D1, and uploaded files live in Cloudflare R2. Your data is tied to your account and is accessible to you when signed in or to an agent you connect, within its token scope. MCP exposes document metadata only. We never sell your data. Your data is not end-to-end encrypted. This branch adds self-service account deletion in Settings, with a fresh email code and typed confirmation, plus public `/delete-account` and `/support` pages. These changes require deployment before they are available on the live site. [Privacy](https://immigrantos.com/privacy)
 
 ## Disclaimer
 

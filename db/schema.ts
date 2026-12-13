@@ -190,3 +190,24 @@ export const assistantUsage = sqliteTable(
   },
   (table) => [uniqueIndex("assistant_usage_owner_day_idx").on(table.owner, table.day)],
 );
+
+// Purpose-separated reauthentication; never accepted by the login verifier.
+export const accountDeletionCodes = sqliteTable("account_deletion_codes", {
+  owner: text("owner").primaryKey(),
+  id: text("id").notNull(),
+  sessionHash: text("session_hash").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  sends: integer("sends").notNull().default(1),
+  windowStart: text("window_start").notNull(),
+  sentAt: text("sent_at").notNull(),
+  busy: integer("busy", { mode: "boolean" }).notNull().default(false),
+});
+
+// Durable upload markers keep deletion from racing an R2 put.
+export const documentUploads = sqliteTable("document_uploads", {
+  id: text("id").primaryKey(),
+  owner: text("owner").notNull(),
+  objectKey: text("object_key").notNull(),
+}, (table) => [index("document_uploads_owner_idx").on(table.owner)]);

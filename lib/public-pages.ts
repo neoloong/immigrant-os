@@ -1,3 +1,4 @@
+import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-data";
 // Standalone public pages (landing at `/` for visitors without a valid
 // session, and `/privacy`). They contain no user data, load no app bundles,
 // third-party assets, scripts or images, so they can be exposed through an
@@ -127,7 +128,7 @@ export function publicPage(title: string, body: string, description = "A private
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">Sign in</a></div></header>
 ${body}
-<footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Join open beta</a></nav></div></footer>
+<footer><div class="wrap"><span>Immigrant OS · Open beta · Not a law firm · No legal advice</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/agents">Connect an AI agent</a><a href="${WAITLIST_HREF}">Join open beta</a></nav></div></footer>
 </body></html>`;
 }
 
@@ -211,19 +212,21 @@ export function privacyPage(): string {
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
 <ul>
-<li>The email address you sign in with, account/session records, and temporary login verification records used to authenticate you and limit abuse.</li>
+<li>The email address you sign in with, account/session records, and temporary sign-in and account-deletion verification records used to authenticate you and limit abuse.</li>
 <li>The profiles you create: a nickname, family relationship, the immigration status and admission class you select, the dates you enter, and any requested extension end date.</li>
 <li>USCIS case receipt numbers you add, with the form type, category, label, filed date, saved status text, status source and status history with timestamps, and which tasks you mark as done.</li>
 <li>Copies of documents you choose to upload, their filenames, types, sizes, upload dates and any case links.</li>
 <li>If you connect an AI agent: a record of each token you create (never the token itself, only a fingerprint of it), its name and read/write permissions, when it was created and last used, when it expires and whether it was revoked.</li>
 </ul>
 <h2>Open beta registration</h2>
-<p>If you join the open beta from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A registration entry is not an account and holds none of your immigration data. To have your registration entry deleted, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
+<p>If you join the open beta from the home page, you get access right away, and we store the email address, name and note you submit so we can open and manage your access. A registration entry is not an account and holds none of your immigration data. Deleting your account in Settings also removes the registration for your sign-in email. If you only registered and cannot sign in, request deletion at <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a>.</p>
 <h2>Where it is stored</h2>
 <p>Your records are kept in the app's cloud database and your uploaded files in its cloud file storage, both hosted on Cloudflare. Server records are tied to your account and app access is limited to your signed-in account or agents using your tokens. The data is not end-to-end encrypted: the operator and hosting provider may access it as needed to operate and support the service.</p>
 <h2>Browser copies and connected AI</h2>
 <p>The statement drafter is now unavailable and no longer creates drafts. Drafts saved before it was disabled may still be in this browser’s local storage, including names, addresses and personal narratives. Signing out or deleting your server account does not remove those drafts. Avoid shared devices. To remove your copies yourself, use your browser’s privacy/site-data settings to clear stored data for this site (this may also sign you out and reset local preferences), or remove keys beginning <code>immigrant-os:i539-statement:</code> in the browser’s developer tools under Local Storage. Repeat for each browser, device and site address you used.</p>
 <p>A connected AI can access the family profiles in your account within its token’s read/write permissions. Obtain family members’ permission before sharing their records. Returned data is handled by the AI provider under its own terms and privacy policy. Revoking a token stops future token access; it does not erase copies already received by that provider. Keep tokens private.</p>
+<h2>Optional device reminders</h2>
+<p>App builds with notification support can schedule local reminders from saved passport and visa expiry dates when you opt in in Settings. Only notification times and generic text are scheduled on that device; no push server is used. Refresh the snapshot after changing dates. Signing out or deleting your account in that app attempts to clear its reminders on that device. Web deletion cannot reach reminders on other devices; turn those off separately. Device settings may hide or delay notifications. Existing app versions may not include this feature.</p>
 <h2>What we don't do</h2>
 <ul>
 <li>Your data is never sold.</li>
@@ -233,7 +236,8 @@ export function privacyPage(): string {
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
 <h2>Deleting your data</h2>
-<p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To request correction or deletion of account data held on the server by Immigrant OS, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from the address you sign in with. Tell us whether you also want the separate beta registration entry removed. Browser drafts, downloaded files, imported calendar events and copies held by connected AI providers must be deleted separately in those locations. We do not promise a fixed retention period or backup deletion timetable in this notice; contact us about the scope and handling of your deletion request.</p>
+<p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To delete your whole account, open Settings → Delete account, review the scope, request a fresh email deletion code, and enter it with the word DELETE. This removes every family profile, saved date, case and status event, completed task, uploaded file, AI token, account-specific assistant usage record, sign-in session and verification code, plus the beta registration for your sign-in email. Tokens stop working when their records are removed. If deletion fails, it does not report success; some files may already be removed, and you can retry.</p>
+<p>${ACCOUNT_DELETION_BOUNDARIES} For help or correction requests, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from your sign-in address. See <a href="/delete-account">account deletion steps</a> and <a href="/support">support</a>.</p>
 <p><a class="back" href="/">Back to Immigrant OS</a></p>
 </main>`, "A private tracker for your and your family's US immigration dates and documents.");
 }
@@ -292,4 +296,40 @@ ${step === "email" ? `<div class="boundaries">
 </ul>
 </div>` : ""}
 </div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.");
+}
+
+
+export function deleteAccountPage(): string {
+  return publicPage("Delete account · Immigrant OS", `<main class="wrap prose">
+<h1>Delete your Immigrant OS account</h1>
+<p>You can delete your account yourself in the app or in a web browser. You do not need to reinstall the app. This removes the whole account, including all family members’ records, and cannot be undone.</p>
+<h2>Steps</h2>
+<ol><li><a href="${SIGN_IN_HREF}">Sign in</a> with the email address for the account you want to delete.</li><li>Open Settings using the gear button, then find Delete account.</li><li>Select Review account deletion and read the scope. Finish any uploads and close other tabs.</li><li>Select Email deletion code. Enter the fresh code we send to your sign-in email, then type DELETE.</li><li>Select Permanently delete my account. After successful deletion you are signed out and returned to this page. If you see an error in Settings, deletion has not finished; some files may already be removed. Retry, requesting a new code if needed.</li></ol>
+<p>Already signed in? <a href="/#/settings">Open Settings</a>.</p>
+<h2>What is removed from active storage</h2><ul>${ACCOUNT_DELETION_SCOPE.map((item) => `<li>${item}</li>`).join("")}</ul>
+<h2 id="device-reminders">Device reminders</h2><p>If the app could not clear this device’s reminders, turn them off in the device’s notification settings. Clear reminders on any other devices separately. Web account deletion cannot reach a phone’s local notifications. These reminders contain generic text, but can remain scheduled after server data is removed.</p>
+<h2>Copies outside this button’s scope</h2><p>${ACCOUNT_DELETION_BOUNDARIES}</p>
+<p>For help if you cannot access your account, or to remove a registration without signing in, email <a href="${DELETION_REQUEST_HREF}">${ACCESS_REQUEST_EMAIL}</a> from the address you used. Do not send identity documents, receipt numbers or verification codes. Read the <a href="/privacy">privacy note</a> or visit <a href="/support">support</a>.</p>
+</main>`);
+}
+
+export function supportPage(): string {
+  return publicPage("Support · Immigrant OS", `<main class="wrap prose">
+<h1>Support</h1>
+<p>Immigrant OS is a free open beta for organizing the dates, documents and case notes you enter. It can help students, job-seekers and families keep their records together. It is not a law firm or a government service, is not affiliated with USCIS, and does not give legal advice or determine eligibility or filing deadlines.</p>
+<p>For product help, email <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Describe what you were trying to do and the error you saw. Do not email verification codes, connection tokens, identity documents or receipt numbers.</p>
+<h2>I did not receive a sign-in code</h2>
+<p>Use the same email you registered with. Check spam and junk folders. Codes contain six digits and expire after about ten minutes; use the newest code. If you requested several, wait before trying again. There is no password to reset. <a href="${SIGN_IN_HREF}">Return to sign in</a>.</p>
+<h2>Where does my case status come from?</h2>
+<p>Case status is entered manually. Immigrant OS does not sync live USCIS updates. Use <a href="https://egov.uscis.gov/">USCIS Case Status Online</a> to check your case yourself, then record the text in Cases. Saved text may be out of date.</p>
+<h2>How does calendar export work?</h2>
+<p>Export creates an .ics snapshot of supported dated actions for your selected profile. Import it into your calendar app. Later edits in Immigrant OS do not update that copy, and imports do not guarantee reminders. Remove imported events in your calendar when you no longer want them. Dates and planning reminders are references, not filing determinations. Check <a href="https://www.uscis.gov/forms">official form instructions</a> and discuss your circumstances with a qualified professional.</p>
+<h2>Are there phone reminders?</h2><p>App builds with notification support offer optional local reminders for passport and visa expiry dates in Settings. This is separate from calendar export. Refresh reminders after editing dates; they do not sync automatically and delivery is not guaranteed. Older app builds and web browsers do not have this control.</p>
+<h2>Can I connect my own AI assistant?</h2>
+<p>Settings → Connect your own AI assistant offers optional read-only or read/write access to every profile in your account. Follow the <a href="/agents">connection guide</a> for an assistant that supports MCP. Keep the setup prompt and token private. Revoke a token in Settings to stop future access; this does not erase copies the provider already received. The built-in assistant gives fixed responses based on saved records. Connecting your own AI is optional.</p>
+<h2>How do I delete my account?</h2>
+<p>Open Settings → Delete account. You will review what is removed, receive a fresh email code and type DELETE. This deletes the whole account, including all family profiles. The <a href="/delete-account">deletion page</a> gives the same steps for web and app users, including help if you cannot sign in.</p>
+<h2>How is my data handled?</h2>
+<p>Records and uploaded files are stored on Cloudflare and are not end-to-end encrypted. A connected AI provider handles copies under its own terms. Browser drafts, downloads and calendar imports need separate cleanup. Cloudflare Web Analytics is injected; its behavior after sign-in has not been verified. Read the <a href="/privacy">privacy note</a> before adding sensitive information.</p>
+</main>`);
 }

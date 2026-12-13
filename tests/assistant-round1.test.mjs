@@ -103,9 +103,9 @@ test("round1 assistant endpoint uses only selected profile metadata, with no LLM
 test("calendar copy in both languages explains app-managed alarms, snapshot limits and planning windows", async () => {
   const plan = buildPlan(normalizeProfile({ lifecycleStage: "GREEN_CARD" }));
   const en = deterministicAnswer("export calendar", 1, plan).answer;
-  for (const claim of [/snapshot with calendar alarms/, /planning-window events where applicable/, /handled by your calendar app after import/, /later edits do not auto-sync/, /Immigrant OS itself sends no reminders/]) assert.match(en, claim);
+  for (const claim of [/snapshot with calendar alarms/, /planning-window events where applicable/, /handled by your calendar app after import/, /later edits do not auto-sync/, /Calendar export does not schedule app notifications/]) assert.match(en, claim);
   const zh = deterministicAnswer("导出日历", 1, plan).answer;
-  for (const claim of [/包含日历闹钟的快照/, /适用时包含规划窗口开启事件/, /由你的日历应用处理闹钟/, /后续修改不会自动同步/, /Immigrant OS 本身不发送提醒/]) assert.match(zh, claim);
+  for (const claim of [/包含日历闹钟的快照/, /适用时包含规划窗口开启事件/, /由你的日历应用处理闹钟/, /后续修改不会自动同步/, /导出日历不会安排应用通知/]) assert.match(zh, claim);
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
   for (const copy of [en, page, readme]) {
@@ -114,6 +114,6 @@ test("calendar copy in both languages explains app-managed alarms, snapshot limi
     assert.match(copy, /planning-window events where applicable/);
     assert.match(copy, /calendar app/);
     assert.match(copy, /do not auto-sync/);
-    assert.match(copy, /Immigrant OS itself sends no reminders/);
+    assert.match(copy, /Calendar export does not schedule app notifications/);
   }
 });

@@ -100,9 +100,11 @@ test("Family members page edits details and never switches who you're viewing", 
   assert.ok(source.includes('onEdit={(id) => { setEditingMemberId(id); go("member"); }}'), "row click navigates to Member details");
 });
 
-test("sign-out lives only in Settings", () => {
-  assert.equal(source.split('action="/auth/logout"').length - 1, 1, "exactly one sign-out form");
-  assert.ok(fnSource("SettingsPage").includes('action="/auth/logout"'), "it is in Settings");
+test("sign-out lives only in Settings", async () => {
+  const signOut = await readFile(new URL("../app/notification-settings.tsx", import.meta.url), "utf8");
+  assert.equal(signOut.split('action="/auth/logout"').length - 1, 1, "exactly one sign-out form");
+  assert.equal(source.split('<AccountSignOut />').length - 1, 1, "one sign-out control");
+  assert.ok(fnSource("SettingsPage").includes('<AccountSignOut />'), "it is in Settings");
   assert.ok(fnSource("SettingsPage").includes("Manage family members"), "Settings links to Family members");
 });
 

@@ -2,7 +2,7 @@ import { PUBLIC_PAGE_HEADERS, publicPage } from "./public-pages";
 
 // The app has a single SPA page at /. These prefixes are owned by auth,
 // data routes, vinext or the hosting layer; keep their routing/auth intact.
-const EXACT_ROUTES = new Set(["/", "/agents", "/llms.txt", "/privacy", "/waitlist", "/mcp", "/api", "/auth", "/manifest.webmanifest", "/icon", "/window.svg", "/globe.svg", "/file.svg", "/signin-with-chatgpt", "/signout-with-chatgpt"]);
+const EXACT_ROUTES = new Set(["/", "/agents", "/llms.txt", "/privacy", "/support", "/delete-account", "/waitlist", "/mcp", "/api", "/auth", "/manifest.webmanifest", "/icon", "/window.svg", "/globe.svg", "/file.svg", "/signin-with-chatgpt", "/signout-with-chatgpt"]);
 const ROUTE_PREFIXES = ["/api/", "/auth/", "/_vinext/", "/_next/", "/assets/", "/cdn-cgi/"];
 const endpointError = "Incorrect MCP endpoint. Use https://immigrantos.com/mcp exactly (no trailing slash, not /sse).";
 

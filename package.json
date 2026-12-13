@@ -21,6 +21,7 @@
     "app:assets": "node scripts/mobile-assets.mjs"
   },
   "dependencies": {
+    "@capacitor/local-notifications": "8.3.1",
     "drizzle-orm": "0.45.2",
     "next": "16.2.6",
     "react": "19.2.6",

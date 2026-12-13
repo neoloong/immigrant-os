@@ -84,6 +84,7 @@ test("Plan case rows distinguish cases and retain the person on a secondary line
 test("Settings has one title and search retains its labeled input and clear action", () => {
   const html = render("SettingsPage", { memberCount: 2, onManageFamily: noop });
   assert.match(html, /<h1>Settings<\/h1>/);
+  assert.equal((html.match(/action="\/auth\/logout"/g) ?? []).length, 1, "one native-aware sign-out form");
   assert.doesNotMatch(html, /class="eyebrow">Settings/);
   const search = render("SearchField", { value: "IOE", label: "Search cases", onChange: noop });
   assert.match(search, /class="search-field"><svg/);

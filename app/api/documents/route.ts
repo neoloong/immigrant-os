@@ -1,6 +1,7 @@
+import { releaseUploadMarker } from "../../../lib/account-write-guard";
 import { eq } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../../../db";
-import { documents } from "../../../db/schema";
+import { documents, documentUploads } from "../../../db/schema";
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { getRuntimeBindings } from "../../../lib/runtime-env";
 import {
@@ -102,27 +103,27 @@ export async function POST(request: Request) {
     const ownerDigest = await sha256(owner);
     const safeName = value.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "document";
     const objectKey = `${ownerDigest}/${id}/${safeName}`;
-    await bucket().put(objectKey, await value.arrayBuffer(), {
-      httpMetadata: { contentType: value.type },
-      customMetadata: { ownerDigest, documentId: id },
-    });
-
+    // Register before touching R2. The deletion claim and this insert are
+    // serialized by D1; deletion refuses while any upload is in progress.
+    await getDb().insert(documentUploads).values({ id, owner, objectKey });
     try {
+      await bucket().put(objectKey, await value.arrayBuffer(), {
+        httpMetadata: { contentType: value.type },
+        customMetadata: { ownerDigest, documentId: id },
+      });
       await getDb().insert(documents).values({
-        id,
-        owner,
-        profileId: targetProfileId,
-        kind,
-        caseId,
-        filename: value.name.slice(0, 180),
-        mimeType: value.type,
-        sizeBytes: value.size,
-        objectKey,
+        id, owner, profileId: targetProfileId, kind, caseId,
+        filename: value.name.slice(0, 180), mimeType: value.type,
+        sizeBytes: value.size, objectKey,
       });
     } catch (error) {
+      // Keep the marker if cleanup itself fails: deletion must not claim that
+      // a possibly still-running upload has been erased.
       await bucket().delete(objectKey);
+      await releaseUploadMarker(owner, id);
       throw error;
     }
+    await releaseUploadMarker(owner, id);
 
     const [saved] = await getDb()
       .select({
