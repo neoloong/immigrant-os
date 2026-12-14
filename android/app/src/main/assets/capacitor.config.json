@@ -9,5 +9,10 @@
 			"immigrantos.com"
 		]
 	},
-	"backgroundColor": "#f8f9f6"
+	"backgroundColor": "#f8f9f6",
+	"plugins": {
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_immigrant_os"
+		}
+	}
 }
