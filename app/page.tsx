@@ -19,6 +19,7 @@ import { PASTE_COPY, statusSourceLabel, type ConfirmedStatus } from "../lib/case
 import AccountDeletion from "./account-settings";
 import NotificationSettings, { AccountSignOut } from "./notification-settings";
 import { clearDateRemindersOnAuthError } from "../lib/native-notifications";
+import { syncAccountReminders } from "../lib/account-reminder-sync";
 import Icon from "./icon";
 import ExtensionView from "./extension-view";
 import { buildExtensionTimeline, extensionCalendarEvents } from "../lib/extension";
@@ -86,14 +87,14 @@ function describeProfile(item: ImmigrationProfile) {
   return showStatus ? `${stage} · ${statusLabel(item.statusSubtype)}` : stage;
 }
 
-type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; issues: CollectionIssue[] };
+type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; accountSignal: string | null; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; issues: CollectionIssue[] };
 type ToastState = { message: string; tone: "success" | "error" };
 type Notify = (message: string, tone?: ToastState["tone"]) => void;
 
 async function loadWorkspace(targetId: string | null, previous?: Workspace): Promise<Workspace> {
   const query = targetId ? `?profileId=${encodeURIComponent(targetId)}` : "";
   const [profileResult, planResult, documentResult, caseResult, allCaseResult] = await Promise.allSettled([
-    api<{ profile: ImmigrationProfile | null; profiles?: ImmigrationProfile[] }>(`/api/profile${query}`),
+    api<{ profile: ImmigrationProfile | null; profiles?: ImmigrationProfile[]; accountSignal?: string | null }>(`/api/profile${query}`),
     api<{ plan: PlanResult | null }>(`/api/plan${query}`),
     api<{ documents: SavedDocument[] }>(`/api/documents${query}`).then((data) => data.documents),
     api<{ cases: TrackedCase[] }>(`/api/cases${query}`).then((data) => data.cases),
@@ -115,6 +116,7 @@ async function loadWorkspace(targetId: string | null, previous?: Workspace): Pro
   return {
     profile: profileData.profile,
     profiles: profileData.profiles ?? (profileData.profile ? [profileData.profile] : []),
+    accountSignal: profileData.accountSignal ?? null,
     plan: planResult.value.plan,
     documents: documents.data, cases: cases.data, familyCases: familyCases.data,
     issues: [documents.issue, cases.issue, familyCases.issue].filter((issue): issue is CollectionIssue => !!issue),
@@ -167,6 +169,8 @@ export default function Home() {
   };
 
   const applyWorkspace = (data: Workspace) => {
+    // Clears prior-account reminders on a detected account change; never auto-schedules for the new account.
+    syncAccountReminders(data.accountSignal);
     lastWorkspace.current = data;
     setIssues(data.issues);
     setProfile(data.profile);
