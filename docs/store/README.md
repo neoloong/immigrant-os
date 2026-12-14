@@ -1,6 +1,6 @@
-# Internal store preparation — December 12, 2026
+# Internal store preparation — December 12, 2026 (updated December 14, 2026)
 
-This is preparation for operator review, not a submission or assurance of acceptance. No console, authenticated production data, signing secret, tester invitation, paid service or store record was accessed. Public deletion/support/privacy pages were checked by unauthenticated GET. The app remains free open beta; do not add advertising or user-count claims.
+This is preparation for operator review, not a submission or assurance of acceptance. No console, authenticated production data, signing secret, tester invitation, paid service or store record was accessed. Public deletion/support/privacy pages were checked by unauthenticated GET. The app remains free; do not add advertising or user-count claims. “Open beta” describes the current website access model only — it is **not** Play closed testing, and the two must not be used interchangeably.
 
 - [Privacy labels and Data safety draft](privacy-data-safety.md)
 - [Synthetic screenshot plan](screenshots.md)
@@ -8,6 +8,7 @@ This is preparation for operator review, not a submission or assurance of accept
 - [Signing and custody](android-signing.md)
 - [Play English listing](play-listing.md)
 - [Closed test plan](closed-test-plan.md)
+- [Play Console checklist](play-console-checklist.md)
 - [Reviewer path decision and next steps](../app-review-demo-path.md)
 - [Local notification implementation and device checks](../native-notifications.md)
 - [Deletion scope, failure handling and recovery](../account-deletion.md)
@@ -20,6 +21,6 @@ The account-deletion code follows the in-app entry plus confirmation design, but
 
 No working reviewer account or built-in demo exists yet. The operator must arrange private review access or obtain prior Apple approval for a suitable demo mode. See the reviewer design rather than submitting placeholder credentials.
 
-The dispatcher reports that the operator manually completed phone verification and Create app is unlocked; this preparation did not access the console. For personal accounts created after November 13, 2023, the cited production-access process includes at least 12 testers opted into a closed test continuously for 14 days, followed by an application for production access. Internal testing alone does not satisfy it. Whether this account falls in that category must be checked by the operator. [Google testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+Play phone verification was completed by the owner personally on 2026-12-12 22:37 PT (both numbers verified); Create app is unlocked and the apps list is empty; the appeal was cancelled. This preparation did not access the console. For personal accounts created after November 13, 2023, the cited production-access process includes at least 12 testers opted into a closed test continuously for 14 days, followed by an application for production access. Internal testing alone does not satisfy it. Whether this account falls in that category must be checked by the operator. [Google testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
 
-Only the operator can authorize release/migrations and audience decisions, choose the submitting entity, arrange private reviewer access, confirm iPad support, approve final privacy declarations after analytics verification, and handle Play verification, signing and tester arrangements. None was requested or performed here.
+Only the operator can authorize release/migrations and audience decisions, choose the submitting entity, arrange private reviewer access, confirm iPad support, approve final privacy declarations after analytics verification, and handle signing and tester arrangements. None was requested or performed here.

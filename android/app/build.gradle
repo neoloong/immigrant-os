@@ -24,6 +24,14 @@ if (uploadConfigured) {
     }
 }
 
+// A release artifact must never be silently unsigned. Unsigned release builds are
+// opt-in and command-line only:
+//   ./gradlew :app:bundleRelease -PallowUnsignedRelease=true
+// The flag is read from the Gradle command line (-P) only, never from
+// gradle.properties, so it cannot be switched on silently by a properties file.
+def allowUnsignedReleaseProperty = gradle.startParameter.projectProperties['allowUnsignedRelease']
+def allowUnsignedRelease = 'true'.equalsIgnoreCase(String.valueOf(allowUnsignedReleaseProperty).trim())
+
 android {
     namespace = "com.neoloong.immigrantos"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -55,6 +63,24 @@ android {
             if (uploadConfigured) signingConfig signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+// Fail closed: release packaging tasks refuse to produce an unsigned artifact
+// unless the operator explicitly opted in with -PallowUnsignedRelease=true.
+// There is no debug-key fallback. Debug builds and non-packaging tasks
+// (lint, unit tests) are unaffected.
+tasks.configureEach { task ->
+    if (task.name in ['bundleRelease', 'packageRelease', 'assembleRelease']) {
+        task.doFirst {
+            if (!uploadConfigured && !allowUnsignedRelease) {
+                throw new GradleException(
+                    'Release builds fail closed: upload signing is not configured. ' +
+                    'Set all four ANDROID_UPLOAD_* variables, or opt in explicitly with ' +
+                    '-PallowUnsignedRelease=true to build an unsigned artifact. ' +
+                    'Values are never logged.')
+            }
         }
     }
 }
