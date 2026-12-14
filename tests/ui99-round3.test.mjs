@@ -295,3 +295,61 @@ for (const reduced of [false, true]) test(`active-tab retap owns its scroll with
   state.go("cases"); state = hook.render(); b.frame();
   assert.equal(b.scrolls.at(-1).behavior, "instant", "ordinary navigation still restores");
 });
+
+test("no-profile onboarding allows minimal home<->settings and connect scroll without mutating history", (t) => {
+  const b = browser(t, ""); let ready = false; let profile;
+  const hook = mount(() => components.useViewRouter(ready, profile)); b.dispose(() => hook.dispose());
+  let state = hook.render(); b.frame();
+  assert.equal(state.view, "home"); assert.equal(b.replaces(), 0); assert.equal(b.entries.length, 1); assert.equal(b.scrolls.length, 0);
+  // Disallowed workspace views stay blocked without a profile.
+  state.go("cases"); state = hook.render(); assert.equal(state.view, "home");
+  state.go("family"); state = hook.render(); assert.equal(state.view, "home");
+  // Settings, connect scroll (including repeated clicks), and Back to setup work without touching history.
+  state.go("settings"); state = hook.render(); b.frame();
+  assert.equal(state.view, "settings"); assert.equal(b.replaces(), 0); assert.equal(b.entries.length, 1); assert.equal(b.window.location.hash, "");
+  assert.equal(b.window.history.scrollRestoration, "auto");
+  state.go("settings", { connect: true }); state = hook.render(); b.frame();
+  assert.equal(state.view, "settings"); assert.equal(b.anchors.length, 1); assert.equal(b.anchors[0].id, "connect");
+  state.go("settings", { connect: true }); state = hook.render(); b.frame();
+  assert.equal(b.anchors.length, 2); assert.equal(b.anchors[1].id, "connect");
+  state.go("home"); state = hook.render(); b.frame();
+  assert.equal(state.view, "home"); assert.equal(b.replaces(), 0); assert.equal(b.entries.length, 1); assert.equal(b.window.location.hash, "");
+  // When a profile exists but ready=false (e.g. adding a member), go() remains blocked.
+  profile = "self"; state = hook.render();
+  state.go("settings"); state = hook.render(); assert.equal(state.view, "home");
+  // Once workspace becomes ready, normal history routing takes over cleanly.
+  ready = true; state = hook.render(); b.frame();
+  assert.equal(state.view, "home"); assert.equal(b.window.location.hash, "#/home"); assert.equal(b.entries.length, 1);
+  assert.equal(b.window.history.scrollRestoration, "manual");
+});
+
+test("no-profile Home renders working Settings, Connect, Manage family, and Back to setup buttons", async (t) => {
+  const b = browser(t, "");
+  const oldFetch = globalThis.fetch; t.after(() => { globalThis.fetch = oldFetch; });
+  globalThis.fetch = async (path) => {
+    const url = new URL(path, "https://example.test");
+    const section = url.pathname.split("/").at(-1);
+    if (section === "profile") return Response.json({ profile: null, profiles: [] });
+    if (section === "plan") return Response.json({ plan: null });
+    if (section === "documents") return Response.json({ documents: [] });
+    return Response.json({ cases: [] });
+  };
+  const home = mount(() => components.default()); b.dispose(() => home.dispose());
+  home.render(); b.timers(); await flush(); let tree = home.render(); b.frame();
+  const onboarding = component(tree, "Onboarding");
+  assert.ok(onboarding, "no-profile workspace starts on Onboarding");
+  onboarding.props.onSettings(); tree = home.render(); b.frame();
+  const settings = component(tree, "SettingsPage");
+  assert.ok(settings, "Settings button navigates to SettingsPage without a profile");
+  assert.equal(settings.props.memberCount, 0);
+  settings.props.onConnect(); tree = home.render(); b.frame();
+  assert.equal(b.anchors.at(-1)?.id, "connect", "Connect button scrolls to #connect");
+  button(tree, "Back to setup").props.onClick(); tree = home.render(); b.frame();
+  assert.ok(component(tree, "Onboarding"), "Back to setup returns to Onboarding");
+  component(tree, "Onboarding").props.onSettings(); tree = home.render(); b.frame();
+  component(tree, "SettingsPage").props.onManageFamily(); tree = home.render(); b.frame();
+  assert.ok(component(tree, "Onboarding"), "Manage family members returns to Onboarding when no profile exists");
+  assert.equal(b.entries.length, 1, "no history entries pushed during onboarding navigation");
+  assert.equal(b.replaces(), 0, "history never rewritten during onboarding navigation");
+  assert.equal(b.window.location.hash, "");
+});

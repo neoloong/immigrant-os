@@ -24,7 +24,7 @@ ${config}
 
 The token in this prompt is a private credential for my account only (${scopes === "write" ? "read + write" : "read only"} access; it expires on ${expiry}). Store it only in your private connector or credential configuration. Never print it in our conversation, never include it in summaries, files or messages to anyone else, and never send it anywhere except the server URL above. If it stops working, ask me to copy a fresh connect prompt from Immigrant OS.
 
-After configuring, restart the client or open a new session if needed to load the connector. If it returns 401, check the endpoint is exactly https://immigrantos.com/mcp (no trailing slash, not /sse), the token was copied whole, and it has not expired or been revoked. Copy a fresh connect prompt if needed.
+After configuring, restart the client or open a new session if needed to load the connector. If it returns 401, check the endpoint is exactly ${url} (no trailing slash, not /sse), the token was copied whole, and it has not expired or been revoked. Copy a fresh connect prompt if needed.
 
 Once the connector is loaded, verify the connection yourself before doing anything else: call list_profiles, then list_cases, and tell me (1) that you are connected, (2) how many family profiles you can see, and (3) how many cases are saved. Do not change any records during this check.
 

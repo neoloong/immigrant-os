@@ -59,3 +59,9 @@ test("Android app explicitly removes the notification plugin's exact-alarm permi
   assert.match(manifest, /xmlns:tools="http:\/\/schemas.android.com\/tools"/);
   assert.match(manifest, /<uses-permission\s+android:name="android.permission.SCHEDULE_EXACT_ALARM"\s+tools:node="remove"\s*\/>/);
 });
+
+test("Android app disables cloud/ADB backup in AndroidManifest.xml", async () => {
+  const manifest = await readFile(new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.doesNotMatch(manifest, /android:allowBackup="true"/);
+});
