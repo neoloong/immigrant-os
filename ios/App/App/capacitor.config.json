@@ -12,5 +12,10 @@
 	"backgroundColor": "#f8f9f6",
 	"packageClassList": [
 		"LocalNotificationsPlugin"
-	]
+	],
+	"plugins": {
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_immigrant_os"
+		}
+	}
 }

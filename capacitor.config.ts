@@ -20,6 +20,13 @@ const config = {
     ],
   },
   backgroundColor: '#f8f9f6',
+  plugins: {
+    LocalNotifications: {
+      // Android status-bar icon (res/drawable, no extension); without
+      // this the plugin falls back to the system info icon.
+      smallIcon: 'ic_stat_immigrant_os',
+    },
+  },
 };
 
 export default config;
