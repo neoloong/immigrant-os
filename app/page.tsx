@@ -18,6 +18,7 @@ import CaseStatusPaste, { CaseEventText } from "./case-status-paste";
 import { PASTE_COPY, statusSourceLabel, type ConfirmedStatus } from "../lib/case-paste";
 import AccountDeletion from "./account-settings";
 import NotificationSettings, { AccountSignOut } from "./notification-settings";
+import { clearDateRemindersOnAuthError } from "../lib/native-notifications";
 import Icon from "./icon";
 import ExtensionView from "./extension-view";
 import { buildExtensionTimeline, extensionCalendarEvents } from "../lib/extension";
@@ -167,6 +168,24 @@ export default function Home() {
     return data.profile?.id ?? null;
   };
 
+  const isAuthFailure = (error: unknown): error is ApiError =>
+    error instanceof ApiError && (error.status === 401 || error.status === 403);
+
+  const expireSession = (message: string) => {
+    clearDateRemindersOnAuthError(401);
+    lastWorkspace.current = undefined;
+    setIssues([]);
+    setProfile(null);
+    setProfiles([]);
+    setActiveProfileId(null);
+    setPlan(null);
+    setDocuments([]);
+    setCases([]);
+    setFamilyCases([]);
+    setFatalSignIn(true);
+    setFatalError(message);
+  };
+
   // Reloads the workspace for the active (or requested) profile. It never swaps the
   // on-screen person silently: a transient failure keeps the current data and says so;
   // only a profile that no longer exists (404) falls back to the primary profile, with
@@ -185,15 +204,24 @@ export default function Home() {
           if (data.profile) notify(`That family member is no longer available, so you are now viewing ${profileLabel(data.profile, data.profiles.indexOf(data.profile))}.`, "error");
           return loadedId;
         } catch (fallbackError) {
-          setFatalError(fallbackError instanceof Error ? fallbackError.message : message);
+          const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : message;
+          if (isAuthFailure(fallbackError)) {
+            expireSession(fallbackMessage);
+            return null;
+          }
+          setFatalError(fallbackMessage);
           return null;
         }
+      }
+      if (isAuthFailure(error)) {
+        expireSession(message);
+        return null;
       }
       if (profile) {
         notify(`Couldn’t refresh ${profileLabel(profile, profiles.indexOf(profile))}’s information. What you see may be out of date. ${message}`, "error");
         return profile.id ?? null;
       }
-      setFatalSignIn(error instanceof ApiError && (error.status === 401 || error.status === 403));
+      setFatalSignIn(false);
       setFatalError(message);
       return null;
     } finally {
@@ -223,6 +251,10 @@ export default function Home() {
       setAnnouncement(`Now viewing ${chosenLabel}.`);
       return true;
     } catch (error) {
+      if (isAuthFailure(error)) {
+        expireSession(error.message);
+        return false;
+      }
       const reason = error instanceof Error ? ` (${error.message})` : "";
       notify(`Couldn’t switch to ${chosenLabel}${reason}. You are still viewing ${currentLabel}.`, "error");
       if (error instanceof ApiError && error.status === 404) void refresh(profile?.id ?? null);
@@ -1397,7 +1429,10 @@ async function api<T = { ok: boolean }>(url: string, options?: RequestInit): Pro
   if (options?.body && !(options.body instanceof FormData)) headers.set("content-type", "application/json");
   const response = await fetch(url, { ...options, headers, cache: "no-store" });
   const payload = await response.json().catch(() => ({})) as T & { error?: string };
-  if (!response.ok) throw new ApiError(payload.error || `Request failed (${response.status}).`, response.status);
+  if (!response.ok) {
+    clearDateRemindersOnAuthError(response.status);
+    throw new ApiError(payload.error || `Request failed (${response.status}).`, response.status);
+  }
   return payload;
 }
 

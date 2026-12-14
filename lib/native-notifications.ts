@@ -25,6 +25,12 @@ async function clear(plugin: LocalNotificationsPlugin) {
 export async function clearDateReminders(): Promise<void> {
   return serial(async () => { const plugin = nativeNotifications(); if (plugin) await clear(plugin); });
 }
+let pendingAuthClear: Promise<void> | null = null;
+export function clearDateRemindersOnAuthError(status: number): void {
+  if (status !== 401 && status !== 403) return;
+  if (pendingAuthClear) return;
+  pendingAuthClear = clearDateReminders().catch(() => undefined).finally(() => { pendingAuthClear = null; });
+}
 function isPendingReminder(item: { id?: unknown; schedule?: { at?: unknown } }, now: number): boolean {
   if (!ids.includes(Number(item.id))) return false;
   const at = item.schedule?.at;

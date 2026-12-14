@@ -257,6 +257,8 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .agent-secret h2,.agent-secret h3{font-size:var(--fs-md);margin:0 0 4px}
 .agent-secret code{display:block;overflow-wrap:anywhere;user-select:all;background:#fff;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;margin-top:10px;font-family:var(--font-geist-mono),ui-monospace,monospace}
 .agent-buttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.agent-token-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:24px 0 10px}
+.agent-token-head h3{margin:0}
 .agent-token-list{display:flex;flex-direction:column;gap:10px}
 .agent-token-list article{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-sm)}
 .agent-token-list h3,.agent-token-list h4{overflow-wrap:anywhere;margin:0 0 4px;font-size:var(--fs-base);font-weight:650}

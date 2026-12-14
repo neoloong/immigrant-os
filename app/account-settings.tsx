@@ -18,6 +18,7 @@ export default function AccountDeletion() {
         method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
         body: JSON.stringify(sending ? {} : { code, confirmation }),
       });
+      if (response.status === 401 || response.status === 403) void clearDateReminders().catch(() => undefined);
       const data = await response.json();
       if (!response.ok || data.ok !== true) throw new Error(data.error ?? "Deletion did not finish. Please try again.");
       if (sending) { setSent(true); setMessage(data.message); }

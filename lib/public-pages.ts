@@ -1,4 +1,5 @@
 import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-data";
+import { loginHref, parseLoginNext, type LoginNext } from "./login-next";
 // Standalone public pages (landing at `/` for visitors without a valid
 // session, and `/privacy`). They contain no user data, load no app bundles,
 // third-party assets, scripts or images, so they can be exposed through an
@@ -130,12 +131,12 @@ input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-li
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}}
 `;
 
-export function publicPage(title: string, body: string, description = "A personal tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en"): string {
+export function publicPage(title: string, body: string, description = "A personal tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en", signInHref = SIGN_IN_HREF): string {
   const zh = language === "zh-CN";
   const mainBody = body.includes('id="main-content"') ? body : body.replace(/<main\b([^>]*)>/i, '<main$1 id="main-content" tabindex="-1">');
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <a class="skip-link" href="#main-content">${zh ? "跳到主要内容" : "Skip to main content"}</a>
-<header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${SIGN_IN_HREF}">${zh ? "登录" : "Sign in"}</a></div></header>
+<header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${signInHref}">${zh ? "登录" : "Sign in"}</a></div></header>
 ${mainBody}
 <footer><div class="wrap"><span>Immigrant OS · ${zh ? "公开测试中 · 不是律师事务所 · 不提供法律建议" : "Open beta · Not a law firm · No legal advice"}</span><nav aria-label="${zh ? "页脚导航" : "Footer"}"><a href="/privacy">${zh ? "隐私" : "Privacy"}</a><a href="/support${zh ? "?lang=zh" : ""}">${zh ? "帮助" : "Support"}</a><a href="/agents">${zh ? "连接 AI 助手" : "Connect an AI agent"}</a><a href="${WAITLIST_HREF}">${zh ? "加入公开测试" : "Join open beta"}</a></nav></div></footer>
 </body></html>`;
@@ -275,31 +276,35 @@ export type BrandedLoginPageOptions = {
   notice?: string;
   error?: string;
   googleLogin?: boolean;
+  next?: LoginNext;
 };
 
 export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string {
   const step = options.step === "verify" ? "verify" : "email";
+  const next = parseLoginNext(options.next);
+  const nextInput = next === "connect" ? '<input type="hidden" name="next" value="connect">' : "";
   const safeEmail = options.email ? escapeHtml(options.email) : "";
   const noticeHtml = step === "email" && options.notice ? `<div class="notice" role="status">${escapeHtml(options.notice)}</div>` : "";
   const errorHtml = options.error ? `<div id="login-error" class="alert-error" role="alert">${escapeHtml(options.error)}</div>` : "";
   const errorAttr = options.error ? ' aria-invalid="true" aria-describedby="login-error"' : "";
+  const googleHref = next === "connect" ? "/auth/google/start?next=connect" : "/auth/google/start";
   const googleHtml = options.googleLogin
-    ? `\n<div class="auth-divider" role="separator"><span>or</span></div>\n<a class="btn-google" href="/auth/google/start">Continue with Google</a>`
+    ? `\n<div class="auth-divider" role="separator"><span>or</span></div>\n<a class="btn-google" href="${googleHref}">Continue with Google</a>`
     : "";
 
   const formHtml = step === "verify"
     ? `<form method="post" action="/auth/login/verify">
-${safeEmail ? `<input name="email" type="hidden" value="${safeEmail}">` : `<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>`}
+${nextInput}${safeEmail ? `<input name="email" type="hidden" value="${safeEmail}">` : `<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>`}
 <div class="field"><label for="code">6-digit sign-in code</label><input id="code" name="code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required${errorAttr}></div>
 <button class="btn-submit" type="submit">Sign in</button>
 </form>
-<div class="login-links">${safeEmail ? `<form method="post" action="/auth/login/code"><input type="hidden" name="email" value="${safeEmail}"><button type="submit">Resend code</button></form>` : `<a href="/auth/login">Resend code</a>`}<a href="/auth/login">Use a different email</a></div>
+<div class="login-links">${safeEmail ? `<form method="post" action="/auth/login/code">${nextInput}<input type="hidden" name="email" value="${safeEmail}"><button type="submit">Resend code</button></form>` : `<a href="${loginHref({ next })}">Resend code</a>`}<a href="${loginHref({ next })}">Use a different email</a></div>
 <p class="code-hint">Can't find the email? Check your spam or junk folder — sign-in codes are sometimes delivered there. If it has expired, request a new code. <span lang="zh">没收到邮件？请先检查垃圾邮件文件夹，验证码有时会被误投到那里。</span></p>${googleHtml}`
     : `<form method="post" action="/auth/login/code">
-<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required${errorAttr}></div>
+${nextInput}<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" value="${safeEmail}" placeholder="you@example.com" required${errorAttr}></div>
 <button class="btn-submit" type="submit">Send sign-in code</button>
 </form>
-<div class="login-links"><a href="/auth/login?step=verify">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>${googleHtml}`;
+<div class="login-links"><a href="${loginHref({ step: "verify", next })}">Already have a code?</a><a href="${WAITLIST_HREF}">Join open beta</a></div>${googleHtml}`;
 
   return publicPage("Sign in · Immigrant OS", `<main class="wrap"><div class="login-shell${step === "verify" ? " login-verify" : ""}">
 <h1>${step === "verify" ? "Enter your code" : "Sign in to Immigrant OS"}</h1>
@@ -317,7 +322,7 @@ ${step === "email" ? `<div class="boundaries">
 <li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility. Verify dates and requirements against official sources.</li>
 </ul>
 </div>` : ""}
-</div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.");
+</div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.", "en", loginHref({ next }));
 }
 
 

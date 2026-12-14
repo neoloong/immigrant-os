@@ -131,7 +131,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     // slice 1 of the first-principles redesign, 2026-11-29).
     const toolNames = ["list_profiles", "get_profile", "get_action_plan", "get_calendar_export", "get_extension_helper", "list_documents", "list_cases", "update_profile_dates", "set_action_completed", "add_case", "update_case_status", "delete_case"];
     for (const name of toolNames) assert.ok(anonymousHtml.includes(name), `/agents missing ${name}`);
-    for (const phrase of [/Open beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
+    for (const phrase of [/Open beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login\?next=connect"/, /href="\/#connect"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
     assert.doesNotMatch(anonymousHtml, /invite-only|invitation/i);
     // The access-request mailto was retired 2026-11-28: Request access
     // goes to the waitlist form on the landing page, like every other page.

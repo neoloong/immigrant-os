@@ -1,4 +1,5 @@
 import { prefillCookie, readPrefillEmail } from "./login-prefill";
+import { loginDestination, parseLoginNext } from "./login-next";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { loginCodes, profiles, waitlist } from "../db/schema";
@@ -225,10 +226,11 @@ export async function handleBrandedLoginPage(request: Request): Promise<Response
   const auth = getAuthConfig();
   const url = new URL(request.url);
   const step = url.searchParams.get("step") === "verify" ? "verify" : "email";
+  const next = parseLoginNext(url.searchParams.get("next"));
   const error = auth.googleLoginEnabled && url.searchParams.get("error") === GOOGLE_LOGIN_ERROR_CODE
     ? UNIFORM_GOOGLE_LOGIN_ERROR
     : undefined;
-  return loginPageResponse(request, brandedLoginPage({ step, error, email: await readPrefillEmail(request), googleLogin: auth.googleLoginEnabled }));
+  return loginPageResponse(request, brandedLoginPage({ step, error, email: await readPrefillEmail(request), googleLogin: auth.googleLoginEnabled, next }));
 }
 
 export async function handleBrandedLoginCode(
@@ -250,12 +252,14 @@ export async function handleBrandedLoginCode(
       : loginPageResponse(request, brandedLoginPage({ step: "email", error: payload.message, googleLogin }), payload.status);
   }
 
+  const next = parseLoginNext(payload.data.next);
+
   // Check mailer readiness before inspecting any email so misconfiguration fails closed uniformly.
   if (!isMailerConfigured(env)) {
     const message = "Sign-in email delivery is not configured.";
     return payload.isJson
       ? jsonResponse({ error: message }, 503)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin }), 503);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next }), 503);
   }
 
   const ipLimit = consumeRateLimit(ipCodeWindows, clientIp(request), IP_CODE_LIMIT);
@@ -264,7 +268,7 @@ export async function handleBrandedLoginCode(
     const retryHeader = { "retry-after": String(ipLimit.retryAfterSeconds) };
     return payload.isJson
       ? jsonResponse({ error: message }, 429, retryHeader)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin }), 429, retryHeader);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next }), 429, retryHeader);
   }
 
   const email = normalizeEmail(payload.data.email);
@@ -272,7 +276,7 @@ export async function handleBrandedLoginCode(
     const message = "Please enter a valid email address.";
     return payload.isJson
       ? jsonResponse({ error: message }, 400)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin }), 400);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next }), 400);
   }
 
   // Track per-email rate limit before checking eligibility so throttling cannot enumerate emails.
@@ -313,7 +317,7 @@ export async function handleBrandedLoginCode(
   }
   return loginPageResponse(
     request,
-    brandedLoginPage({ step: "verify", email, notice: UNIFORM_CODE_SENT_MESSAGE, googleLogin }),
+    brandedLoginPage({ step: "verify", email, notice: UNIFORM_CODE_SENT_MESSAGE, googleLogin, next }),
     200,
     { "set-cookie": await prefillCookie(request, email) },
   );
@@ -337,13 +341,15 @@ export async function handleBrandedLoginVerify(
       : loginPageResponse(request, brandedLoginPage({ step: "verify", error: payload.message, googleLogin }), payload.status);
   }
 
+  const next = parseLoginNext(payload.data.next);
+
   const ipLimit = consumeRateLimit(ipVerifyWindows, clientIp(request), IP_VERIFY_LIMIT);
   if (!ipLimit.allowed) {
     const message = "Too many verification attempts. Please wait and try again.";
     const retryHeader = { "retry-after": String(ipLimit.retryAfterSeconds) };
     return payload.isJson
       ? jsonResponse({ error: message }, 429, retryHeader)
-      : loginPageResponse(request, brandedLoginPage({ step: "verify", email: payload.data.email ?? "", error: message, googleLogin }), 429, retryHeader);
+      : loginPageResponse(request, brandedLoginPage({ step: "verify", email: payload.data.email ?? "", error: message, googleLogin, next }), 429, retryHeader);
   }
 
   const fail = (submittedEmail?: string) =>
@@ -351,7 +357,7 @@ export async function handleBrandedLoginVerify(
       ? jsonResponse({ error: UNIFORM_VERIFY_ERROR }, 401)
       : loginPageResponse(
           request,
-          brandedLoginPage({ step: "verify", email: submittedEmail, error: UNIFORM_VERIFY_ERROR, googleLogin }),
+          brandedLoginPage({ step: "verify", email: submittedEmail, error: UNIFORM_VERIFY_ERROR, googleLogin, next }),
           401,
         );
 
@@ -415,7 +421,7 @@ export async function handleBrandedLoginVerify(
     return jsonResponse({ error: "Session signing is not configured." }, 503);
   }
   const response = redirect(
-    "/",
+    loginDestination(next),
     `${session.cookieName}=${session.cookieValue}; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=${session.expiresAt.toUTCString()}`,
   );
   response.headers.append("set-cookie", await prefillCookie(request));

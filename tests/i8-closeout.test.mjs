@@ -1,0 +1,761 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHmac, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { importTs } from "./helpers/ts-module.mjs";
+import { sqliteD1 } from "./helpers/sqlite-d1.mjs";
+import { accessFixture } from "./helpers/access.mjs";
+
+const realFetch = globalThis.fetch;
+let fetchDelegate = realFetch;
+globalThis.fetch = (input, options) => fetchDelegate(input, options);
+const { default: worker } = await import("../dist/server/index.js");
+
+const root = resolve(import.meta.dirname, "..");
+const native = await importTs("lib/native-notifications.ts");
+const { REMINDER_ID_START } = await importTs("lib/date-notifications.ts");
+const { parseLoginNext, loginDestination, loginHref } = await importTs("lib/login-next.ts");
+const { resetGoogleJwksCache } = await importTs("lib/google-login.ts");
+
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+const SECRET = "i8-closeout-test-secret-".repeat(4);
+
+async function migratedDb() {
+  const DB = sqliteD1();
+  const files = (await readdir(join(root, "drizzle"))).filter((f) => f.endsWith(".sql")).sort();
+  for (const file of files) DB.exec(await readFile(join(root, "drizzle", file), "utf8"));
+  return DB;
+}
+
+// Compile real Home and AgentConnect components with lightweight hook harness.
+const cache = join(root, "node_modules/.cache");
+await mkdir(cache, { recursive: true });
+const tempDir = await mkdtemp(join(cache, "i8-closeout-"));
+let ui;
+try {
+  const pageSource = await readFile(join(root, "app/page.tsx"), "utf8");
+  await build({
+    stdin: {
+      contents: `
+        ${pageSource}
+        export { default as AgentConnect, makeConnectTokenLabel, formatTokenDate, formatTokenDateTime } from "./agent-settings";
+      `,
+      loader: "tsx",
+      resolveDir: join(root, "app"),
+    },
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    jsx: "automatic",
+    packages: "external",
+    outfile: join(tempDir, "ui.mjs"),
+    plugins: [{
+      name: "i8-hooks",
+      setup(builder) {
+        builder.onResolve({ filter: /^react$/ }, () => ({ path: "hooks", namespace: "hooks" }));
+        builder.onLoad({ filter: /.*/, namespace: "hooks" }, () => ({
+          contents: `
+            export const useState = (...args) => globalThis.__i8Hooks.useState(...args);
+            export const useEffect = (...args) => globalThis.__i8Hooks.useEffect(...args);
+            export const useRef = (...args) => globalThis.__i8Hooks.useRef(...args);
+            export const useId = () => globalThis.__i8Hooks.useId();
+            export const useMemo = (fn) => fn();
+          `,
+        }));
+      },
+    }],
+  });
+  ui = await import(pathToFileURL(join(tempDir, "ui.mjs")).href);
+} finally {
+  await rm(tempDir, { recursive: true, force: true });
+}
+
+function mount(render) {
+  const slots = [];
+  let cursor = 0;
+  let dirty = true;
+  let value;
+  let effects = [];
+  const hooks = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
+      return [slots[i], (next) => {
+        const v = typeof next === "function" ? next(slots[i]) : next;
+        if (!Object.is(v, slots[i])) { slots[i] = v; dirty = true; }
+      }];
+    },
+    useRef(initial) { return hooks.useState(() => ({ current: initial }))[0]; },
+    useId() { return hooks.useState(() => `i8-${cursor}`)[0]; },
+    useEffect(effect, deps) {
+      const i = cursor++;
+      const old = slots[i];
+      if (!old || !deps || deps.some((d, n) => !Object.is(d, old.deps[n]))) {
+        effects.push(() => { old?.cleanup?.(); slots[i] = { deps, cleanup: effect() }; });
+      }
+    },
+  };
+  return {
+    render() {
+      dirty = true;
+      for (let i = 0; dirty && i < 20; i++) {
+        dirty = false;
+        cursor = 0;
+        effects = [];
+        globalThis.__i8Hooks = hooks;
+        value = render();
+        for (const effect of effects) effect();
+      }
+      assert.equal(dirty, false, "effects settle");
+      return value;
+    },
+    dispose() { for (const slot of slots) slot?.cleanup?.(); },
+  };
+}
+
+const nodes = (tree) => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === "object" ? [tree, ...nodes(tree.props?.children)] : [];
+const text = (tree) => Array.isArray(tree) ? tree.map(text).join("") : tree && typeof tree === "object" ? text(tree.props?.children) : tree == null || typeof tree === "boolean" ? "" : String(tree);
+const find = (tree, predicate) => nodes(tree).find(predicate);
+const button = (tree, label) => find(tree, (node) => node.type === "button" && text(node) === label);
+const component = (tree, name) => find(tree, (node) => node.type?.name === name);
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+function setupNativeBrowser(t, hash = "") {
+  const saved = {
+    window: globalThis.window,
+    document: globalThis.document,
+    navigatorDescriptor: Object.getOwnPropertyDescriptor(globalThis, "navigator"),
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+    fetch: fetchDelegate,
+  };
+  const cleanups = [];
+  t.after(() => {
+    cleanups.forEach((fn) => fn());
+    globalThis.window = saved.window;
+    globalThis.document = saved.document;
+    if (saved.navigatorDescriptor) Object.defineProperty(globalThis, "navigator", saved.navigatorDescriptor);
+    globalThis.requestAnimationFrame = saved.requestAnimationFrame;
+    globalThis.cancelAnimationFrame = saved.cancelAnimationFrame;
+    fetchDelegate = saved.fetch;
+  });
+
+  let pending = [{ id: 123 }, { id: REMINDER_ID_START }];
+  const nativeCalls = [];
+  const plugin = {
+    async checkPermissions() { return { display: "granted" }; },
+    async requestPermissions() { return { display: "granted" }; },
+    async getPending() { return { notifications: pending }; },
+    async cancel({ notifications }) {
+      nativeCalls.push("cancel");
+      const ids = notifications.map((n) => n.id);
+      pending = pending.filter((n) => !ids.includes(n.id));
+    },
+    async removeDeliveredNotificationsById() { nativeCalls.push("delivered"); },
+    async schedule({ notifications }) { pending.push(...notifications); },
+  };
+
+  const clipboardCopies = [];
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      clipboard: {
+        async writeText(value) { clipboardCopies.push(value); },
+      },
+    },
+  });
+
+  const entries = [new URL(`https://app.example.test/${hash}`)];
+  let index = 0;
+  let timer = 0;
+  const timers = new Map();
+  const events = new Map();
+  const win = {
+    get location() { return entries[index]; },
+    history: {
+      state: null,
+      scrollRestoration: "auto",
+      replaceState(_, __, next) { entries[index] = new URL(next, entries[index]); },
+      pushState(_, __, next) { entries.splice(index + 1); entries.push(new URL(next, entries[index])); index++; },
+    },
+    scrollY: 0,
+    matchMedia: () => ({ matches: true }),
+    scrollTo() {},
+    addEventListener(type, fn) { if (!events.has(type)) events.set(type, new Set()); events.get(type).add(fn); },
+    removeEventListener(type, fn) { events.get(type)?.delete(fn); },
+    setTimeout(fn) { const id = ++timer; timers.set(id, fn); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { LocalNotifications: plugin } },
+  };
+  globalThis.window = win;
+  globalThis.document = {
+    addEventListener() {},
+    removeEventListener() {},
+    documentElement: { classList: { remove() {} } },
+    getElementById() { return { scrollIntoView() {} }; },
+  };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+
+  return {
+    nativeCalls,
+    clipboardCopies,
+    pending: () => pending,
+    resetReminders() { pending = [{ id: 123 }, { id: REMINDER_ID_START }]; nativeCalls.length = 0; },
+    dispose(fn) { cleanups.push(fn); },
+    timers() { const work = [...timers.values()]; timers.clear(); work.forEach((fn) => fn()); },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// D3: Native reminder cleanup on authenticated-workspace 401/403
+// ---------------------------------------------------------------------------
+
+test("D3: clearDateRemindersOnAuthError clears on 401/403 (coalesced) and ignores non-auth errors", async (t) => {
+  const b = setupNativeBrowser(t);
+  for (const status of [400, 404, 409, 429, 500, 502, 503]) {
+    native.clearDateRemindersOnAuthError(status);
+  }
+  await flush();
+  assert.deepEqual(b.nativeCalls, [], "non-auth statuses must never clear native reminders");
+  assert.equal(b.pending().length, 2);
+
+  // Concurrent 401s coalesce into a single native cancel+delivered cycle.
+  native.clearDateRemindersOnAuthError(401);
+  native.clearDateRemindersOnAuthError(401);
+  native.clearDateRemindersOnAuthError(403);
+  await flush();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"]);
+  assert.deepEqual(b.pending(), [{ id: 123 }]);
+
+  // Subsequent 403 also clears once the prior promise settled.
+  b.resetReminders();
+  native.clearDateRemindersOnAuthError(403);
+  await flush();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"]);
+  assert.deepEqual(b.pending(), [{ id: 123 }]);
+});
+
+test("D3: Home clears native reminders on 401/403 both on boot and when a profile is already on screen, not on 5xx/404/network", async (t) => {
+  const b = setupNativeBrowser(t);
+  const self = { id: "self", displayName: "Alex", isPrimary: true, lifecycleStage: "F1" };
+  const spouse = { id: "spouse", displayName: "Mia", isPrimary: false, lifecycleStage: "H1B" };
+  let mode = "ok";
+
+  fetchDelegate = async (path) => {
+    const url = new URL(path, "https://app.example.test");
+    if (mode === "network") throw new TypeError("Failed to fetch");
+    if (mode === "spouse404" && url.searchParams.get("profileId") === "spouse") {
+      return Response.json({ error: "Profile not found." }, { status: 404 });
+    }
+    if (typeof mode === "number") return Response.json({ error: `HTTP ${mode}` }, { status: mode });
+    const section = url.pathname.split("/").at(-1);
+    if (section === "profile") return Response.json({ profile: self, profiles: [self, spouse] });
+    if (section === "plan") return Response.json({ plan: { items: [], missingFields: [] } });
+    if (section === "documents") return Response.json({ documents: [] });
+    return Response.json({ cases: [] });
+  };
+
+  const home = mount(() => ui.default());
+  b.dispose(() => home.dispose());
+  home.render();
+  b.timers();
+  await flush();
+  let tree = home.render();
+  assert.equal(component(tree, "FamilySwitcher").props.active.id, "self");
+  assert.deepEqual(b.nativeCalls, [], "successful load preserves reminders");
+
+  // Transient 503, 500, target 404, and network errors while profile is on screen must NOT clear reminders.
+  for (const transient of [503, 500, "spouse404", "network"]) {
+    mode = transient;
+    await component(tree, "FamilySwitcher").props.onSelect("spouse");
+    await flush();
+    tree = home.render();
+    assert.deepEqual(b.nativeCalls, [], `${transient} must not clear native reminders`);
+    assert.equal(component(tree, "FamilySwitcher").props.active.id, "self");
+  }
+
+  // Session expiry (401) while profile is already on screen clears reminders and shows sign-in ErrorScreen.
+  mode = 401;
+  await component(tree, "FamilySwitcher").props.onSelect("spouse");
+  await flush();
+  tree = home.render();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 while signed in clears native reminders once");
+  assert.deepEqual(b.pending(), [{ id: 123 }]);
+  const errScreen = component(tree, "ErrorScreen");
+  assert.ok(errScreen, "expired session transitions to ErrorScreen");
+  assert.equal(errScreen.props.signIn, true);
+
+  // Boot/retry 503 does NOT clear reminders and shows non-sign-in ErrorScreen.
+  b.resetReminders();
+  mode = 503;
+  errScreen.props.onRetry();
+  await flush();
+  tree = home.render();
+  assert.deepEqual(b.nativeCalls, [], "503 on retry must not clear native reminders");
+  assert.equal(component(tree, "ErrorScreen").props.signIn, false);
+
+  // Boot/retry 403 clears reminders and shows sign-in ErrorScreen.
+  mode = 403;
+  component(tree, "ErrorScreen").props.onRetry();
+  await flush();
+  tree = home.render();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "403 on retry clears native reminders");
+  assert.equal(component(tree, "ErrorScreen").props.signIn, true);
+});
+
+// ---------------------------------------------------------------------------
+// D5a: Strict next=connect login return across /agents, branded, Google, Access
+// ---------------------------------------------------------------------------
+
+const INVALID_NEXT_VALUES = [
+  "",
+  "CONNECT",
+  " connect",
+  "connect ",
+  "connect/",
+  "/#connect",
+  "#connect",
+  "/settings",
+  "https://evil.example",
+  "//evil.example",
+  "javascript:alert(1)",
+  "%63onnect",
+  "connect%2F..%2Fevil",
+  "connect\r\nX-Injected: 1",
+];
+
+test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded values", () => {
+  assert.equal(parseLoginNext("connect"), "connect");
+  assert.equal(loginDestination("connect"), "/#connect");
+  assert.equal(loginDestination(undefined), "/");
+  assert.equal(loginHref({ next: "connect" }), "/auth/login?next=connect");
+  assert.equal(loginHref({ step: "verify", next: "connect" }), "/auth/login?step=verify&next=connect");
+  assert.equal(loginHref({ error: "google", next: "connect" }), "/auth/login?error=google&next=connect");
+  assert.equal(loginHref({}), "/auth/login");
+
+  for (const bad of INVALID_NEXT_VALUES) {
+    assert.equal(parseLoginNext(bad), undefined, `must reject ${JSON.stringify(bad)}`);
+    assert.equal(loginDestination(parseLoginNext(bad)), "/");
+  }
+});
+
+test("D5a: /agents links to /auth/login?next=connect and includes static /#connect shortcut", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    AGENT_MCP_ENABLED: "true",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const resp = await worker.fetch(new Request("https://app.example.test/agents"), env, ctx);
+  assert.equal(resp.status, 200);
+  const html = await resp.text();
+  assert.match(html, /class="signin" href="\/auth\/login\?next=connect"/);
+  assert.match(html, /class="agent-links"><a href="\/auth\/login\?next=connect">Sign in<\/a>/);
+  assert.match(html, /Already signed in\? <a class="standalone-link" href="\/#connect">Open Connect in Settings<\/a>/);
+});
+
+test("D5a: branded email-code flow preserves next=connect through error/retry pages and redirects to /#connect; rejects invalid next", async (t) => {
+  const sent = [];
+  const previousFetch = fetchDelegate;
+  fetchDelegate = async (input, options) => {
+    if (String(input) === "https://api.resend.com/emails") {
+      const body = JSON.parse(options.body);
+      const match = /\b(\d{6})\b/.exec(body.text);
+      sent.push({ to: body.to[0], code: match[1] });
+      return Response.json({ id: randomUUID() }, { status: 200 });
+    }
+    return previousFetch(input, options);
+  };
+  t.after(() => { fetchDelegate = previousFetch; });
+
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    BRANDED_LOGIN_ALLOWLIST: "connect-user@example.test",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    RESEND_API_KEY: "re_test_key",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, init = {}, e = env) =>
+    worker.fetch(new Request(`https://app.example.test${path}`, init), e, ctx);
+  const postForm = (path, fields, ip = "198.51.100.1", e = env, extraHeaders = {}) =>
+    call(path, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://app.example.test",
+        "cf-connecting-ip": ip,
+        ...extraHeaders,
+      },
+      body: new URLSearchParams(fields).toString(),
+    }, e);
+
+  // 1. GET /auth/login?next=connect carries next in form, links, and Google button.
+  const page1 = await (await call("/auth/login?next=connect")).text();
+  assert.match(page1, /<input type="hidden" name="next" value="connect">/);
+  assert.match(page1, /href="\/auth\/login\?step=verify&next=connect"/);
+  assert.match(page1, /href="\/auth\/google\/start\?next=connect"/);
+
+  // 2. Ordinary error pages on POST /auth/login/code preserve next=connect (400 invalid email, 503 mailer off).
+  const badEmail = await postForm("/auth/login/code", { email: "not-an-email", next: "connect" }, "198.51.100.2");
+  assert.equal(badEmail.status, 400);
+  assert.match(await badEmail.text(), /<input type="hidden" name="next" value="connect">/);
+
+  const mailerOff = await postForm("/auth/login/code", { email: "connect-user@example.test", next: "connect" }, "198.51.100.3", { ...env, RESEND_API_KEY: undefined });
+  assert.equal(mailerOff.status, 503);
+  assert.match(await mailerOff.text(), /<input type="hidden" name="next" value="connect">/);
+
+  // 3. Cross-site 403 does NOT echo or carry next.
+  const cross = await postForm("/auth/login/code", { email: "connect-user@example.test", next: "connect" }, "198.51.100.4", env, { origin: "https://evil.example" });
+  assert.equal(cross.status, 403);
+  assert.doesNotMatch(await cross.text(), /name="next"/);
+
+  // 4. Successful code request renders verify step with next preserved on verify form, Resend form, and links.
+  const step2Resp = await postForm("/auth/login/code", { email: "connect-user@example.test", next: "connect" }, "198.51.100.5");
+  assert.equal(step2Resp.status, 200);
+  const step2Html = await step2Resp.text();
+  assert.equal((step2Html.match(/<input type="hidden" name="next" value="connect">/g) ?? []).length, 2, "verify form + resend form both carry next=connect");
+  assert.match(step2Html, /href="\/auth\/login\?next=connect">Use a different email<\/a>/);
+  assert.match(step2Html, /href="\/auth\/google\/start\?next=connect"/);
+
+  // 5. Wrong code (401 retry page) preserves next=connect.
+  const issued = sent.at(-1);
+  assert.ok(issued);
+  const wrongCode = issued.code === "000000" ? "111111" : "000000";
+  const retryResp = await postForm("/auth/login/verify", { email: "connect-user@example.test", code: wrongCode, next: "connect" }, "198.51.100.5");
+  assert.equal(retryResp.status, 401);
+  const retryHtml = await retryResp.text();
+  assert.equal((retryHtml.match(/<input type="hidden" name="next" value="connect">/g) ?? []).length, 2);
+
+  // 6. Valid code with next=connect redirects 303 to /#connect.
+  const okResp = await postForm("/auth/login/verify", { email: "connect-user@example.test", code: issued.code, next: "connect" }, "198.51.100.5");
+  assert.equal(okResp.status, 303);
+  assert.equal(okResp.headers.get("location"), "/#connect");
+  assert.ok(okResp.headers.getSetCookie().some((c) => c.startsWith("immigrant_session=")));
+
+  // 7. Negative tests: invalid/external/encoded next values are dropped and redirect strictly to "/".
+  for (const bad of INVALID_NEXT_VALUES) {
+    const loginHtml = await (await call(`/auth/login?next=${encodeURIComponent(bad)}`)).text();
+    assert.doesNotMatch(loginHtml, /name="next"/, `GET /auth/login must ignore next=${JSON.stringify(bad)}`);
+    assert.doesNotMatch(loginHtml, /next=/, `GET /auth/login must not echo next=${JSON.stringify(bad)}`);
+  }
+
+  // Request a fresh code with an invalid next and verify with an external URL next -> strictly Location: /.
+  await postForm("/auth/login/code", { email: "connect-user@example.test", next: "https://evil.example" }, "198.51.100.6");
+  const secondCode = sent.at(-1).code;
+  const fallbackResp = await postForm("/auth/login/verify", { email: "connect-user@example.test", code: secondCode, next: "//evil.example" }, "198.51.100.6");
+  assert.equal(fallbackResp.status, 303);
+  assert.equal(fallbackResp.headers.get("location"), "/");
+});
+
+test("D5a: Google OAuth carries strict next=connect inside HMAC cookie without weakening state/cookie checks", async (t) => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const kid = "i8-google-kid";
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" };
+  let nextIdToken = null;
+  const signIdToken = (claims) => {
+    const now = Math.floor(Date.now() / 1000);
+    const enc = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+    const unsigned = `${enc({ alg: "RS256", kid, typ: "JWT" })}.${enc({
+      iss: "https://accounts.google.com",
+      aud: "cid",
+      sub: "sub-1",
+      iat: now - 10,
+      exp: now + 3600,
+      email: "google-user@example.test",
+      email_verified: true,
+      ...claims,
+    })}`;
+    return `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
+  };
+
+  const previousFetch = fetchDelegate;
+  fetchDelegate = async (input) => {
+    const url = String(input);
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ id_token: nextIdToken, token_type: "Bearer", expires_in: 3600 });
+    }
+    if (url === "https://www.googleapis.com/oauth2/v3/certs") {
+      return Response.json({ keys: [jwk] }, { headers: { "cache-control": "no-store" } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  t.after(() => { fetchDelegate = previousFetch; resetGoogleJwksCache(); });
+
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    BRANDED_LOGIN_ALLOWLIST: "google-user@example.test",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, headers = {}) => worker.fetch(new Request(`https://app.example.test${path}`, { headers }), env, ctx);
+
+  // 1. Valid next=connect -> bound in HMAC cookie, never sent to Google, redirects to /#connect.
+  const start = await call("/auth/google/start?next=connect");
+  assert.equal(start.status, 303);
+  const authUrl = new URL(start.headers.get("location"));
+  assert.equal(authUrl.searchParams.get("next"), null, "next must not be leaked to Google");
+  assert.equal(authUrl.searchParams.get("redirect_uri"), "https://app.example.test/auth/google/callback");
+  const oauthCookie = start.headers.getSetCookie().find((c) => c.startsWith("immigrant_google_oauth=")).split(";")[0];
+
+  nextIdToken = signIdToken({ nonce: authUrl.searchParams.get("nonce") });
+  const ok = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(authUrl.searchParams.get("state"))}`, { cookie: oauthCookie });
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get("location"), "/#connect");
+  assert.ok(ok.headers.getSetCookie().some((c) => c.startsWith("immigrant_session=")));
+
+  // 2. Ineligible failure AFTER verified state+cookie preserves next=connect for retry.
+  const start2 = await call("/auth/google/start?next=connect");
+  const authUrl2 = new URL(start2.headers.get("location"));
+  const oauthCookie2 = start2.headers.getSetCookie().find((c) => c.startsWith("immigrant_google_oauth=")).split(";")[0];
+  nextIdToken = signIdToken({ nonce: authUrl2.searchParams.get("nonce"), email: "ineligible@example.test" });
+  const denied = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(authUrl2.searchParams.get("state"))}`, { cookie: oauthCookie2 });
+  assert.equal(denied.status, 303);
+  assert.equal(denied.headers.get("location"), "/auth/login?error=google&next=connect");
+
+  // 3. State mismatch does NOT carry next (untrusted callback).
+  const mismatch = await call(`/auth/google/callback?code=ok&state=wrong-state`, { cookie: oauthCookie2 });
+  assert.equal(mismatch.status, 303);
+  assert.equal(mismatch.headers.get("location"), "/auth/login?error=google");
+
+  // 4. Even a validly-signed cookie with an arbitrary next value is rejected as invalid_cookie.
+  const forgedPayload = Buffer.from(JSON.stringify({
+    state: "a".repeat(40),
+    code_verifier: "b".repeat(50),
+    nonce: "c".repeat(32),
+    exp: Math.floor(Date.now() / 1000) + 300,
+    next: "https://evil.example",
+  })).toString("base64url");
+  const forgedSig = createHmac("sha256", SECRET).update(`google-oauth:v1:${forgedPayload}`).digest("base64url");
+  const forged = await call(`/auth/google/callback?code=ok&state=${"a".repeat(40)}`, {
+    cookie: `immigrant_google_oauth=${forgedPayload}.${forgedSig}`,
+  });
+  assert.equal(forged.status, 303);
+  assert.equal(forged.headers.get("location"), "/auth/login?error=google");
+
+  // 5. Invalid next query on /auth/google/start is ignored and redirects to "/".
+  for (const bad of ["https://evil.example", "//evil.example", "%63onnect"]) {
+    const s = await call(`/auth/google/start?next=${encodeURIComponent(bad)}`);
+    const u = new URL(s.headers.get("location"));
+    const c = s.headers.getSetCookie().find((x) => x.startsWith("immigrant_google_oauth=")).split(";")[0];
+    nextIdToken = signIdToken({ nonce: u.searchParams.get("nonce") });
+    const done = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(u.searchParams.get("state"))}`, { cookie: c });
+    assert.equal(done.status, 303);
+    assert.equal(done.headers.get("location"), "/");
+  }
+});
+
+test("D5a: Access flow carries strict next=connect safely; dispatch mode remains unchanged", async (t) => {
+  const access = accessFixture(t);
+  const DB = await migratedDb();
+  const env = {
+    ...access.env,
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, headers = {}, e = env) => worker.fetch(new Request(`https://app.example.test${path}`, { headers }), e, ctx);
+
+  // /auth/login forwards strict next=connect to /auth/access?next=connect, drops invalid values.
+  const loginConnect = await call("/auth/login?next=connect");
+  assert.equal(loginConnect.status, 303);
+  assert.equal(loginConnect.headers.get("location"), "/auth/access?next=connect");
+  for (const bad of INVALID_NEXT_VALUES) {
+    const r = await call(`/auth/login?next=${encodeURIComponent(bad)}`);
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get("location"), "/auth/access");
+  }
+
+  // Unauthenticated /auth/access?next=connect still fails closed with 401.
+  assert.equal((await call("/auth/access?next=connect")).status, 401);
+
+  // Authenticated /auth/access?next=connect redirects to /#connect; invalid next redirects to "/".
+  const okConnect = await call("/auth/access?next=connect", { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  assert.equal(okConnect.status, 303);
+  assert.equal(okConnect.headers.get("location"), "/#connect");
+  assert.ok(okConnect.headers.getSetCookie().some((c) => c.startsWith("immigrant_session=")));
+
+  for (const bad of ["https://evil.example", "//evil.example", "/#connect", "%63onnect"]) {
+    const r = await call(`/auth/access?next=${encodeURIComponent(bad)}`, { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get("location"), "/");
+  }
+
+  // Dispatch mode keeps /signin-with-chatgpt?return_to=%2F unchanged.
+  const dispatchResp = await call("/auth/login?next=connect", {}, { ...env, AUTH_MODE: "dispatch" });
+  assert.equal(dispatchResp.status, 303);
+  assert.equal(dispatchResp.headers.get("location"), "/signin-with-chatgpt?return_to=%2F");
+});
+
+// ---------------------------------------------------------------------------
+// D5c: AgentConnect same-name token pileup prevention, labels, refresh, time
+// ---------------------------------------------------------------------------
+
+test("D5c: makeConnectTokenLabel includes time, stays <=80 chars, and disambiguates same-minute duplicates", () => {
+  const t1 = new Date("2026-12-13T16:35:00Z");
+  const t2 = new Date("2026-12-13T16:36:00Z");
+  const l1 = ui.makeConnectTokenLabel([], t1);
+  const l2 = ui.makeConnectTokenLabel([l1], t1);
+  const l3 = ui.makeConnectTokenLabel([l1, l2], t1);
+  const l4 = ui.makeConnectTokenLabel([l1, l2, l3], t2);
+
+  assert.match(l1, /^One-click connect · .*\d{1,2}:\d{2}/);
+  assert.ok(l1.length <= 80);
+  assert.equal(l2, `${l1} (2)`);
+  assert.equal(l3, `${l1} (3)`);
+  assert.notEqual(l4, l1);
+  assert.doesNotMatch(l4, /\(2\)$/);
+});
+
+test("D5c: AgentConnect avoids accidental duplicate minting, supports scope change & explicit new prompt, refreshes lastUsedAt with time, and clears reminders on 401", async (t) => {
+  const b = setupNativeBrowser(t);
+  let seq = 0;
+  let serverTokens = [];
+  let postBodies = [];
+  let nextStatus = 200;
+
+  fetchDelegate = async (input, init = {}) => {
+    const url = new URL(String(input), "https://app.example.test");
+    const method = (init.method ?? "GET").toUpperCase();
+    if (nextStatus !== 200) {
+      return Response.json({ error: `Synthetic ${nextStatus}` }, { status: nextStatus });
+    }
+    if (method === "GET") {
+      return Response.json({ tokens: serverTokens });
+    }
+    if (method === "POST") {
+      const body = JSON.parse(init.body);
+      postBodies.push(body);
+      seq++;
+      const createdAt = new Date(Date.UTC(2026, 11, 13, 16, 30 + seq, 0)).toISOString();
+      const expiresAt = new Date(Date.UTC(2027, 2, 13, 16, 30 + seq, 0)).toISOString();
+      const agentToken = {
+        id: `tok-${seq}`,
+        label: body.label,
+        scopes: body.scopes,
+        createdAt,
+        expiresAt,
+        lastUsedAt: null,
+        revokedAt: null,
+      };
+      serverTokens = [agentToken, ...serverTokens];
+      return Response.json({ token: `ios_${String(seq).padStart(64, "a")}`, agentToken }, { status: 201 });
+    }
+    if (method === "DELETE") {
+      const id = url.searchParams.get("id");
+      serverTokens = serverTokens.map((tok) => tok.id === id ? { ...tok, revokedAt: new Date().toISOString() } : tok);
+      return Response.json({ ok: true });
+    }
+    throw new Error(`Unexpected ${method}`);
+  };
+
+  const view = mount(() => ui.AgentConnect());
+  b.dispose(() => view.dispose());
+  view.render();
+  await flush();
+  let tree = view.render();
+
+  // Initial state: warnings intact, button is "Copy connect prompt".
+  assert.match(text(tree), /treat it like a password/i);
+  assert.match(text(tree), /do not share it publicly/i);
+  assert.ok(button(tree, "Copy connect prompt"));
+  assert.equal(button(tree, "Create new connect prompt"), undefined);
+
+  // 1. First click mints one read token with a timestamped label.
+  await button(tree, "Copy connect prompt").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(postBodies.length, 1);
+  assert.equal(postBodies[0].scopes, "read");
+  assert.match(postBodies[0].label, /^One-click connect · .*\d{1,2}:\d{2}/);
+  assert.equal(b.clipboardCopies.length, 1);
+  assert.ok(button(tree, "Copy connect prompt again"));
+  assert.ok(button(tree, "Create new connect prompt"));
+  assert.match(text(tree), /treat it like a password/i);
+
+  // 2. Repeated click on primary button copies again WITHOUT minting a duplicate token.
+  await button(tree, "Copy connect prompt again").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(postBodies.length, 1, "repeated click must not mint a duplicate token");
+  assert.equal(b.clipboardCopies.length, 2);
+  assert.equal(b.clipboardCopies[1], b.clipboardCopies[0]);
+
+  // 3. Explicit "Create new connect prompt" mints a distinct second token without revoking the first.
+  await button(tree, "Create new connect prompt").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(postBodies.length, 2);
+  assert.notEqual(postBodies[1].label, postBodies[0].label, "second same-minute token gets a distinct label");
+  assert.equal(serverTokens.filter((tok) => !tok.revokedAt).length, 2, "previous token is never revoked automatically");
+
+  // 4. Switching scope to Read + write hides old read prompt and allows minting a write token.
+  const writeRadio = find(tree, (n) => n.type === "input" && n.props?.name === "connect-scopes" && n.props?.value === "write");
+  writeRadio.props.onChange();
+  tree = view.render();
+  assert.ok(button(tree, "Copy connect prompt"), "scope switch restores Copy connect prompt");
+  assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "old read-scope prompt is hidden when write is selected");
+
+  await button(tree, "Copy connect prompt").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(postBodies.length, 3);
+  assert.equal(postBodies[2].scopes, "write");
+  assert.equal(serverTokens.filter((tok) => !tok.revokedAt).length, 3);
+
+  // 5. Refresh list picks up new lastUsedAt from server and displays date + time.
+  const usedAt = "2026-12-13T18:45:00.000Z";
+  serverTokens = serverTokens.map((tok) => tok.id === "tok-3" ? { ...tok, lastUsedAt: usedAt } : tok);
+  await button(tree, "Refresh list").props.onClick();
+  await flush();
+  tree = view.render();
+  const formattedUsed = ui.formatTokenDateTime(usedAt);
+  assert.match(formattedUsed, /\d{1,2}:\d{2}/, "lastUsedAt format includes time");
+  assert.ok(text(tree).includes(`Last used: ${formattedUsed}`), "refreshed token list displays last-used time");
+
+  // 6. Revoking the active session token clears its connect prompt box.
+  const revokeBtn = find(tree, (n) => n.type === "button" && text(n).startsWith("Revoke") && text(n).includes(postBodies[2].label));
+  assert.ok(revokeBtn);
+  await revokeBtn.props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "revoking active token clears prompt textarea");
+  assert.ok(button(tree, "Copy connect prompt"));
+
+  // 7. Refreshing after 503 preserves native reminders; 401 clears native reminders (D3).
+  nextStatus = 503;
+  await button(tree, "Refresh list").props.onClick();
+  await flush();
+  assert.deepEqual(b.nativeCalls, [], "503 on token refresh must not clear native reminders");
+
+  nextStatus = 401;
+  await button(tree, "Refresh list").props.onClick();
+  await flush();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 on token refresh clears native reminders");
+});

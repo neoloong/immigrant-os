@@ -22,7 +22,7 @@ function component({ status = 200, ok = true, cleanupFails = false, networkFails
       if (name === "../lib/account-data") return { ACCOUNT_DELETION_SCOPE: [], ACCOUNT_DELETION_BOUNDARIES: "Synthetic test" };
       return require(name);
     },
-    async fetch() { calls.push("server"); if (networkFails) throw Error("synthetic offline"); return { ok: status < 400, async json() { calls.push("confirmed"); return { ok, error: "Synthetic failure", message: "Synthetic code sent" }; } }; },
+    async fetch() { calls.push("server"); if (networkFails) throw Error("synthetic offline"); return { ok: status < 400, status, async json() { calls.push("confirmed"); return { ok, error: "Synthetic failure", message: "Synthetic code sent" }; } }; },
     window: { location: { replace(path) { calls.push("redirect"); redirects.push(path); } } },
   });
   const tree = exports.default();
@@ -52,6 +52,12 @@ test("deletion UI: cleanup failure after success retains device-reminder guidanc
 });
 test("deletion UI: requesting a code does not clear reminders", async () => {
   const c = component(); await c.submit(true); assert.deepEqual(c.calls, ["server", "confirmed"]); assert.deepEqual(c.redirects, []);
+});
+for (const status of [401, 403]) test(`deletion UI: expired session (${status}) clears device reminders without redirecting`, async () => {
+  const c = component({ status, ok: false }); await c.submit();
+  assert.ok(c.calls.includes("clear"), `expected clear on ${status}`);
+  assert.deepEqual(c.redirects, []);
+  assert.equal(c.states[6], false);
 });
 
 test("Android app explicitly removes the notification plugin's exact-alarm permission", async () => {
