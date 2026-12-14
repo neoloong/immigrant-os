@@ -47,9 +47,17 @@ next-env.d.ts
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.pepk
+*.bks
 *.mobileprovision
+google-services.json
 /android/local.properties
 /android/.gradle/
 /android/**/build/
 /ios/**/DerivedData/
 /ios/**/xcuserdata/
+
+# Local signing properties (never commit secrets)
+key.properties
+keystore.properties

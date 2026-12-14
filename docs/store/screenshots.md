@@ -1,6 +1,6 @@
 # Synthetic screenshot preparation — December 12, 2026
 
-No screenshots were captured in this session. A local Chrome `--headless=new --dump-dom about:blank` probe with an isolated `/tmp` profile aborted with exit **134**, before rendering and without diagnostic text. No production login or image fabrication was used. There are no PNG paths or dimensions to report as completed captures.
+No screenshots were captured in the earlier app-launch session or this Android preparation. A local Chrome `--headless=new --dump-dom about:blank` probe with an isolated `/tmp` profile aborted with exit **134**, before rendering and without diagnostic text. No production login or image fabrication was used. There are no PNG paths or dimensions to report as completed captures.
 
 ## Required sizes and operator device decision
 
@@ -8,7 +8,7 @@ No screenshots were captured in this session. A local Chrome `--headless=new --d
 - If retaining iPad: **2064 × 2752 px** or **2048 × 2732 px** portrait for the 13-inch slot; landscape reverses those dimensions.
 - Use PNG/JPEG without alpha, actual app screens, and no private data. Verify the target slot again at submission. [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)
 - Current iOS target is `TARGETED_DEVICE_FAMILY = "1,2"`. **Operator decision:** keep iPad and test/capture its layout, or approve dropping iPad support in a later native configuration change. This task did not change supported devices.
-- Play needs a **512 × 512 px** high-resolution icon and **1024 × 500 px** feature graphic. Prepare artwork from the approved identity; no generated/store-uploaded assets in this round. [Google preview assets](https://support.google.com/googleplay/android-developer/answer/9866151)
+- Play needs a **512 × 512 px** high-resolution icon and **1024 × 500 px** feature graphic. Prepare artwork from the approved identity; the Android preparation now supplies both in `assets/`, derived from `public/favicon.svg`; no store upload occurred. [Google preview assets](https://support.google.com/googleplay/android-developer/answer/9866151)
 
 ## Reproducible synthetic-data script
 
@@ -33,3 +33,13 @@ Use the actual `buildPlan` with those records and the real UI. Existing `tests/u
 | `outputs/store/iphone-reminders-1206x2622.png` | New native shell Settings | Genuine plugin and opt-in state, not a mocked bridge or old TestFlight build |
 
 There is no demo shot because no public demo was built. Repeat the core shots on iPad if support is retained. Capture the actual new shell after device acceptance, then inspect exact pixel dimensions, safe areas, legibility, cropping, keyboard state and lack of real data. Keep preview artifacts distinct from final store assets; no fake OS notification UI or simulator screenshots passed off as physical-device evidence.
+
+## Android phone capture checklist — current preparation
+
+Supply 2–8 genuine phone screenshots, PNG or JPEG, at most 8 MB each, each side 320–3840 px. Use 9:16 portrait (recommended capture target 1080×1920) or 16:9 landscape. Verify the actual slot at submission. [Google preview requirements](https://support.google.com/googleplay/android-developer/answer/9866151), checked December 12, 2026 Pacific.
+
+Capture Home, Plan with source/limitations visible, Cases with manual provenance, Documents with a labeled synthetic file, and Settings/reminders/deletion (up to eight). Use the newly built shell and an isolated synthetic account/harness; the fixture alone is not a signed-in UI or a working demo. Check safe areas, font scaling, keyboard/cropping and absence of codes/tokens/emails/real documents. No fabricated UI, notification composites or legal outcome claims.
+
+No Android UI captures were produced. The release bundle is unsigned and cannot be directly installed as an APK; no signing keys were accessed/generated. Although an AVD exists, an isolated signed synthetic capture path is not established. A production login is outside this task. Emulator smoke launch was optional and skipped; no device acceptance claimed.
+
+The icon is 512×512 RGBA PNG; the feature graphic is 1024×500 RGB PNG, with existing blue logo shapes and background `#f8f9f6`. Source: approved `public/favicon.svg`, also used by `scripts/mobile-assets.mjs` for native assets. Reproduce with `node scripts/store-android-assets.mjs` after `npm ci` (uses existing transitive sharp dependency). Feature graphic text: “Immigrant OS” / “Dates. Documents. Your records.” It contains no UI. Both artwork files were visually inspected; dimensions were verified with sharp metadata. These are artwork, not screenshots.

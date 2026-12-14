@@ -1,0 +1,26 @@
+# Closed-test plan — no invitations sent
+
+For a new personal account, Google's current rule is at least 12 testers opted into closed testing continuously for 14 days before applying for production access. Internal testing does not count. The production-access application asks about recruitment/engagement, feedback, app audience/value and readiness/changes; weak engagement can require more testing. This is an application threshold, not publication approval. [Official rule](https://support.google.com/googleplay/android-developer/answer/14151465), rechecked December 12, 2026 Pacific; recheck at submission.
+
+## Sequence and timeline
+
+1. First complete reviewer access, signing custody, privacy/beacon audit, real device checks and synthetic screenshots. Operator separately authorizes console creation and upload.
+2. Run internal testing with a few consenting trusted people to find installation, login, navigation, upload/delete and reminder failures. This period contributes zero days to the required closed test.
+3. With operator authorization, recruit a buffer of 16–20 genuine willing testers. Sources only: the operator's own consenting acquaintances; students or job-seekers interested in organizing records; immigration-community or campus groups where the operator approves a low-key post and the group permits it. No private-list mining, broad advertising, paid/fake testers, review swaps or rewards tied to ratings.
+4. Explain scope and privacy before collecting a tester's chosen Google-account email for an allowlist, or arranging a consent-based group. Keep the roster outside Git. Explain removal/withdrawal and who can see group membership. The operator adds consenting accounts, supplies the official opt-in link privately, and verifies each person opts in using the eligible account and installs through Play.
+5. Define T0 as when at least 12 actual testers have opted in. Earliest application is T0 + 14 full continuous days, with at least 12 qualifying testers still opted in. Example only: December 15 at 10:00 Pacific → December 29 at 10:00 Pacific; verify console eligibility before applying. There is no scheduled start. A replacement's clock starts at their own opt-in; 12 invitations or 12 downloads alone do not qualify. Buffer testers must also accrue time.
+6. Apply only after the eligibility display and actual readiness agree. Allow additional time for review, fixes or continued testing; no guaranteed production date.
+
+## Consent and useful work
+
+Participation is voluntary and can stop anytime. Explain that this is a sensitive cloud record organizer, not legal guidance or a government service. Use only fictional names, dates, receipts and clearly labeled synthetic files; never real passports, immigration notices, family records or other people's data. Never query synthetic receipts against official systems. Do not submit screenshots containing email codes, tokens or personal records. Own sign-in email is still processed by the service and mail provider; show the privacy/deletion pages before opt-in.
+
+Ask testers to install and sign in, create/reopen a fictional profile, switch family profiles, edit dates, inspect official-source links, manually save a case/status, upload/download/delete a synthetic file, export a calendar snapshot and try opt-in reminders with permission allowed/denied. Test Android Back, rotation, offline/reconnect and font scaling. Reminders are inexact snapshots, not deadline guarantees. After covering other flows, test account deletion using a fresh code; explain that Play opt-in and app-account deletion are separate. Do not ask testers to connect a real AI account or create secrets for this test.
+
+Offer short check-ins around days 1, 4, 8 and 14, with no demand for daily artificial activity. Collect device/OS/build version, task, expected/actual behavior and redacted evidence through an operator-approved private channel. Triage security/data-loss bugs first; pause affected testing until fixed. Record fixes, build versions and retests, along with honest engagement summaries and consent withdrawals. Keep emails and raw sensitive feedback out of repository reports; use aggregate evidence for the production application.
+
+## Production-access evidence and risks
+
+Prepare factual notes about how testers were recruited, which features they used, how feedback was collected, what changed, unresolved issues, intended audience/value and why the release is ready. Never invent activity or feedback. The dispatcher reports zero external real users and $0 revenue; no production data was inspected here. Genuine consenting testers and sustained useful engagement are the main bottleneck, not elapsed time alone. If recruitment is insufficient, remain in internal testing, improve the app/reviewer path and defer production. Do not change account type or buy accounts to evade testing.
+
+Phone verification was reportedly completed manually by the operator; no console recheck occurred here. An unlocked Create app button is not app approval. Google retains discretion on testing quality, privacy declarations, reviewer access and remote-shell functionality. No person was contacted, no roster collected, no console action or release performed.
