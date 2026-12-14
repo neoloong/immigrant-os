@@ -6,7 +6,7 @@ import { scrollBehavior, scrollToConnect } from "./ui-interactions";
 
 export function useViewRouter(ready: boolean, profileId: string | undefined) {
   const [view, setView] = useState<View>(() => typeof window === "undefined" ? "home" : parseRoute(window.location.hash).view);
-  const [navigation, setNavigation] = useState<NavigateOptions>({});
+  const [navigation, setNavigation] = useState<NavigateOptions>(() => typeof window !== "undefined" && parseRoute(window.location.hash).connect ? { connect: true } : {});
   const [familyReturn, setFamilyReturn] = useState<View>("home");
   const current = useRef({ view, profileId });
   const positions = useRef(new Map<string, number>());

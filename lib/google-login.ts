@@ -7,7 +7,7 @@ import {
   timingSafeEqual,
 } from "./auth";
 import { isEmailEligible, normalizeEmail, type BrandedLoginEnv } from "./branded-login";
-import { loginDestination, loginHref, parseLoginNext, type LoginNext } from "./login-next";
+import { loginDestination, loginHref, parseLoginNext, parseLoginNextParam, type LoginNext } from "./login-next";
 import { GOOGLE_LOGIN_ERROR_CODE } from "./public-pages";
 
 export const GOOGLE_START_PATH = "/auth/google/start";
@@ -439,7 +439,7 @@ export async function handleGoogleStart(
   }
 
   const requestUrl = new URL(request.url);
-  const next = parseLoginNext(requestUrl.searchParams.get("next"));
+  const next = parseLoginNextParam(requestUrl.searchParams);
   const state = randomBase64Url(32);
   const codeVerifier = randomBase64Url(48);
   const codeChallenge = await computeCodeChallenge(codeVerifier);

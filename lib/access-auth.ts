@@ -9,7 +9,7 @@ import {
   type GoogleLoginEnv,
 } from "./google-login";
 import { landingPageForRequest, landingPageResponse } from "./public-pages";
-import { loginDestination, parseLoginNext } from "./login-next";
+import { loginDestination, parseLoginNextParam } from "./login-next";
 
 const PRIVATE_HEADERS = { "cache-control": "private, no-store" };
 
@@ -39,7 +39,7 @@ export async function handleAccessAuth(request: Request, env: AccessEnv & Brande
       if (!auth.sessionSecret) return error("Sign-in is not configured.", 503);
       return handleBrandedLoginPage(request);
     }
-    const next = parseLoginNext(url.searchParams.get("next"));
+    const next = parseLoginNextParam(url.searchParams);
     const accessTarget = next === "connect" ? "/auth/access?next=connect" : "/auth/access";
     return redirect(auth.authMode === "session" ? accessTarget : "/signin-with-chatgpt?return_to=%2F");
   }
@@ -123,7 +123,7 @@ export async function handleAccessAuth(request: Request, env: AccessEnv & Brande
     if (previous) await revokeSession(previous);
     const session = await issueSession(email);
     if (!session) return error("Session signing is not configured.", 503);
-    const next = parseLoginNext(url.searchParams.get("next"));
+    const next = parseLoginNextParam(url.searchParams);
     return redirect(loginDestination(next), `${session.cookieName}=${session.cookieValue}; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=${session.expiresAt.toUTCString()}`);
   }
 

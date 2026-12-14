@@ -11,18 +11,36 @@ const source = await readFile(new URL("../app/account-settings.tsx", import.meta
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } });
 const nodes = (node) => !node || typeof node !== "object" ? [] : [node, ...React.Children.toArray(node.props?.children).flatMap(nodes)];
 
-function component({ status = 200, ok = true, cleanupFails = false, networkFails = false } = {}) {
+function component({ status = 200, ok = true, cleanupFails = false, networkFails = false, nonJson = false } = {}) {
   const calls = [], redirects = [], states = [true, true, "654321", "DELETE", false, "", false]; let cursor = 0;
   const exports = {};
   vm.runInNewContext(outputText, {
     exports,
     require(name) {
       if (name === "react") return { useState() { const index = cursor++; return [states[index], (next) => { states[index] = next; }]; } };
-      if (name === "../lib/native-notifications") return { async clearDateReminders() { calls.push("clear"); if (cleanupFails) throw Error("synthetic device failure"); } };
+      if (name === "../lib/native-notifications") {
+        const clearDateReminders = async () => { calls.push("clear"); if (cleanupFails) throw Error("synthetic device failure"); };
+        return {
+          clearDateReminders,
+          clearDateRemindersOnAuthError(code) { if (code === 401) void clearDateReminders().catch(() => undefined); },
+        };
+      }
       if (name === "../lib/account-data") return { ACCOUNT_DELETION_SCOPE: [], ACCOUNT_DELETION_BOUNDARIES: "Synthetic test" };
       return require(name);
     },
-    async fetch() { calls.push("server"); if (networkFails) throw Error("synthetic offline"); return { ok: status < 400, status, async json() { calls.push("confirmed"); return { ok, error: "Synthetic failure", message: "Synthetic code sent" }; } }; },
+    async fetch() {
+      calls.push("server");
+      if (networkFails) throw Error("synthetic offline");
+      return {
+        ok: status < 400,
+        status,
+        async json() {
+          if (nonJson) throw new SyntaxError("Unexpected token < in JSON");
+          calls.push("confirmed");
+          return { ok, error: "Synthetic failure", message: "Synthetic code sent" };
+        },
+      };
+    },
     window: { location: { replace(path) { calls.push("redirect"); redirects.push(path); } } },
   });
   const tree = exports.default();
@@ -33,7 +51,7 @@ function component({ status = 200, ok = true, cleanupFails = false, networkFails
   } };
 }
 
-for (const status of [400, 409, 503]) test(`deletion UI: server ${status} preserves device reminders`, async () => {
+for (const status of [400, 403, 409, 503]) test(`deletion UI: server ${status} preserves device reminders`, async () => {
   const c = component({ status, ok: false }); await c.submit();
   assert.deepEqual(c.calls, ["server", "confirmed"]); assert.deepEqual(c.redirects, []); assert.equal(c.states[6], false);
 });
@@ -53,11 +71,28 @@ test("deletion UI: cleanup failure after success retains device-reminder guidanc
 test("deletion UI: requesting a code does not clear reminders", async () => {
   const c = component(); await c.submit(true); assert.deepEqual(c.calls, ["server", "confirmed"]); assert.deepEqual(c.redirects, []);
 });
-for (const status of [401, 403]) test(`deletion UI: expired session (${status}) clears device reminders without redirecting`, async () => {
-  const c = component({ status, ok: false }); await c.submit();
-  assert.ok(c.calls.includes("clear"), `expected clear on ${status}`);
+test("deletion UI: expired session (401) clears device reminders without redirecting", async () => {
+  const c = component({ status: 401, ok: false }); await c.submit();
+  assert.ok(c.calls.includes("clear"), "expected clear on 401");
   assert.deepEqual(c.redirects, []);
   assert.equal(c.states[6], false);
+});
+test("deletion UI: non-JSON responses do not throw raw parse errors; 401 clears reminders while 403/503/200 preserve them", async () => {
+  const expired = component({ status: 401, ok: false, nonJson: true });
+  await expired.submit();
+  assert.ok(expired.calls.includes("clear"), "non-JSON 401 must still clear reminders");
+  assert.equal(expired.states[5], "Deletion did not finish. Please try again.");
+  assert.deepEqual(expired.redirects, []);
+  assert.equal(expired.states[6], false);
+
+  for (const status of [200, 403, 503]) {
+    const other = component({ status, ok: false, nonJson: true });
+    await other.submit();
+    assert.ok(!other.calls.includes("clear"), `non-JSON ${status} must preserve reminders`);
+    assert.equal(other.states[5], "Deletion did not finish. Please try again.");
+    assert.deepEqual(other.redirects, []);
+    assert.equal(other.states[6], false);
+  }
 });
 
 test("Android app explicitly removes the notification plugin's exact-alarm permission", async () => {

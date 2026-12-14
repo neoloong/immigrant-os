@@ -27,7 +27,7 @@ export async function clearDateReminders(): Promise<void> {
 }
 let pendingAuthClear: Promise<void> | null = null;
 export function clearDateRemindersOnAuthError(status: number): void {
-  if (status !== 401 && status !== 403) return;
+  if (status !== 401) return;
   if (pendingAuthClear) return;
   pendingAuthClear = clearDateReminders().catch(() => undefined).finally(() => { pendingAuthClear = null; });
 }

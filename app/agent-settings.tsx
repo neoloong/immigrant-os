@@ -106,13 +106,25 @@ export default function AgentConnect() {
     try {
       const data = await tokensApi();
       const loaded: Token[] = data.tokens;
+      const refreshedAt = Date.now();
+      const isInactive = (token?: Token) => !token || Boolean(token.revokedAt) || new Date(token.expiresAt).getTime() <= refreshedAt;
       setTokens(loaded);
-      setNow(Date.now());
+      setNow(refreshedAt);
       setReady(true);
-      if (connectSession) {
-        const current = loaded.find((token) => token.id === connectSession.tokenId);
-        if (!current || current.revokedAt) setConnectSession(null);
+      let cleared = false;
+      if (connectSession && isInactive(loaded.find((token) => token.id === connectSession.tokenId))) {
+        setConnectSession(null);
+        cleared = true;
       }
+      if (secret && isInactive(loaded.find((token) => token.id === secret.id))) {
+        setSecret(null);
+        cleared = true;
+      }
+      setMessage(
+        cleared
+          ? "Token list refreshed. Cleared an inactive token from this page."
+          : "Token list refreshed.",
+      );
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to refresh tokens."); }
     finally { setRefreshing(false); }
   }
@@ -150,8 +162,8 @@ export default function AgentConnect() {
         <label><input type="radio" name="connect-scopes" value="write" checked={connectScopes === "write"} onChange={() => setConnectScopes("write")} /><span><b>Read + write</b>It can also correct dates or case status, mark tasks done, and add receipts when you confirm.</span></label>
       </div>
       <div className="agent-buttons">
-        <button type="button" className="primary" disabled={!ready || connectBusy} onClick={() => void copyConnectPrompt()}>{connectBusy ? "Preparing…" : activeConnect ? "Copy connect prompt again" : "Copy connect prompt"}</button>
-        {activeConnect && <button type="button" className="secondary" disabled={!ready || connectBusy} onClick={() => void copyConnectPrompt({ forceNew: true })}>Create new connect prompt</button>}
+        <button type="button" className="primary" disabled={!ready || connectBusy || busy || refreshing} onClick={() => void copyConnectPrompt()}>{connectBusy ? "Preparing…" : activeConnect ? "Copy connect prompt again" : "Copy connect prompt"}</button>
+        {activeConnect && <button type="button" className="secondary" disabled={!ready || connectBusy || busy || refreshing} onClick={() => void copyConnectPrompt({ forceNew: true })}>Create new connect prompt</button>}
       </div>
       <p className="agent-form-hint">{activeConnect
         ? "This prompt contains the private token created in this session. Selecting Copy connect prompt again copies the same prompt without creating another token; select Create new connect prompt or switch permissions to mint a fresh token. Paste the prompt only into your own agent — treat it like a password, and do not share it publicly or with other people."
@@ -159,7 +171,7 @@ export default function AgentConnect() {
       {activeConnect && <>
         <textarea className="connect-prompt" readOnly rows={14} value={activeConnect.prompt} aria-label="Your connect prompt" onFocus={(event) => event.target.select()} />
         <div className="agent-buttons">
-          <button type="button" className="secondary" onClick={() => void copyConnectPrompt()}>Copy again</button>
+          <button type="button" className="secondary" disabled={!ready || connectBusy || busy || refreshing} onClick={() => void copyConnectPrompt()}>Copy again</button>
         </div>
       </>}
     </div>

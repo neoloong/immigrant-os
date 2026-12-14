@@ -1,5 +1,5 @@
 import { prefillCookie, readPrefillEmail } from "./login-prefill";
-import { loginDestination, parseLoginNext } from "./login-next";
+import { loginDestination, parseLoginNext, parseLoginNextParam } from "./login-next";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../db";
 import { loginCodes, profiles, waitlist } from "../db/schema";
@@ -214,6 +214,11 @@ async function parseRequestPayload(request: Request): Promise<ParsedPayload> {
     for (const [key, value] of params.entries()) {
       data[key] = value;
     }
+    if (params.has("next")) {
+      const next = parseLoginNextParam(params);
+      if (next) data.next = next;
+      else delete data.next;
+    }
     return { ok: true, isJson: wantsJson, data };
   }
   return { ok: false, status: 415, isJson: wantsJson, message: "Unsupported content type." };
@@ -226,7 +231,7 @@ export async function handleBrandedLoginPage(request: Request): Promise<Response
   const auth = getAuthConfig();
   const url = new URL(request.url);
   const step = url.searchParams.get("step") === "verify" ? "verify" : "email";
-  const next = parseLoginNext(url.searchParams.get("next"));
+  const next = parseLoginNextParam(url.searchParams);
   const error = auth.googleLoginEnabled && url.searchParams.get("error") === GOOGLE_LOGIN_ERROR_CODE
     ? UNIFORM_GOOGLE_LOGIN_ERROR
     : undefined;

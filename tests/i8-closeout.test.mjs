@@ -17,7 +17,7 @@ const { default: worker } = await import("../dist/server/index.js");
 const root = resolve(import.meta.dirname, "..");
 const native = await importTs("lib/native-notifications.ts");
 const { REMINDER_ID_START } = await importTs("lib/date-notifications.ts");
-const { parseLoginNext, loginDestination, loginHref } = await importTs("lib/login-next.ts");
+const { parseLoginNext, parseLoginNextParam, loginDestination, loginHref } = await importTs("lib/login-next.ts");
 const { resetGoogleJwksCache } = await importTs("lib/google-login.ts");
 
 const ctx = { waitUntil() {}, passThroughOnException() {} };
@@ -42,6 +42,8 @@ try {
       contents: `
         ${pageSource}
         export { default as AgentConnect, makeConnectTokenLabel, formatTokenDate, formatTokenDateTime } from "./agent-settings";
+        export { default as AccountDeletion } from "./account-settings";
+        export { default as ExtensionView } from "./extension-view";
       `,
       loader: "tsx",
       resolveDir: join(root, "app"),
@@ -174,14 +176,18 @@ function setupNativeBrowser(t, hash = "") {
   const entries = [new URL(`https://app.example.test/${hash}`)];
   let index = 0;
   let timer = 0;
+  let frameId = 0;
+  let replaces = 0;
   const timers = new Map();
+  const frames = new Map();
   const events = new Map();
+  const anchors = [];
   const win = {
     get location() { return entries[index]; },
     history: {
       state: null,
       scrollRestoration: "auto",
-      replaceState(_, __, next) { entries[index] = new URL(next, entries[index]); },
+      replaceState(_, __, next) { entries[index] = new URL(next, entries[index]); replaces++; },
       pushState(_, __, next) { entries.splice(index + 1); entries.push(new URL(next, entries[index])); index++; },
     },
     scrollY: 0,
@@ -198,51 +204,59 @@ function setupNativeBrowser(t, hash = "") {
     addEventListener() {},
     removeEventListener() {},
     documentElement: { classList: { remove() {} } },
-    getElementById() { return { scrollIntoView() {} }; },
+    getElementById(id) { return { scrollIntoView(options) { anchors.push({ id, ...options }); } }; },
   };
-  globalThis.requestAnimationFrame = () => 1;
-  globalThis.cancelAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = (fn) => { const id = ++frameId; frames.set(id, fn); return id; };
+  globalThis.cancelAnimationFrame = (id) => { frames.delete(id); };
 
   return {
     nativeCalls,
     clipboardCopies,
+    anchors,
+    entries,
+    replaces: () => replaces,
     pending: () => pending,
     resetReminders() { pending = [{ id: 123 }, { id: REMINDER_ID_START }]; nativeCalls.length = 0; },
     dispose(fn) { cleanups.push(fn); },
     timers() { const work = [...timers.values()]; timers.clear(); work.forEach((fn) => fn()); },
+    frame() { for (let n = 0; frames.size && n < 5; n++) { const work = [...frames.values()]; frames.clear(); work.forEach((fn) => fn()); } },
   };
 }
 
 // ---------------------------------------------------------------------------
-// D3: Native reminder cleanup on authenticated-workspace 401/403
+// D3: Native reminder cleanup on authenticated-workspace 401 only (never 403)
 // ---------------------------------------------------------------------------
 
-test("D3: clearDateRemindersOnAuthError clears on 401/403 (coalesced) and ignores non-auth errors", async (t) => {
+test("D3: clearDateRemindersOnAuthError clears on 401 (coalesced) and ignores 403 and non-auth errors", async (t) => {
   const b = setupNativeBrowser(t);
-  for (const status of [400, 404, 409, 429, 500, 502, 503]) {
+  for (const status of [400, 403, 404, 409, 429, 500, 502, 503]) {
     native.clearDateRemindersOnAuthError(status);
   }
   await flush();
-  assert.deepEqual(b.nativeCalls, [], "non-auth statuses must never clear native reminders");
+  assert.deepEqual(b.nativeCalls, [], "403 and non-auth statuses must never clear native reminders");
   assert.equal(b.pending().length, 2);
 
   // Concurrent 401s coalesce into a single native cancel+delivered cycle.
   native.clearDateRemindersOnAuthError(401);
   native.clearDateRemindersOnAuthError(401);
-  native.clearDateRemindersOnAuthError(403);
   await flush();
   assert.deepEqual(b.nativeCalls, ["cancel", "delivered"]);
   assert.deepEqual(b.pending(), [{ id: 123 }]);
 
-  // Subsequent 403 also clears once the prior promise settled.
+  // Subsequent 403 still preserves reminders; subsequent 401 clears once the prior promise settled.
   b.resetReminders();
   native.clearDateRemindersOnAuthError(403);
+  await flush();
+  assert.deepEqual(b.nativeCalls, [], "403 must never clear native reminders");
+  assert.equal(b.pending().length, 2);
+
+  native.clearDateRemindersOnAuthError(401);
   await flush();
   assert.deepEqual(b.nativeCalls, ["cancel", "delivered"]);
   assert.deepEqual(b.pending(), [{ id: 123 }]);
 });
 
-test("D3: Home clears native reminders on 401/403 both on boot and when a profile is already on screen, not on 5xx/404/network", async (t) => {
+test("D3: Home clears native reminders and residual UI state on 401 only, preserving reminders on 403/5xx/404/network", async (t) => {
   const b = setupNativeBrowser(t);
   const self = { id: "self", displayName: "Alex", isPrimary: true, lifecycleStage: "F1" };
   const spouse = { id: "spouse", displayName: "Mia", isPrimary: false, lifecycleStage: "H1B" };
@@ -271,17 +285,23 @@ test("D3: Home clears native reminders on 401/403 both on boot and when a profil
   assert.equal(component(tree, "FamilySwitcher").props.active.id, "self");
   assert.deepEqual(b.nativeCalls, [], "successful load preserves reminders");
 
-  // Transient 503, 500, target 404, and network errors while profile is on screen must NOT clear reminders.
-  for (const transient of [503, 500, "spouse404", "network"]) {
+  // Transient 503, 500, non-session 403, target 404, and network errors while profile is on screen must NOT clear reminders or expire session.
+  for (const transient of [503, 500, 403, "spouse404", "network"]) {
     mode = transient;
     await component(tree, "FamilySwitcher").props.onSelect("spouse");
     await flush();
     tree = home.render();
     assert.deepEqual(b.nativeCalls, [], `${transient} must not clear native reminders`);
     assert.equal(component(tree, "FamilySwitcher").props.active.id, "self");
+    assert.equal(component(tree, "ErrorScreen"), undefined, `${transient} must not kick user to ErrorScreen`);
   }
 
-  // Session expiry (401) while profile is already on screen clears reminders and shows sign-in ErrorScreen.
+  // Open residual UI state (ProfileDialog) before session expiry.
+  component(tree, "HomeView").props.onEdit();
+  tree = home.render();
+  assert.ok(component(tree, "ProfileDialog"), "ProfileDialog opened before 401");
+
+  // Session expiry (401) while profile is already on screen clears reminders, clears residual UI state, and shows sign-in ErrorScreen.
   mode = 401;
   await component(tree, "FamilySwitcher").props.onSelect("spouse");
   await flush();
@@ -292,22 +312,178 @@ test("D3: Home clears native reminders on 401/403 both on boot and when a profil
   assert.ok(errScreen, "expired session transitions to ErrorScreen");
   assert.equal(errScreen.props.signIn, true);
 
-  // Boot/retry 503 does NOT clear reminders and shows non-sign-in ErrorScreen.
-  b.resetReminders();
-  mode = 503;
-  errScreen.props.onRetry();
-  await flush();
-  tree = home.render();
-  assert.deepEqual(b.nativeCalls, [], "503 on retry must not clear native reminders");
-  assert.equal(component(tree, "ErrorScreen").props.signIn, false);
+  // Boot/retry 503 and non-session 403 do NOT clear reminders and show non-sign-in ErrorScreen.
+  for (const status of [503, 403]) {
+    b.resetReminders();
+    mode = status;
+    component(tree, "ErrorScreen").props.onRetry();
+    await flush();
+    tree = home.render();
+    assert.deepEqual(b.nativeCalls, [], `${status} on retry must not clear native reminders`);
+    assert.equal(component(tree, "ErrorScreen").props.signIn, false);
+  }
 
-  // Boot/retry 403 clears reminders and shows sign-in ErrorScreen.
-  mode = 403;
+  // Boot/retry 401 clears reminders and shows sign-in ErrorScreen.
+  b.resetReminders();
+  mode = 401;
   component(tree, "ErrorScreen").props.onRetry();
   await flush();
   tree = home.render();
-  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "403 on retry clears native reminders");
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 on retry clears native reminders");
   assert.equal(component(tree, "ErrorScreen").props.signIn, true);
+
+  // Recovering after 401 confirms residual UI state (ProfileDialog) was cleared by expireSession.
+  mode = "ok";
+  component(tree, "ErrorScreen").props.onRetry();
+  await flush();
+  tree = home.render();
+  assert.equal(component(tree, "ProfileDialog"), undefined, "expireSession cleared residual ProfileDialog state");
+});
+
+test("D3: non-session 403 preserves reminders on AccountDeletion while 401 (including non-JSON) clears them via shared helper", async (t) => {
+  const b = setupNativeBrowser(t);
+  let nextResponse = () => Response.json({ error: "Invalid request origin." }, { status: 403 });
+  fetchDelegate = async () => nextResponse();
+
+  const view = mount(() => ui.AccountDeletion());
+  b.dispose(() => view.dispose());
+  let tree = view.render();
+  button(tree, "Review account deletion").props.onClick();
+  tree = view.render();
+
+  // Origin/CSRF 403 on code request preserves native reminders.
+  await button(tree, "Email deletion code").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, [], "403 on /api/account-deletion/code must preserve native reminders");
+  assert.match(text(tree), /Invalid request origin\./);
+
+  // Non-JSON 403 also preserves native reminders without throwing a JSON parse error.
+  nextResponse = () => new Response("<html>Forbidden</html>", { status: 403, headers: { "content-type": "text/html" } });
+  await button(tree, "Email deletion code").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, [], "non-JSON 403 must preserve native reminders");
+  assert.match(text(tree), /Deletion did not finish\. Please try again\./);
+
+  // Non-JSON 401 clears native reminders via shared helper.
+  nextResponse = () => new Response("<html>Unauthorized</html>", { status: 401, headers: { "content-type": "text/html" } });
+  await button(tree, "Email deletion code").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "non-JSON 401 must clear native reminders");
+  assert.match(text(tree), /Deletion did not finish\. Please try again\./);
+});
+
+test("D3: ExtensionView preserves reminders on 403/503 and clears native reminders on 401", async (t) => {
+  const b = setupNativeBrowser(t);
+  const profile = { id: "self", displayName: "Alex", isPrimary: true, lifecycleStage: "VISITOR", statusSubtype: "B1_B2", i94ExpirationDate: "2027-06-01" };
+  const person = { name: "Alex", possessive: "Alex’s", possessiveCap: "Alex’s", isSelf: true };
+  const notifications = [];
+  const sampleExtension = {
+    available: true,
+    timeline: {
+      i94ExpirationDate: "2027-06-01",
+      requestedUntilDate: "2027-11-01",
+      savedRequestedUntilIgnored: false,
+      phase: "before-recommended-date",
+      dates: [
+        { id: "recommended-file-by", date: "2027-04-17", daysFromToday: 120, note: "45 days before", source: { label: "USCIS", url: "https://www.uscis.gov/i-539" } },
+        { id: "deadline", date: "2027-06-01", daysFromToday: 165, note: "I-94 date", source: { label: "USCIS", url: "https://www.uscis.gov/i-539" } },
+        { id: "requested-until", date: "2027-11-01", daysFromToday: 318, note: "Chosen date", source: { label: "USCIS", url: "https://www.uscis.gov/i-539" } },
+        { id: "earliest-suggested", date: "2026-12-01", daysFromToday: -12, note: "6 months", source: { label: "USCIS", url: "https://www.uscis.gov/i-539" } },
+      ],
+    },
+    checklist: [
+      { id: "ext-check-1", group: "forms", title: "Review Form I-539", detail: "Check latest edition", completed: false, optional: false, source: { label: "USCIS", url: "https://www.uscis.gov/i-539" } },
+    ],
+    progress: { done: 0, total: 1, note: "Worksheet progress" },
+    sources: [{ label: "USCIS I-539", url: "https://www.uscis.gov/i-539" }],
+  };
+
+  let mode = 403;
+  fetchDelegate = async (input, init = {}) => {
+    const url = new URL(String(input), "https://app.example.test");
+    const method = (init.method ?? "GET").toUpperCase();
+    if (typeof mode === "number") {
+      return Response.json({ error: `HTTP ${mode}` }, { status: mode });
+    }
+    if (mode === "action403" && url.pathname === "/api/actions") {
+      return Response.json({ error: "Invalid request origin." }, { status: 403 });
+    }
+    if (mode === "action401" && url.pathname === "/api/actions") {
+      return Response.json({ error: "Sign in to access your immigration workspace." }, { status: 401 });
+    }
+    if (mode === "put403" && method === "PUT") {
+      return Response.json({ error: "Invalid request origin." }, { status: 403 });
+    }
+    if (mode === "put401" && method === "PUT") {
+      return Response.json({ error: "Sign in to access your immigration workspace." }, { status: 401 });
+    }
+    return Response.json({ profileId: "self", extension: sampleExtension });
+  };
+
+  const view = mount(() => ui.ExtensionView({
+    profile,
+    person,
+    onBack() {},
+    onEdit() {},
+    notify(msg, tone) { notifications.push({ msg, tone }); },
+  }));
+  b.dispose(() => view.dispose());
+  view.render();
+  await flush();
+  let tree = view.render();
+
+  // Initial GET 403 preserves reminders.
+  assert.deepEqual(b.nativeCalls, [], "403 on GET /api/extension must preserve native reminders");
+  assert.match(text(tree), /HTTP 403/);
+
+  // Retry GET 503 preserves reminders.
+  mode = 503;
+  await button(tree, "Try again").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, [], "503 on GET /api/extension must preserve native reminders");
+
+  // Retry GET 401 clears reminders.
+  mode = 401;
+  await button(tree, "Try again").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 on GET /api/extension must clear native reminders");
+
+  // Load successfully, then test POST /api/actions and PUT /api/extension for 403 (preserve) vs 401 (clear).
+  b.resetReminders();
+  mode = "ok";
+  await button(tree, "Try again").props.onClick();
+  await flush();
+  tree = view.render();
+  const checklist = component(tree, "Checklist");
+  const timelineCards = component(tree, "TimelineCards");
+  assert.ok(checklist && timelineCards);
+
+  mode = "action403";
+  await checklist.props.onToggle(sampleExtension.checklist[0]);
+  await flush();
+  assert.deepEqual(b.nativeCalls, [], "403 on ExtensionView POST /api/actions must preserve reminders");
+
+  mode = "put403";
+  await timelineCards.props.onSave(null);
+  await flush();
+  assert.deepEqual(b.nativeCalls, [], "403 on ExtensionView PUT /api/extension must preserve reminders");
+
+  mode = "action401";
+  await checklist.props.onToggle(sampleExtension.checklist[0]);
+  await flush();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 on ExtensionView POST /api/actions must clear reminders");
+
+  b.resetReminders();
+  mode = "put401";
+  await timelineCards.props.onSave(null);
+  await flush();
+  assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 on ExtensionView PUT /api/extension must clear reminders");
+  assert.ok(notifications.length > 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -331,8 +507,13 @@ const INVALID_NEXT_VALUES = [
   "connect\r\nX-Injected: 1",
 ];
 
-test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded values", () => {
+test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded values and duplicate params", () => {
   assert.equal(parseLoginNext("connect"), "connect");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=connect")), "connect");
+  assert.equal(parseLoginNextParam(new URLSearchParams("")), undefined);
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=connect&next=connect")), undefined, "duplicate next must fail closed");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=connect&next=https://evil.example")), undefined);
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=https://evil.example&next=connect")), undefined);
   assert.equal(loginDestination("connect"), "/#connect");
   assert.equal(loginDestination(undefined), "/");
   assert.equal(loginHref({ next: "connect" }), "/auth/login?next=connect");
@@ -384,7 +565,7 @@ test("D5a: branded email-code flow preserves next=connect through error/retry pa
     AUTH_MODE: "session",
     SESSION_SECRET: SECRET,
     BRANDED_LOGIN_ENABLED: "true",
-    BRANDED_LOGIN_ALLOWLIST: "connect-user@example.test",
+    BRANDED_LOGIN_ALLOWLIST: "connect-user@example.test, connect-user-2@example.test",
     GOOGLE_LOGIN_ENABLED: "true",
     GOOGLE_CLIENT_ID: "cid",
     GOOGLE_CLIENT_SECRET: "csecret",
@@ -463,6 +644,93 @@ test("D5a: branded email-code flow preserves next=connect through error/retry pa
   const fallbackResp = await postForm("/auth/login/verify", { email: "connect-user@example.test", code: secondCode, next: "//evil.example" }, "198.51.100.6");
   assert.equal(fallbackResp.status, 303);
   assert.equal(fallbackResp.headers.get("location"), "/");
+
+  // 8. Duplicate next query params and duplicate form fields fail closed (never carry next or redirect to /#connect).
+  for (const dupQuery of [
+    "/auth/login?next=connect&next=connect",
+    "/auth/login?next=connect&next=https%3A%2F%2Fevil.example",
+    "/auth/login?next=https%3A%2F%2Fevil.example&next=connect",
+  ]) {
+    const dupHtml = await (await call(dupQuery)).text();
+    assert.doesNotMatch(dupHtml, /name="next"/, `duplicate query ${dupQuery} must fail closed`);
+    assert.doesNotMatch(dupHtml, /next=/, `duplicate query ${dupQuery} must not carry next`);
+  }
+  const postRawForm = (path, rawBody, ip, e = env) =>
+    call(path, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://app.example.test",
+        "cf-connecting-ip": ip,
+      },
+      body: rawBody,
+    }, e);
+
+  const dupCode1 = await postRawForm("/auth/login/code", "email=connect-user%40example.test&next=connect&next=connect", "198.51.100.7");
+  assert.equal(dupCode1.status, 200);
+  assert.doesNotMatch(await dupCode1.text(), /name="next"/, "duplicate form next on /auth/login/code must fail closed");
+  const dupCodeVal1 = sent.at(-1).code;
+  const dupVerify1 = await postRawForm("/auth/login/verify", `email=connect-user%40example.test&code=${dupCodeVal1}&next=https%3A%2F%2Fevil.example&next=connect`, "198.51.100.7");
+  assert.equal(dupVerify1.status, 303);
+  assert.equal(dupVerify1.headers.get("location"), "/", "duplicate form next on /auth/login/verify must redirect to /");
+
+  // 9. GOOGLE_LOGIN_ENABLED=false with next=connect omits Google button/error, blocks /auth/google/start, and keeps email-code next=connect.
+  const noGoogleEnv = { ...env, GOOGLE_LOGIN_ENABLED: "false" };
+  const noGoogleHtml = await (await call("/auth/login?next=connect", {}, noGoogleEnv)).text();
+  assert.match(noGoogleHtml, /<input type="hidden" name="next" value="connect">/);
+  assert.match(noGoogleHtml, /href="\/auth\/login\?step=verify&next=connect"/);
+  assert.doesNotMatch(noGoogleHtml, /\/auth\/google\/start/, "GOOGLE_LOGIN_ENABLED=false must not render Google login link");
+
+  const noGoogleErrHtml = await (await call("/auth/login?error=google&next=connect", {}, noGoogleEnv)).text();
+  assert.match(noGoogleErrHtml, /<input type="hidden" name="next" value="connect">/);
+  assert.doesNotMatch(noGoogleErrHtml, /id="login-error"/, "GOOGLE_LOGIN_ENABLED=false must not render Google login error");
+  assert.doesNotMatch(noGoogleErrHtml, /\/auth\/google\/start/);
+
+  const noGoogleStart = await call("/auth/google/start?next=connect", {}, noGoogleEnv);
+  assert.equal(noGoogleStart.status, 401, "GOOGLE_LOGIN_ENABLED=false must fail closed on /auth/google/start?next=connect");
+
+  const noGoogleCode = await postForm("/auth/login/code", { email: "connect-user-2@example.test", next: "connect" }, "198.51.100.8", noGoogleEnv);
+  assert.equal(noGoogleCode.status, 200);
+  const noGoogleCodeHtml = await noGoogleCode.text();
+  assert.match(noGoogleCodeHtml, /<input type="hidden" name="next" value="connect">/);
+  assert.doesNotMatch(noGoogleCodeHtml, /\/auth\/google\/start/);
+  const noGoogleVerify = await postForm("/auth/login/verify", { email: "connect-user-2@example.test", code: sent.at(-1).code, next: "connect" }, "198.51.100.8", noGoogleEnv);
+  assert.equal(noGoogleVerify.status, 303);
+  assert.equal(noGoogleVerify.headers.get("location"), "/#connect");
+
+  // 10. Raw %63onnect (single URL percent-encoding) normalizes to canonical literal connect / /#connect without reflecting %63onnect;
+  // double-encoded %2563onnect, raw %2F%2Fevil.example, and JSON "%63onnect" all fail closed to "/".
+  const rawEncodedGet = await (await call("/auth/login?next=%63onnect")).text();
+  assert.match(rawEncodedGet, /<input type="hidden" name="next" value="connect">/);
+  assert.doesNotMatch(rawEncodedGet, /%63onnect/, "must never echo raw percent-encoded next");
+
+  const rawDoubleEncoded = await (await call("/auth/login?next=%2563onnect")).text();
+  assert.doesNotMatch(rawDoubleEncoded, /name="next"/, "double-encoded %2563onnect must fail closed");
+  const rawEvilEncoded = await (await call("/auth/login?next=%2F%2Fevil.example")).text();
+  assert.doesNotMatch(rawEvilEncoded, /name="next"/, "raw %2F%2Fevil.example must fail closed");
+
+  const rawCodeResp = await postRawForm("/auth/login/code", "email=connect-user-2%40example.test&next=%63onnect", "198.51.100.9");
+  assert.equal(rawCodeResp.status, 200);
+  const rawCodeHtml = await rawCodeResp.text();
+  assert.match(rawCodeHtml, /<input type="hidden" name="next" value="connect">/);
+  assert.doesNotMatch(rawCodeHtml, /%63onnect/);
+  const rawVerifyResp = await postRawForm("/auth/login/verify", `email=connect-user-2%40example.test&code=${sent.at(-1).code}&next=%63onnect`, "198.51.100.9");
+  assert.equal(rawVerifyResp.status, 303);
+  assert.equal(rawVerifyResp.headers.get("location"), "/#connect");
+
+  const jsonCodeResp = await call("/auth/login/code", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://app.example.test", "cf-connecting-ip": "198.51.100.10" },
+    body: JSON.stringify({ email: "connect-user-2@example.test", next: "%63onnect" }),
+  });
+  assert.equal(jsonCodeResp.status, 200);
+  const jsonVerifyResp = await call("/auth/login/verify", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://app.example.test", "cf-connecting-ip": "198.51.100.10" },
+    body: JSON.stringify({ email: "connect-user-2@example.test", code: sent.at(-1).code, next: "%63onnect" }),
+  });
+  assert.equal(jsonVerifyResp.status, 303);
+  assert.equal(jsonVerifyResp.headers.get("location"), "/", "JSON literal %63onnect must fail closed without double-decoding");
 });
 
 test("D5a: Google OAuth carries strict next=connect inside HMAC cookie without weakening state/cookie checks", async (t) => {
@@ -557,15 +825,34 @@ test("D5a: Google OAuth carries strict next=connect inside HMAC cookie without w
   assert.equal(forged.status, 303);
   assert.equal(forged.headers.get("location"), "/auth/login?error=google");
 
-  // 5. Invalid next query on /auth/google/start is ignored and redirects to "/".
-  for (const bad of ["https://evil.example", "//evil.example", "%63onnect"]) {
-    const s = await call(`/auth/google/start?next=${encodeURIComponent(bad)}`);
+  // 5. Invalid, double-encoded, and duplicate next query params on /auth/google/start fail closed to "/".
+  for (const path of [
+    `/auth/google/start?next=${encodeURIComponent("https://evil.example")}`,
+    `/auth/google/start?next=${encodeURIComponent("//evil.example")}`,
+    "/auth/google/start?next=%2563onnect",
+    "/auth/google/start?next=%2F%2Fevil.example",
+    "/auth/google/start?next=connect&next=connect",
+    "/auth/google/start?next=https%3A%2F%2Fevil.example&next=connect",
+  ]) {
+    const s = await call(path);
     const u = new URL(s.headers.get("location"));
     const c = s.headers.getSetCookie().find((x) => x.startsWith("immigrant_google_oauth=")).split(";")[0];
     nextIdToken = signIdToken({ nonce: u.searchParams.get("nonce") });
     const done = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(u.searchParams.get("state"))}`, { cookie: c });
     assert.equal(done.status, 303);
-    assert.equal(done.headers.get("location"), "/");
+    assert.equal(done.headers.get("location"), "/", `${path} must redirect strictly to /`);
+  }
+
+  // 6. Raw single-encoded ?next=%63onnect decodes via standard URLSearchParams to canonical literal "connect" -> /#connect.
+  {
+    const s = await call("/auth/google/start?next=%63onnect");
+    const u = new URL(s.headers.get("location"));
+    assert.equal(u.searchParams.get("next"), null);
+    const c = s.headers.getSetCookie().find((x) => x.startsWith("immigrant_google_oauth=")).split(";")[0];
+    nextIdToken = signIdToken({ nonce: u.searchParams.get("nonce") });
+    const done = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(u.searchParams.get("state"))}`, { cookie: c });
+    assert.equal(done.status, 303);
+    assert.equal(done.headers.get("location"), "/#connect");
   }
 });
 
@@ -601,11 +888,32 @@ test("D5a: Access flow carries strict next=connect safely; dispatch mode remains
   assert.equal(okConnect.headers.get("location"), "/#connect");
   assert.ok(okConnect.headers.getSetCookie().some((c) => c.startsWith("immigrant_session=")));
 
-  for (const bad of ["https://evil.example", "//evil.example", "/#connect", "%63onnect"]) {
-    const r = await call(`/auth/access?next=${encodeURIComponent(bad)}`, { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  for (const path of [
+    `/auth/access?next=${encodeURIComponent("https://evil.example")}`,
+    `/auth/access?next=${encodeURIComponent("//evil.example")}`,
+    `/auth/access?next=${encodeURIComponent("/#connect")}`,
+    "/auth/access?next=%2563onnect",
+    "/auth/access?next=%2F%2Fevil.example",
+    "/auth/access?next=connect&next=connect",
+    "/auth/access?next=https%3A%2F%2Fevil.example&next=connect",
+  ]) {
+    const r = await call(path, { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
     assert.equal(r.status, 303);
-    assert.equal(r.headers.get("location"), "/");
+    assert.equal(r.headers.get("location"), "/", `${path} must redirect to /`);
   }
+
+  // Duplicate next on /auth/login fails closed to /auth/access without query; raw %63onnect normalizes to canonical connect.
+  for (const dup of ["/auth/login?next=connect&next=connect", "/auth/login?next=https%3A%2F%2Fevil.example&next=connect", "/auth/login?next=%2563onnect"]) {
+    const r = await call(dup);
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get("location"), "/auth/access", `${dup} must fail closed`);
+  }
+  const rawLoginConnect = await call("/auth/login?next=%63onnect");
+  assert.equal(rawLoginConnect.status, 303);
+  assert.equal(rawLoginConnect.headers.get("location"), "/auth/access?next=connect");
+  const rawAccessConnect = await call("/auth/access?next=%63onnect", { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  assert.equal(rawAccessConnect.status, 303);
+  assert.equal(rawAccessConnect.headers.get("location"), "/#connect");
 
   // Dispatch mode keeps /signin-with-chatgpt?return_to=%2F unchanged.
   const dispatchResp = await call("/auth/login?next=connect", {}, { ...env, AUTH_MODE: "dispatch" });
@@ -633,14 +941,16 @@ test("D5c: makeConnectTokenLabel includes time, stays <=80 chars, and disambigua
   assert.doesNotMatch(l4, /\(2\)$/);
 });
 
-test("D5c: AgentConnect avoids accidental duplicate minting, supports scope change & explicit new prompt, refreshes lastUsedAt with time, and clears reminders on 401", async (t) => {
+test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again while busy, clears stale session/manual secrets on refresh, and preserves reminders on 403 while clearing on 401", async (t) => {
   const b = setupNativeBrowser(t);
   let seq = 0;
   let serverTokens = [];
   let postBodies = [];
   let nextStatus = 200;
+  let holdFetch = null;
 
   fetchDelegate = async (input, init = {}) => {
+    if (holdFetch) await holdFetch;
     const url = new URL(String(input), "https://app.example.test");
     const method = (init.method ?? "GET").toUpperCase();
     if (nextStatus !== 200) {
@@ -697,6 +1007,7 @@ test("D5c: AgentConnect avoids accidental duplicate minting, supports scope chan
   assert.equal(b.clipboardCopies.length, 1);
   assert.ok(button(tree, "Copy connect prompt again"));
   assert.ok(button(tree, "Create new connect prompt"));
+  assert.equal(button(tree, "Copy again").props.disabled, false);
   assert.match(text(tree), /treat it like a password/i);
 
   // 2. Repeated click on primary button copies again WITHOUT minting a duplicate token.
@@ -707,10 +1018,19 @@ test("D5c: AgentConnect avoids accidental duplicate minting, supports scope chan
   assert.equal(b.clipboardCopies.length, 2);
   assert.equal(b.clipboardCopies[1], b.clipboardCopies[0]);
 
-  // 3. Explicit "Create new connect prompt" mints a distinct second token without revoking the first.
-  await button(tree, "Create new connect prompt").props.onClick();
+  // 3. While "Create new connect prompt" is in flight (busy), "Copy again" is disabled; once settled, a distinct token is minted without revoking the first.
+  let releasePost;
+  holdFetch = new Promise((resolve) => { releasePost = resolve; });
+  const pendingCreate = button(tree, "Create new connect prompt").props.onClick();
+  tree = view.render();
+  assert.equal(button(tree, "Copy again").props.disabled, true, "Copy again must be disabled while connectBusy");
+  assert.equal(button(tree, "Create new connect prompt").props.disabled, true);
+  holdFetch = null;
+  releasePost();
+  await pendingCreate;
   await flush();
   tree = view.render();
+  assert.equal(button(tree, "Copy again").props.disabled, false);
   assert.equal(postBodies.length, 2);
   assert.notEqual(postBodies[1].label, postBodies[0].label, "second same-minute token gets a distinct label");
   assert.equal(serverTokens.filter((tok) => !tok.revokedAt).length, 2, "previous token is never revoked automatically");
@@ -729,7 +1049,7 @@ test("D5c: AgentConnect avoids accidental duplicate minting, supports scope chan
   assert.equal(postBodies[2].scopes, "write");
   assert.equal(serverTokens.filter((tok) => !tok.revokedAt).length, 3);
 
-  // 5. Refresh list picks up new lastUsedAt from server and displays date + time.
+  // 5. Refresh list picks up new lastUsedAt from server, displays date + time, and sets a status message.
   const usedAt = "2026-12-13T18:45:00.000Z";
   serverTokens = serverTokens.map((tok) => tok.id === "tok-3" ? { ...tok, lastUsedAt: usedAt } : tok);
   await button(tree, "Refresh list").props.onClick();
@@ -738,9 +1058,48 @@ test("D5c: AgentConnect avoids accidental duplicate minting, supports scope chan
   const formattedUsed = ui.formatTokenDateTime(usedAt);
   assert.match(formattedUsed, /\d{1,2}:\d{2}/, "lastUsedAt format includes time");
   assert.ok(text(tree).includes(`Last used: ${formattedUsed}`), "refreshed token list displays last-used time");
+  assert.match(text(tree), /Token list refreshed\./);
 
-  // 6. Revoking the active session token clears its connect prompt box.
-  const revokeBtn = find(tree, (n) => n.type === "button" && text(n).startsWith("Revoke") && text(n).includes(postBodies[2].label));
+  // 6. Refresh list clears stale connect session prompt when the active token was revoked elsewhere.
+  serverTokens = serverTokens.map((tok) => tok.id === "tok-3" ? { ...tok, revokedAt: "2026-12-13T19:00:00.000Z" } : tok);
+  await button(tree, "Refresh list").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "Refresh list must clear stale prompt revoked elsewhere");
+  assert.ok(button(tree, "Copy connect prompt"));
+  assert.match(text(tree), /Cleared an inactive token from this page\./);
+
+  // 7. Refresh list also clears an expired connect session prompt AND an expired/revoked manual secret.
+  await button(tree, "Copy connect prompt").props.onClick(); // tok-4
+  await flush();
+  tree = view.render();
+  assert.ok(find(tree, (n) => n.type === "textarea"));
+  // Create a manual token as well (tok-5).
+  const manualInput = find(tree, (n) => n.type === "input" && n.props?.placeholder === "My personal agent");
+  manualInput.props.onChange({ target: { value: "Manual CLI" } });
+  tree = view.render();
+  await find(tree, (n) => n.type === "form" && n.props?.className === "agent-form").props.onSubmit({ preventDefault() {} });
+  await flush();
+  tree = view.render();
+  assert.match(text(tree), /Copy your token now/);
+
+  serverTokens = serverTokens.map((tok) =>
+    tok.id === "tok-4" ? { ...tok, expiresAt: "2020-01-01T00:00:00.000Z" }
+    : tok.id === "tok-5" ? { ...tok, revokedAt: "2026-12-13T19:05:00.000Z" }
+    : tok,
+  );
+  await button(tree, "Refresh list").props.onClick();
+  await flush();
+  tree = view.render();
+  assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "Refresh list must clear expired connect session prompt");
+  assert.doesNotMatch(text(tree), /Copy your token now/, "Refresh list must clear revoked manual secret");
+  assert.match(text(tree), /Cleared an inactive token from this page\./);
+
+  // 8. Revoking the active session token directly clears its connect prompt box.
+  await button(tree, "Copy connect prompt").props.onClick(); // tok-6
+  await flush();
+  tree = view.render();
+  const revokeBtn = find(tree, (n) => n.type === "button" && text(n).startsWith("Revoke") && text(n).includes(postBodies.at(-1).label));
   assert.ok(revokeBtn);
   await revokeBtn.props.onClick();
   await flush();
@@ -748,14 +1107,69 @@ test("D5c: AgentConnect avoids accidental duplicate minting, supports scope chan
   assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "revoking active token clears prompt textarea");
   assert.ok(button(tree, "Copy connect prompt"));
 
-  // 7. Refreshing after 503 preserves native reminders; 401 clears native reminders (D3).
-  nextStatus = 503;
-  await button(tree, "Refresh list").props.onClick();
+  // 9. Non-session 403 (Origin/CSRF) on POST /api/agent-tokens and DELETE /api/agent-tokens preserves native reminders (D3).
+  nextStatus = 403;
+  await button(tree, "Copy connect prompt").props.onClick();
   await flush();
-  assert.deepEqual(b.nativeCalls, [], "503 on token refresh must not clear native reminders");
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, [], "403 on POST /api/agent-tokens must preserve native reminders");
+
+  const activeRevokeBtn = find(tree, (n) => n.type === "button" && text(n).startsWith("Revoke"));
+  assert.ok(activeRevokeBtn);
+  await activeRevokeBtn.props.onClick();
+  await flush();
+  tree = view.render();
+  assert.deepEqual(b.nativeCalls, [], "403 on DELETE /api/agent-tokens must preserve native reminders");
+
+  // 10. Refreshing after 503/403 preserves native reminders; 401 clears native reminders (D3).
+  for (const status of [503, 403]) {
+    nextStatus = status;
+    await button(tree, "Refresh list").props.onClick();
+    await flush();
+    assert.deepEqual(b.nativeCalls, [], `${status} on token refresh must not clear native reminders`);
+  }
 
   nextStatus = 401;
   await button(tree, "Refresh list").props.onClick();
   await flush();
   assert.deepEqual(b.nativeCalls, ["cancel", "delivered"], "401 on token refresh clears native reminders");
+});
+
+test("No-profile cold #connect loads Settings and scrolls to #connect once ready without mutating history", async (t) => {
+  const b = setupNativeBrowser(t, "#connect");
+  fetchDelegate = async (path) => {
+    const url = new URL(path, "https://app.example.test");
+    const section = url.pathname.split("/").at(-1);
+    if (section === "profile") return Response.json({ profile: null, profiles: [] });
+    if (section === "plan") return Response.json({ plan: null });
+    if (section === "documents") return Response.json({ documents: [] });
+    return Response.json({ cases: [] });
+  };
+
+  const home = mount(() => ui.default());
+  b.dispose(() => home.dispose());
+  let tree = home.render();
+  b.frame();
+  assert.ok(component(tree, "LoadingScreen"), "starts on LoadingScreen");
+  assert.equal(b.anchors.length, 0, "must not scroll before SettingsPage mounts");
+
+  b.timers();
+  await flush();
+  tree = home.render();
+  assert.ok(component(tree, "SettingsPage"), "no-profile cold #connect renders SettingsPage");
+  b.frame();
+  assert.equal(b.anchors.length, 1, "scrolls once to #connect when no-profile SettingsPage mounts");
+  assert.equal(b.anchors[0].id, "connect");
+  assert.equal(b.replaces(), 0, "must not rewrite history on no-profile onboarding");
+  assert.equal(b.entries.length, 1);
+
+  // Navigating back to setup and back to Settings does not replay cold #connect scroll.
+  button(tree, "Back to setup").props.onClick();
+  tree = home.render();
+  b.frame();
+  assert.ok(component(tree, "Onboarding"));
+  component(tree, "Onboarding").props.onSettings();
+  tree = home.render();
+  b.frame();
+  assert.equal(b.anchors.length, 1, "ordinary Settings click after Back to setup does not replay cold #connect scroll");
 });

@@ -8,7 +8,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ImmigrationProfile, LifecycleStage } from "../lib/profile";
 import type { PlanItem, PlanResult, Source } from "../lib/rules";
 import { itemSources, segmentPlan } from "../lib/rules";
-import { ActionSheet, SearchField, focusCase, scrollBehavior, useKeyboard } from "./ui-interactions";
+import { ActionSheet, SearchField, focusCase, scrollBehavior, scrollToConnect, useKeyboard } from "./ui-interactions";
 import { requestHistory, type HistoryState } from "../lib/ui-history";
 import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search";
 import { initialSuggestions, remainingSuggestions } from "../lib/ui-suggestions";
@@ -101,7 +101,7 @@ async function loadWorkspace(targetId: string | null, previous?: Workspace): Pro
   ]);
   // Identity/session failures remain fatal; do not turn them into partial data.
   for (const result of [profileResult, planResult, documentResult, caseResult, allCaseResult]) {
-    if (result.status === "rejected" && result.reason instanceof ApiError && [401, 403].includes(result.reason.status)) throw result.reason;
+    if (result.status === "rejected" && result.reason instanceof ApiError && result.reason.status === 401) throw result.reason;
   }
   if (profileResult.status === "rejected") throw profileResult.reason;
   if (planResult.status === "rejected") throw planResult.reason;
@@ -148,6 +148,17 @@ export default function Home() {
   const [issues, setIssues] = useState<CollectionIssue[]>([]);
   const [addedMember, setAddedMember] = useState<{ id?: string } | null>(null);
   const { view, navigation, familyReturn, go } = useViewRouter(!loading && !fatalError && !!profile && !addingProfile, profile?.id);
+  const coldConnectPending = useRef(Boolean(navigation.connect));
+  useEffect(() => {
+    if (profile) { coldConnectPending.current = false; return; }
+    if (loading || fatalError || view !== "settings" || !navigation.connect || !coldConnectPending.current) return;
+    coldConnectPending.current = false;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => { scrollToConnect(); });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [loading, fatalError, profile, view, navigation.connect]);
 
   const notify: Notify = (message, tone = "success") => {
     window.clearTimeout(toastTimer.current);
@@ -169,11 +180,23 @@ export default function Home() {
   };
 
   const isAuthFailure = (error: unknown): error is ApiError =>
-    error instanceof ApiError && (error.status === 401 || error.status === 403);
+    error instanceof ApiError && error.status === 401;
 
   const expireSession = (message: string) => {
     clearDateRemindersOnAuthError(401);
+    window.clearTimeout(toastTimer.current);
     lastWorkspace.current = undefined;
+    setConversations({});
+    setAnnouncement("");
+    setRemoveMember(null);
+    setRemovingMember(false);
+    setEditingMemberId(null);
+    setDocCaseFilter(null);
+    setProfileOpen(false);
+    setAddingProfile(false);
+    setSwitchingTo(null);
+    setToast(null);
+    setAddedMember(null);
     setIssues([]);
     setProfile(null);
     setProfiles([]);
@@ -290,6 +313,10 @@ export default function Home() {
       notify(`${label} removed from your family members.`);
       return true;
     } catch (error) {
+      if (isAuthFailure(error)) {
+        expireSession(error.message);
+        return false;
+      }
       notify(error instanceof Error ? error.message : "Unable to remove this family member.", "error");
       return false;
     }
