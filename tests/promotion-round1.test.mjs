@@ -173,6 +173,10 @@ test("round1 honest copy and connector recovery instructions", async () => {
   for (const text of ["API key", "Authorization: Bearer", "no API key option", "Request headers", "remove it and add it again", "cannot be connected by pasting"]) assert.ok(guide.includes(text), text);
   const prompt = buildConnectPrompt("https://immigrantos.com", "synthetic-test-placeholder", "read", "2027-01-01");
   for (const text of ["restart", "new session", "401", "no trailing slash", "not /sse", "copied whole", "expired", "revoked"]) assert.ok(prompt.includes(text), text);
+  assert.ok(prompt.includes("endpoint is exactly https://immigrantos.com/mcp (no trailing slash, not /sse)"));
+  const previewPrompt = buildConnectPrompt("https://staging.example.test", "synthetic-test-placeholder", "read", "2027-01-01");
+  assert.ok(previewPrompt.includes("endpoint is exactly https://staging.example.test/mcp (no trailing slash, not /sse)"));
+  assert.doesNotMatch(previewPrompt, /https:\/\/immigrantos\.com\/mcp/);
   assert.match(agentDiscovery("https://immigrantos.com", true), /Settings page under Connect your own AI assistant/);
   const { landingPage, privacyPage, brandedLoginPage } = await importTs("lib/public-pages.ts");
   for (const page of [landingPage(), privacyPage(), brandedLoginPage(), guide]) assert.doesNotMatch(page, /Request access|Join the waitlist|Private beta|third-party analytics on the app|sources for each task|Each task links/);

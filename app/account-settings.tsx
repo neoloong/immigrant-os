@@ -1,5 +1,5 @@
 "use client";
-import { clearDateReminders } from "../lib/native-notifications";
+import { clearDateReminders, clearDateRemindersOnAuthError } from "../lib/native-notifications";
 import { useState, type FormEvent } from "react";
 import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "../lib/account-data";
 
@@ -18,9 +18,12 @@ export default function AccountDeletion() {
         method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
         body: JSON.stringify(sending ? {} : { code, confirmation }),
       });
-      const data = await response.json();
-      if (!response.ok || data.ok !== true) throw new Error(data.error ?? "Deletion did not finish. Please try again.");
-      if (sending) { setSent(true); setMessage(data.message); }
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; message?: string };
+      if (!response.ok || data.ok !== true) {
+        clearDateRemindersOnAuthError(response.status);
+        throw new Error(data.error ?? "Deletion did not finish. Please try again.");
+      }
+      if (sending) { setSent(true); setMessage(data.message ?? ""); }
       else {
         setDeleted(true);
         let deviceCleanupFailed = false;

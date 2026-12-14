@@ -1,4 +1,5 @@
 import { WAITLIST_HREF, publicPage } from "./public-pages";
+import { loginHref } from "./login-next";
 
 export const AGENT_PROMPT = `Use my Immigrant OS connector to help maintain my saved immigration records.
 Use list_profiles to see all profiles in my account; tools default to my primary profile or accept an optional profile nickname or id. Read get_profile and get_action_plan; summarize open tasks and saved dates, linking official sources where available. Use list_documents for metadata only and list_cases for saved USCIS receipts and official status links. For a visitor (B-1/B-2) profile, read get_extension_helper for the extension-of-stay workspace. Use get_calendar_export to export open dated tasks as an iCalendar (.ics) snapshot. These tools do not read files or fetch live case status.
@@ -24,7 +25,7 @@ ${config}
 
 The token in this prompt is a private credential for my account only (${scopes === "write" ? "read + write" : "read only"} access; it expires on ${expiry}). Store it only in your private connector or credential configuration. Never print it in our conversation, never include it in summaries, files or messages to anyone else, and never send it anywhere except the server URL above. If it stops working, ask me to copy a fresh connect prompt from Immigrant OS.
 
-After configuring, restart the client or open a new session if needed to load the connector. If it returns 401, check the endpoint is exactly https://immigrantos.com/mcp (no trailing slash, not /sse), the token was copied whole, and it has not expired or been revoked. Copy a fresh connect prompt if needed.
+After configuring, restart the client or open a new session if needed to load the connector. If it returns 401, check the endpoint is exactly ${url} (no trailing slash, not /sse), the token was copied whole, and it has not expired or been revoked. Copy a fresh connect prompt if needed.
 
 Once the connector is loaded, verify the connection yourself before doing anything else: call list_profiles, then list_cases, and tell me (1) that you are connected, (2) how many family profiles you can see, and (3) how many cases are saved. Do not change any records during this check.
 
@@ -44,11 +45,13 @@ export function agentDiscovery(origin: string, enabled: boolean) {
 export function agentGuide(origin: string, enabled: boolean) {
   const url = `${origin}/mcp`;
   const requestAccessHref = WAITLIST_HREF;
+  const connectSignInHref = loginHref({ next: "connect" });
   const config = JSON.stringify({ mcpServers: { "immigrant-os": { type: "http", url, headers: { Authorization: "Bearer <PASTE_YOUR_TOKEN_HERE>" } } } }, null, 2);
   return publicPage("Use with your AI agent · Immigrant OS", `<main class="wrap prose agent-guide">
   <a class="back" href="/">← Back to Immigrant OS</a><h1>Use with your AI agent</h1>
   <p class="lead">This lets an AI assistant you already use, such as Claude, read the dates, tasks and USCIS receipts saved in your Immigrant OS account, so you can ask it questions about them. It can see every family profile in your account. It never sees the contents of your uploaded files.</p>
   <p class="notice"><strong>Open beta:</strong> ${enabled ? "Agent connections are enabled on this site." : "Agent connections are not enabled yet. The operator must enable them before you can connect."} Anyone can join from the home page. Dates, tasks and official sources only. This is not legal advice.</p>
+  <p>Already signed in? <a class="standalone-link" href="/#connect">Open Connect in Settings</a>.</p>
   <h2>Setup prompt for agents that can edit their own configuration</h2><ol>
   <li>Sign in to Immigrant OS and open the <strong>Settings</strong> page.</li>
   <li>Under <strong>Connect your own AI assistant</strong>, choose Read only (recommended) or Read + write, then click <strong>Copy connect prompt</strong>. This creates a fresh token for your agent and puts a ready-made setup prompt on your clipboard.</li>
@@ -74,6 +77,6 @@ export function agentGuide(origin: string, enabled: boolean) {
   <li><strong>Not a law firm.</strong> Immigrant OS is not a law firm and is not affiliated with USCIS or any government agency.</li>
   <li><strong>No legal advice.</strong> Nothing in the app is legal advice. For questions about your case, talk to a qualified immigration attorney.</li>
   <li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility. Verify dates and requirements against official sources.</li></ul>
-  <p class="agent-links"><a href="/auth/login">Sign in</a> · <a href="/privacy">Privacy</a> · <a href="${requestAccessHref}">Join open beta</a></p>
-  </main>`);
+  <p class="agent-links"><a href="${connectSignInHref}">Sign in</a> · <a href="/privacy">Privacy</a> · <a href="${requestAccessHref}">Join open beta</a></p>
+  </main>`, undefined, "en", connectSignInHref);
 }

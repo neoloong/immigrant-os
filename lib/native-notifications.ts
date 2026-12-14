@@ -25,19 +25,37 @@ async function clear(plugin: LocalNotificationsPlugin) {
 export async function clearDateReminders(): Promise<void> {
   return serial(async () => { const plugin = nativeNotifications(); if (plugin) await clear(plugin); });
 }
+let pendingAuthClear: Promise<void> | null = null;
+export function clearDateRemindersOnAuthError(status: number): void {
+  if (status !== 401) return;
+  if (pendingAuthClear) return;
+  pendingAuthClear = clearDateReminders().catch(() => undefined).finally(() => { pendingAuthClear = null; });
+}
+function isPendingReminder(item: { id?: unknown; schedule?: { at?: unknown } }, now: number): boolean {
+  if (!ids.includes(Number(item.id))) return false;
+  const at = item.schedule?.at;
+  if (at === undefined || at === null) return true;
+  const time = at instanceof Date ? at.getTime() : typeof at === "number" ? at : Date.parse(String(at));
+  return Number.isFinite(time) ? time > now : true;
+}
 export async function pendingDateReminders(): Promise<number | null> {
   const plugin = nativeNotifications();
   if (!plugin) return null;
-  const pending = await plugin.getPending();
-  return pending.notifications.filter(({ id }) => ids.includes(Number(id))).length;
+  const pending = typeof plugin.getAll === "function"
+    ? await plugin.getAll({ state: "SCHEDULED" })
+    : await plugin.getPending();
+  const now = Date.now();
+  return pending.notifications.filter((item) => isPendingReminder(item, now)).length;
 }
 export async function replaceDateReminders(notifications: DateReminder[]): Promise<number> {
   return serial(async () => {
     const plugin = nativeNotifications();
     if (!plugin) throw new Error("Device reminders are unavailable in this browser or app version.");
-    let permission = await plugin.checkPermissions();
-    if (permission.display === "prompt" || permission.display === "prompt-with-rationale") permission = await plugin.requestPermissions();
-    if (permission.display !== "granted") throw new Error("Notifications are not allowed. You can change this in your device’s notification settings.");
+    if (notifications.length) {
+      let permission = await plugin.checkPermissions();
+      if (permission.display === "prompt" || permission.display === "prompt-with-rationale") permission = await plugin.requestPermissions();
+      if (permission.display !== "granted") throw new Error("Notifications are not allowed. You can change this in your device’s notification settings.");
+    }
     await clear(plugin);
     if (notifications.length) await plugin.schedule({ notifications });
     const count = await pendingDateReminders();

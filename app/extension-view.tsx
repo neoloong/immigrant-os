@@ -17,6 +17,7 @@ import {
   type ExtensionSource,
 } from "../lib/extension";
 import Icon from "./icon";
+import { clearDateRemindersOnAuthError } from "../lib/native-notifications";
 
 type Person = { name: string; possessive: string; possessiveCap: string; isSelf: boolean };
 type Notify = (message: string, tone?: "success" | "error") => void;
@@ -26,7 +27,10 @@ type Available = Extract<ExtensionHelper, { available: true }>;
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, cache: "no-store", headers: { "content-type": "application/json" } });
   const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    clearDateRemindersOnAuthError(response.status);
+    throw new Error(payload.error || `Request failed (${response.status}).`);
+  }
   return payload;
 }
 

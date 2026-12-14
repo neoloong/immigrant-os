@@ -6,12 +6,13 @@ import { scrollBehavior, scrollToConnect } from "./ui-interactions";
 
 export function useViewRouter(ready: boolean, profileId: string | undefined) {
   const [view, setView] = useState<View>(() => typeof window === "undefined" ? "home" : parseRoute(window.location.hash).view);
-  const [navigation, setNavigation] = useState<NavigateOptions>({});
+  const [navigation, setNavigation] = useState<NavigateOptions>(() => typeof window !== "undefined" && parseRoute(window.location.hash).connect ? { connect: true } : {});
   const [familyReturn, setFamilyReturn] = useState<View>("home");
   const current = useRef({ view, profileId });
   const positions = useRef(new Map<string, number>());
   const started = useRef(false);
   const retapping = useRef(false);
+  const localNav = useRef(false);
   const lastHash = useRef("");
   useEffect(() => { current.current = { view, profileId }; }, [view, profileId]);
 
@@ -22,6 +23,7 @@ export function useViewRouter(ready: boolean, profileId: string | undefined) {
 
   useEffect(() => {
     if (!ready) return; // Auth, onboarding and fatal screens never rewrite the URL.
+    localNav.current = false;
     const previousRestoration = window.history.scrollRestoration;
     window.history.scrollRestoration = "manual";
     const read = () => {
@@ -56,7 +58,19 @@ export function useViewRouter(ready: boolean, profileId: string | undefined) {
   useEffect(() => {
     // Retap already started its own scroll; still clean up any pending restore.
     if (retapping.current) { retapping.current = false; return; }
-    if (!ready || !started.current) return;
+    if (!ready) {
+      if (profileId || !localNav.current) return;
+      let second = 0;
+      const first = requestAnimationFrame(() => {
+        second = requestAnimationFrame(() => {
+          localNav.current = false;
+          if (navigation.connect) scrollToConnect();
+          else window.scrollTo({ top: 0, behavior: "instant" });
+        });
+      });
+      return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+    }
+    if (!started.current) return;
     // Run after the destination has rendered; cancel obsolete restores on quick navigation.
     let second = 0;
     const first = requestAnimationFrame(() => {
@@ -70,7 +84,16 @@ export function useViewRouter(ready: boolean, profileId: string | undefined) {
   }, [ready, profileId, view, navigation]);
 
   const go = (next: View, options: NavigateOptions = {}) => {
-    if (!ready) return;
+    if (!ready) {
+      // Allow minimal home <-> settings (and connect scroll) during no-profile onboarding without touching history.
+      if (profileId || (next !== "home" && next !== "settings")) return;
+      retapping.current = false;
+      localNav.current = true;
+      current.current = { view: next, profileId };
+      setNavigation(next === "settings" && options.connect ? { connect: true } : {});
+      setView(next);
+      return;
+    }
     const hash = formatRoute(next, !!options.connect);
     const sameView = next === current.current.view;
     if (sameView && !options.focusCaseId && !options.addCase && !options.connect) {

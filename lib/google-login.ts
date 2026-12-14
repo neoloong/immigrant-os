@@ -7,6 +7,7 @@ import {
   timingSafeEqual,
 } from "./auth";
 import { isEmailEligible, normalizeEmail, type BrandedLoginEnv } from "./branded-login";
+import { loginDestination, loginHref, parseLoginNext, parseLoginNextParam, type LoginNext } from "./login-next";
 import { GOOGLE_LOGIN_ERROR_CODE } from "./public-pages";
 
 export const GOOGLE_START_PATH = "/auth/google/start";
@@ -35,6 +36,7 @@ type GoogleOAuthCookiePayload = {
   code_verifier: string;
   nonce: string;
   exp: number;
+  next?: LoginNext;
 };
 
 type GoogleJwk = JsonWebKey & { kid?: string };
@@ -171,7 +173,7 @@ async function verifyOAuthCookie(
     return null;
   }
 
-  const { state, code_verifier: codeVerifier, nonce, exp } = parsed;
+  const { state, code_verifier: codeVerifier, nonce, exp, next: rawNext } = parsed;
   if (
     typeof state !== "string"
     || state.length < 32
@@ -183,10 +185,12 @@ async function verifyOAuthCookie(
     || typeof exp !== "number"
     || !Number.isFinite(exp)
     || exp <= nowSeconds
+    || (rawNext !== undefined && rawNext !== "connect")
   ) {
     return null;
   }
-  return { state, code_verifier: codeVerifier, nonce, exp };
+  const next = parseLoginNext(rawNext);
+  return next ? { state, code_verifier: codeVerifier, nonce, exp, next } : { state, code_verifier: codeVerifier, nonce, exp };
 }
 
 function buildOAuthSetCookie(value: string, expiresAt: Date): string {
@@ -407,11 +411,11 @@ async function exchangeAuthorizationCode(params: {
   }
 }
 
-function callbackFailure(reason: string): Response {
+function callbackFailure(reason: string, next?: LoginNext): Response {
   console.error(`google_login_${reason}`);
   const headers = new Headers({
     ...PRIVATE_HEADERS,
-    location: `/auth/login?error=${GOOGLE_LOGIN_ERROR_CODE}`,
+    location: loginHref({ error: GOOGLE_LOGIN_ERROR_CODE, next }),
   });
   headers.append("set-cookie", CLEAR_OAUTH_COOKIE);
   return new Response(null, { status: 303, headers });
@@ -434,6 +438,8 @@ export async function handleGoogleStart(
     return Response.json({ error: "Sign-in is not configured." }, { status: 503, headers: PRIVATE_HEADERS });
   }
 
+  const requestUrl = new URL(request.url);
+  const next = parseLoginNextParam(requestUrl.searchParams);
   const state = randomBase64Url(32);
   const codeVerifier = randomBase64Url(48);
   const codeChallenge = await computeCodeChallenge(codeVerifier);
@@ -441,11 +447,10 @@ export async function handleGoogleStart(
   const expiresAt = new Date(Date.now() + GOOGLE_OAUTH_TTL_SECONDS * 1000);
   const exp = Math.floor(expiresAt.getTime() / 1000);
   const cookieValue = await signOAuthCookie(
-    { state, code_verifier: codeVerifier, nonce, exp },
+    next ? { state, code_verifier: codeVerifier, nonce, exp, next } : { state, code_verifier: codeVerifier, nonce, exp },
     secret,
   );
 
-  const requestUrl = new URL(request.url);
   const redirectUri = `${requestUrl.origin}${GOOGLE_CALLBACK_PATH}`;
   const authUrl = new URL(GOOGLE_AUTH_ENDPOINT);
   authUrl.searchParams.set("client_id", clientConfig.clientId);
@@ -515,7 +520,7 @@ export async function handleGoogleCallback(
     codeVerifier: cookiePayload.code_verifier,
   });
   if (!idToken) {
-    return callbackFailure("token_exchange_failed");
+    return callbackFailure("token_exchange_failed", cookiePayload.next);
   }
 
   const verified = await verifyGoogleIdToken(idToken, {
@@ -523,24 +528,24 @@ export async function handleGoogleCallback(
     expectedNonce: cookiePayload.nonce,
   });
   if (!verified.ok) {
-    return callbackFailure(verified.reason);
+    return callbackFailure(verified.reason, cookiePayload.next);
   }
 
   const eligible = await isEmailEligible(verified.email, env.BRANDED_LOGIN_ALLOWLIST);
   if (!eligible) {
-    return callbackFailure("ineligible");
+    return callbackFailure("ineligible", cookiePayload.next);
   }
 
   const previous = sessionCookieFromRequest(request);
   if (previous) await revokeSession(previous);
   const session = await issueSession(verified.email);
   if (!session) {
-    return callbackFailure("session_unavailable");
+    return callbackFailure("session_unavailable", cookiePayload.next);
   }
 
   const headers = new Headers({
     ...PRIVATE_HEADERS,
-    location: "/",
+    location: loginDestination(cookiePayload.next),
   });
   headers.append(
     "set-cookie",
