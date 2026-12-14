@@ -194,8 +194,8 @@ test("2e & 2h. unknown human paths return HTML 404 with link home while API/MCP 
       const html = await r.text();
       assert.match(html, /<h1>Page not found<\/h1>/);
       assert.match(html, /<a[^>]*href="\/"[^>]*>Return home<\/a>/);
-      // HSTS intentionally left unchanged at max-age=86400 (no includeSubDomains)
-      assert.equal(r.headers.get("strict-transport-security"), "max-age=86400");
+      // Canonical host: staged strong policy, no includeSubDomains and no preload.
+      assert.equal(r.headers.get("strict-transport-security"), "max-age=15768000");
     }
     const head = await call(path, { method: "HEAD" }, sessionEnv);
     assert.equal(head.status, 404);

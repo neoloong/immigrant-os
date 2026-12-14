@@ -75,6 +75,13 @@ const deletion = (f, code, options = {}) => f.call("/api/account-deletion", { bo
 
 test("deletion: full schema and paginated R2 scope, second owner untouched, cookie and token invalidated", async (t) => {
   const f = await fixture(t); const code = await f.code();
+  // Seed a stale upload marker (older than the 15 minute window, so it does
+  // not block deletion) for both owners: every owner-scoped table must hold a
+  // row for the deleted owner before the call and none after it.
+  for (const who of [f.a, f.b]) await f.DB.prepare("INSERT INTO document_uploads(id,owner,object_key,created_at) VALUES(?,?,?,?)")
+    .bind(`upload-${who.owner}`, who.owner, prefix(who.owner) + "recorded/file.pdf", ago(20)).run();
+  assert.equal((await f.counts(f.a.owner)).document_uploads, 1, "the deleted owner has an upload marker row");
+  assert.equal((await f.counts(f.b.owner)).document_uploads, 1, "the other owner has an upload marker row");
   const before = await f.counts(f.b.owner); const otherObjects = [...f.objects].filter(([key]) => key.startsWith(prefix(f.b.owner)));
   const response = await deletion(f, code); assert.equal(response.status, 200, await response.clone().text());
   assert.equal((await response.json()).ok, true); assert.match(response.headers.get("set-cookie"), /immigrant_session=;.*Max-Age=0/);
