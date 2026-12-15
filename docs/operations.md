@@ -4,7 +4,7 @@
 
 Use Node 22.13 or later. Run `npm ci`, then `npm run dev` for local development.
 Run `npm test` to build, validate the Sites artifact and test HTML rendering.
-Tests that load the built Worker (`dist/server/index.js`) need that bundle to be current: `npm test` builds first, so the check passes there, and a bare `node --test` against a stale bundle fails with a freshness error instead of quietly testing old code. Run `npm run build` after every source change before running the tests directly.
+Tests that load the built Worker (`dist/server/index.js`) need that bundle to be current: `npm test` builds first, and `npm run build` must be run after every source change before running those tests directly with `node --test`. Currently only `tests/webready-full-loop.test.mjs` enforces an automatic freshness check (failing a bare `node --test` run when `dist/server/index.js` is older than its sources); other Worker tests do not guard against a stale bundle.
 The portable build uses Node for a three-minute timeout and requires no Homebrew coreutils.
 The old `npm run install:ci` helper is Linux-only; ordinary `npm ci` uses the same lockfile on Mac.
 
@@ -41,13 +41,21 @@ Domain purchase and changing the audience are separate user decisions. No domain
 
 The canonical host `immigrantos.com` answers https requests with `strict-transport-security: max-age=15768000` (six months, no `includeSubDomains`, no `preload`). Every other https host keeps `max-age=86400`, and http answers carry no policy at all. This runbook is the way to shorten the canonical policy if a TLS or certificate incident makes the long commitment a liability. It changes documentation and the one constant named below; it does not add a runtime knob and it does not touch the host logic.
 
-1. Edit `lib/http-boundary.ts` and set `CANONICAL_HSTS` to a small value, for example `max-age=300`. Keep `includeSubDomains` and `preload` off, and keep `CANONICAL_HOST` and `DEFAULT_HSTS` unchanged.
+1. Edit `lib/http-boundary.ts` and set `CANONICAL_HSTS` to a small value (for example `max-age=300`), or to `max-age=0` to instruct returning clients to clear the stored HSTS policy immediately. Keep `includeSubDomains` and `preload` off, and keep `CANONICAL_HOST` and `DEFAULT_HSTS` unchanged.
 
-2. Update the policy assertions in the same change, or the test suite fails on the old value: `CANONICAL_POLICY` in `tests/webready-hsts.test.mjs`, and the two literal `max-age=15768000` expectations in `tests/daily-test-2026-12-13.test.mjs` and `tests/promotion-round1.test.mjs`.
+2. Update the policy assertions in the same change, or the test suite fails on the old value: `CANONICAL_POLICY` in `tests/webready-hsts.test.mjs`, and the three literal `max-age=15768000` expectations across two test files (one in `tests/daily-test-2026-12-13.test.mjs` and two in `tests/promotion-round1.test.mjs`).
 
 3. Build and test locally: `npm run build` and `npm test`. The HSTS locks must pass with the new value.
 
-4. Deploy through the normal release path described above (build and test, push the exact source revision to the Sites source repository with a short-lived credential, save and deploy that revision, then verify the deployment status). Deploying is an operator step: this repository records the runbook, it does not perform it.
+4. Deploy the Cloudflare Worker through the release path in `docs/cloudflare-hosting.md` (after local build and tests pass):
+
+   ```sh
+   npm run build
+   npx wrangler deploy --dry-run --config dist/server/wrangler.json
+   npx wrangler deploy --config dist/server/wrangler.json
+   ```
+
+   Inspect the dry-run output before deploying, and verify the deployment status after it completes. Deploying is an operator step: this repository records the runbook, it does not perform it.
 
 5. Verify the live header after the deployment, with an unauthenticated read of the public site:
 
@@ -55,11 +63,11 @@ The canonical host `immigrantos.com` answers https requests with `strict-transpo
    curl -sI https://immigrantos.com/ | grep -i strict-transport-security
    ```
 
-   The expected answer is the smaller `max-age` that was deployed.
+   The expected answer is the smaller `max-age` (or `max-age=0`) that was deployed.
 
 6. Roll back by restoring the previous `CANONICAL_HSTS` value, rebuilding, redeploying and repeating step 5.
 
-Browser caveat: an HSTS policy is cached by the browser for its `max-age` in seconds. A client that already stored the six-month policy keeps that policy until it expires, and browsers ignore a weaker policy sent over an established https connection. Lowering `max-age` therefore limits the exposure for clients that read the header again; it cannot shorten a policy a client has already cached.
+Browser caveat (RFC 6797): when a client receives a valid `strict-transport-security` header over an error-free https connection, it replaces its stored HSTS policy for the host with the new `max-age` (even when shorter), and `max-age=0` removes the stored policy immediately. Browsers ignore HSTS headers received over http or over an https connection with invalid TLS/certificate errors. Clients that cannot reach the host over valid TLS during a broken-TLS incident, or that never return over valid https, keep their previously cached policy until it expires.
 
 ### Independent hosting provisioning (runbook)
 
