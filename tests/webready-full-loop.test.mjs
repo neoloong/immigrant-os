@@ -2,31 +2,36 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, readdir } from "node:fs/promises";
 import { sqliteD1 } from "./helpers/sqlite-d1.mjs";
-import { importTs } from "./helpers/ts-module.mjs";
+// Imported first on purpose: it installs the local mailer stub and the console
+// capture before the built Worker is evaluated.
+import {
+  assertBundleFresh,
+  assertMailerStubCaptured,
+  assertNoConsoleOutput,
+  mail,
+  mailErrors,
+} from "./helpers/local-loop.mjs";
 
 // Local synthetic full loop. The sign-in code and the deletion code are
 // captured from an in-process mailer stub: nothing is delivered to a real
 // inbox, no external request leaves the process, and no code, token or
-// credential value is printed or logged. The agent token is minted by the
-// app in this process and used by the same process.
-const mail = [];
-const mailErrors = [];
-globalThis.fetch = async (url, options) => {
-  try {
-    assert.equal(String(url), "https://api.resend.com/emails", "no real network permitted");
-    mail.push(JSON.parse(options.body));
-    return Response.json({ id: "synthetic-mail" });
-  } catch (error) {
-    mailErrors.push(`${String(url)} :: ${error?.message ?? error}`);
-    throw error;
-  }
-};
+// credential value is printed or logged. The agent token is minted by the app
+// in this process and used by the same process.
+//
+// Every step below runs against the built Worker only. The browser-side paste
+// parser is not part of the server bundle, so this file does not import it:
+// the parser has its own tests in tests/case-paste*.test.mjs, and here the
+// confirmed paste fields are written out and the endpoint is checked on its
+// own answers.
 
-// The worker bundle is loaded after the stub is installed: the mailer in the
-// bundle may capture the global fetch when the module is evaluated, and this
-// loop must never reach the real mail service.
+// The built Worker must be current. `npm test` builds first, so this only
+// fires for a bare `node --test` run against a stale bundle.
+await assertBundleFresh();
+
+// Loaded after the stub is installed: the Worker captures the original fetch
+// once, at module evaluation, and routes every later fetch call to it.
 const { default: worker } = await import("../dist/server/index.js");
-const { parsePastedStatus, validateConfirmedStatus } = await importTs("lib/case-paste.ts");
+assertMailerStubCaptured();
 
 const secret = "synthetic-full-loop-session-secret-value-only".repeat(2);
 const origin = "https://immigrantos.com";
@@ -91,6 +96,7 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
   // 2. Sign-in code, captured by the local mailer stub only.
   const codeRequest = await f.call("/auth/login/code", { method: "POST", body: { email: owner } });
   assert.equal(codeRequest.status, 200, await codeRequest.clone().text());
+  assert.ok(mail.length > 0, "the local mailer stub captured the sign-in email");
   const signInMail = mail.at(-1);
   assert.equal(signInMail.to[0], owner);
   const signInCode = /sign-in code is:\s*(\d{6})/i.exec(signInMail.text)?.[1];
@@ -116,23 +122,39 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
   assert.equal(savedCase.receiptNumber, receipt);
   assert.equal(savedCase.statusSource, "user");
 
-  // 6. Invented status text through the real parser and the real endpoint.
-  const pastedText = [
-    "Case Status Online",
-    `Receipt Number: ${receipt}`,
-    "Your Current Status:",
-    "Case Was Received",
-    "On March 5, 2026, we received your Form I-765, Application for Employment Authorization, and mailed you a receipt notice.",
-  ].join("\n");
-  const parsed = parsePastedStatus(pastedText, receipt);
-  assert.equal(parsed.empty, false);
-  assert.equal(parsed.headline, "Case Was Received");
-  const confirmed = validateConfirmedStatus({ headline: parsed.headline, date: parsed.date ?? null, body: parsed.body }, receipt);
-  const pasteResponse = await f.call("/api/cases", { method: "PATCH", body: { id: savedCase.id, pasted: confirmed }, cookie });
+  // 6. A user-confirmed pasted status through the real endpoint. The endpoint
+  //    is checked on its own answers: what it stored, what it recorded in the
+  //    history and what it refuses.
+  const confirmedPaste = {
+    headline: "Case Was Received",
+    date: "2026-03-05",
+    body: "On March 5, 2026, we received your Form I-765, Application for Employment Authorization, and mailed you a receipt notice.",
+  };
+  const pasteResponse = await f.call("/api/cases", { method: "PATCH", body: { id: savedCase.id, pasted: confirmedPaste }, cookie });
   assert.equal(pasteResponse.status, 200, await pasteResponse.clone().text());
   const pastedCase = (await pasteResponse.json()).case;
-  assert.equal(pastedCase.statusSource, "user-pasted");
   assert.equal(pastedCase.statusText, "Case Was Received");
+  assert.equal(pastedCase.statusSource, "user-pasted");
+  assert.ok(pastedCase.lastCheckedAt, "the paste is recorded with its own check time");
+  const pastedEvent = await f.DB.prepare("SELECT status_text, source FROM case_status_events WHERE owner = ? AND case_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(owner, savedCase.id).first();
+  assert.equal(pastedEvent.source, "user-pasted");
+  assert.equal(
+    pastedEvent.status_text,
+    "Case Was Received\nStatus date: 2026-03-05\nOn March 5, 2026, we received your Form I-765, Application for Employment Authorization, and mailed you a receipt notice.",
+  );
+  // The endpoint screens the confirmed fields itself: a paste naming another
+  // receipt is refused, whatever the client claims, and the stored status
+  // stays as it was.
+  const mismatch = await f.call("/api/cases", {
+    method: "PATCH",
+    body: { id: savedCase.id, pasted: { headline: "Case Was Received", date: "2026-03-06", body: "Receipt Number: IOE0000000002 your other case was received." } },
+    cookie,
+  });
+  assert.equal(mismatch.status, 400, await mismatch.clone().text());
+  assert.ok((await mismatch.json()).error, "the refused paste carries an error");
+  const afterRefusal = await f.DB.prepare("SELECT status_text, status_source FROM tracked_cases WHERE id = ?").bind(savedCase.id).first();
+  assert.equal(afterRefusal.status_text, "Case Was Received");
+  assert.equal(afterRefusal.status_source, "user-pasted");
 
   // 7. Agent token minted by the app; the value stays in this process.
   const tokenResponse = await f.call("/api/agent-tokens", { method: "POST", body: { label: "Synthetic full loop", scopes: "write" }, cookie });
@@ -160,7 +182,6 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
 
   // 10. Account deletion, with the code captured by the local mailer stub.
   const deletionCodeRequest = await f.call("/api/account-deletion/code", { method: "POST", body: {}, cookie });
-  assert.deepEqual(mailErrors, [], "the local mailer stub saw no failure");
   assert.equal(deletionCodeRequest.status, 200, await deletionCodeRequest.clone().text());
   const deletionMail = mail.at(-1);
   assert.equal(deletionMail.to[0], owner);
@@ -183,4 +204,11 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
     assert.equal(count, 0, table);
   }
   assert.equal(f.objects.size, 0, "the stored file is gone from the bucket");
+
+  // 12. Nothing left the process and nothing was printed: the only two mails
+  //     are the sign-in code and the deletion code, and no code, token, cookie
+  //     or secret reached the console.
+  assert.equal(mail.length, 2, "only the sign-in code and the deletion code were produced");
+  assert.deepEqual(mailErrors, [], "the local mailer stub saw no failure");
+  assertNoConsoleOutput([signInCode, deletionCode, token, cookie, secret]);
 });
