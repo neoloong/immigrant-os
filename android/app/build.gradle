@@ -67,21 +67,33 @@ android {
     }
 }
 
-// Fail closed: release packaging tasks refuse to produce an unsigned artifact
-// unless the operator explicitly opted in with -PallowUnsignedRelease=true.
-// There is no debug-key fallback. Debug builds and non-packaging tasks
-// (lint, unit tests) are unaffected.
-tasks.configureEach { task ->
-    if (task.name in ['bundleRelease', 'packageRelease', 'assembleRelease']) {
-        task.doFirst {
-            if (!uploadConfigured && !allowUnsignedRelease) {
-                throw new GradleException(
-                    'Release builds fail closed: upload signing is not configured. ' +
-                    'Set all four ANDROID_UPLOAD_* variables, or opt in explicitly with ' +
-                    '-PallowUnsignedRelease=true to build an unsigned artifact. ' +
-                    'Values are never logged.')
-            }
-        }
+// Fail closed at the execution-graph level: before any task executes (and
+// before any UP-TO-DATE check can skip a task action), refuse unsigned release
+// packaging/bundling unless the operator explicitly opted in with
+// -PallowUnsignedRelease=true. Because the gate runs in taskGraph.whenReady,
+// dependency tasks such as signReleaseBundle never execute and no release
+// artifact (AAB or APK) is written when the gate fails. There is no debug-key
+// fallback. Debug builds and non-packaging tasks (lint, unit tests) are
+// unaffected.
+def releaseArtifactTaskNames = [
+    'bundleRelease',
+    'packageReleaseBundle',
+    'signReleaseBundle',
+    'packageRelease',
+    'assembleRelease',
+    'packageReleaseUniversalApk',
+    'makeApkFromBundleForRelease',
+    'extractApksForRelease',
+    'extractApksFromBundleForRelease',
+    'zipApksForRelease',
+] as Set
+gradle.taskGraph.whenReady { taskGraph ->
+    if (!uploadConfigured && !allowUnsignedRelease && taskGraph.allTasks.any { it.project.path == project.path && it.name in releaseArtifactTaskNames }) {
+        throw new GradleException(
+            'Release builds fail closed: upload signing is not configured. ' +
+            'Set all four ANDROID_UPLOAD_* variables, or opt in explicitly with ' +
+            '-PallowUnsignedRelease=true to build an unsigned artifact. ' +
+            'Values are never logged.')
     }
 }
 

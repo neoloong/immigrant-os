@@ -19,16 +19,17 @@ A lost/compromised upload key can be replaced through Google's upload-key reset 
 - `ANDROID_UPLOAD_KEY_ALIAS`: approved alias.
 - `ANDROID_UPLOAD_KEY_PASSWORD`: vault-injected key password.
 
-All absent: a release build **fails closed** and no release artifact is produced. All present: the release uses `signingConfigs.upload`. Partial values, blank `ANDROID_UPLOAD_STORE_FILE`/`ANDROID_UPLOAD_KEY_ALIAS` (passwords are not trimmed), relative `ANDROID_UPLOAD_STORE_FILE` paths, or nonexistent keystore files fail immediately at Gradle configuration time without printing values. Incorrect credentials fail Gradle signing validation. Never add a debug-key fallback. `.gitignore` excludes `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.pepk`, `*.bks`, `*.pem`, `google-services.json`, `key.properties`, `keystore.properties`, local SDK properties and native build outputs. Do not pass secrets on command lines, write them to logs, or commit environment files.
+All absent: a release build **fails closed** at the Gradle task-graph level (`gradle.taskGraph.whenReady`) before any task executes, so the failed build writes no release artifact (neither AAB nor APK; any pre-existing artifact from an earlier `-PallowUnsignedRelease=true` run remains until cleaned). All present: the release uses `signingConfigs.upload`. Partial values, blank `ANDROID_UPLOAD_STORE_FILE`/`ANDROID_UPLOAD_KEY_ALIAS` (passwords are not trimmed), relative `ANDROID_UPLOAD_STORE_FILE` paths, or nonexistent keystore files fail immediately at Gradle configuration time without printing values. Incorrect credentials fail Gradle signing validation. Never add a debug-key fallback. `.gitignore` excludes `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.pepk`, `*.bks`, `*.pem`, `google-services.json`, `key.properties`, `keystore.properties`, local SDK properties and native build outputs. Do not pass secrets on command lines, write them to logs, or commit environment files.
 
 ## Unsigned release builds are opt-in only
 
-Because a silently unsigned release is easy to mistake for a shippable artifact, the release packaging tasks (`bundleRelease`, `packageRelease`, `assembleRelease`) refuse to run unless the four variables above are configured **or** the operator explicitly opts in on the Gradle command line:
+Because a silently unsigned release is easy to mistake for a shippable artifact, an execution-graph gate (`gradle.taskGraph.whenReady`) refuses release packaging and bundling tasks (`bundleRelease`, `packageReleaseBundle`, `signReleaseBundle`, `packageRelease`, `assembleRelease`, and release bundle-APK tasks) before any task executes unless the four variables above are configured **or** the operator explicitly opts in on the Gradle command line:
 
 ```sh
 ./gradlew --no-daemon :app:bundleRelease -PallowUnsignedRelease=true
 ```
 
+- Because the gate runs when the task graph is ready (before execution and before `UP-TO-DATE` checks), a failed release build does not run `signReleaseBundle` or `packageRelease` and writes no release AAB or APK. Re-running without `-PallowUnsignedRelease=true` after an earlier opt-in build still fails closed instead of succeeding `UP-TO-DATE` (though it does not delete pre-existing outputs on disk; clean build outputs explicitly before switching modes).
 - The opt-in is read from the Gradle command line only (`-P`). It is **not** read from `gradle.properties`, `~/.gradle/gradle.properties` or any other properties file, so it cannot be switched on silently by a committed or user-level setting.
 - Any value other than `true` (including `false`, a typo or an absent flag) keeps the build closed.
 - The failure message names the missing configuration and the opt-in flag and never prints a variable value.
