@@ -225,7 +225,7 @@ ${accessBodyHtml}
 export function privacyPage(): string {
   return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
-<p>Effective December 12, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
+<p>Effective December 14, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
 <ul>
@@ -246,7 +246,7 @@ export function privacyPage(): string {
 <p>A connected AI can access the family profiles in your account within its token’s read/write permissions. Obtain family members’ permission before sharing their records. Returned data is handled by the AI provider under its own terms and privacy policy. Revoking a token stops future token access; it does not erase copies already received by that provider. Keep tokens private.</p>
 <h2>Optional device reminders</h2>
 <p>App builds with notification support can schedule local reminders directly on your device from saved passport and visa expiry dates when you turn them on in Settings. Only notification times and generic text are scheduled on that device; no push server is used (nothing is sent through an external notification server). After changing dates, refresh your reminder snapshot in Settings so the device updates its scheduled list.</p>
-<p>Signing out or deleting your account in that app attempts to clear its reminders on that device. Web deletion cannot reach reminders on other devices; turn those off separately. Device settings may hide or delay notifications. Existing app versions may not include this feature.</p>
+<p>Signing out or deleting your account in that app attempts to clear its reminders on that device. The app also stores a local, one-way keyed marker of the signed-in address in local storage so it can detect an account change and clear that device’s reminders. Web deletion cannot reach reminders on other devices; turn those off separately. Device settings may hide or delay notifications. Existing app versions may not include this feature.</p>
 <h2>What we don't do</h2>
 <ul>
 <li>Your data is never sold.</li>

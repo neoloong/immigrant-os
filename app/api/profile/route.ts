@@ -7,7 +7,7 @@ import {
   renameProfile,
   saveProfile,
 } from "../../../lib/workspace";
-import { ownerFromRequest, unauthorized } from "../../../lib/auth";
+import { accountSignalForOwner, ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { normalizeProfile } from "../../../lib/profile";
 
 export async function GET(request: Request) {
@@ -18,16 +18,19 @@ export async function GET(request: Request) {
   const profileId = url.searchParams.get("profileId");
 
   try {
-    const profiles = await listProfiles(owner);
+    const [profiles, accountSignal] = await Promise.all([
+      listProfiles(owner),
+      accountSignalForOwner(owner),
+    ]);
     if (profileId && profileId.trim()) {
       const profile = await loadProfile(owner, profileId);
       if (!profile) {
         return Response.json({ error: "Profile not found." }, { status: 404 });
       }
-      return Response.json({ profile, profiles });
+      return Response.json({ profile, profiles, accountSignal });
     }
     const profile = profiles.find((row) => row.isPrimary) ?? profiles[0] ?? null;
-    return Response.json({ profile, profiles });
+    return Response.json({ profile, profiles, accountSignal });
   } catch (error) {
     return databaseError(error);
   }

@@ -169,3 +169,14 @@ export async function sessionIdFromRequest(request: Request): Promise<string | n
   const cookie = sessionCookieFromRequest(request);
   return config.sessionSecret && cookie ? verifySessionValue(cookie, config.sessionSecret) : null;
 }
+
+// Deterministic, keyed pseudonym of the normalized owner used by the client
+// to detect a direct account switch without exposing the owner identity.
+export async function accountSignalForOwner(owner: string): Promise<string | null> {
+  const config = getAuthConfig();
+  if (!config.sessionSecret) return null;
+  const normalized = owner.trim().toLowerCase();
+  if (!normalized) return null;
+  const digest = await hmacSha256(config.sessionSecret, `account-signal:v1:${normalized}`);
+  return base64UrlEncode(digest.subarray(0, 16));
+}
