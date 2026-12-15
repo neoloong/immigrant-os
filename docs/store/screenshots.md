@@ -1,6 +1,6 @@
-# Synthetic screenshot preparation — December 12, 2026
+# Synthetic screenshot preparation — December 12, 2026 (updated December 14, 2026)
 
-No screenshots were captured in the earlier app-launch session or this Android preparation. A local Chrome `--headless=new --dump-dom about:blank` probe with an isolated `/tmp` profile aborted with exit **134**, before rendering and without diagnostic text. No production login or image fabrication was used. There are no PNG paths or dimensions to report as completed captures.
+No store screenshots were captured in the earlier app-launch session or in the December 12 Android preparation. A local Chrome `--headless=new --dump-dom about:blank` probe with an isolated `/tmp` profile aborted with exit **134**, before rendering and without diagnostic text. No production login or image fabrication was used. There are no PNG paths or dimensions to report as completed captures. The December 14, 2026 emulator check described below is an engineering check, not a store-screenshot capture.
 
 ## Required sizes and operator device decision
 
@@ -40,6 +40,8 @@ Supply 2–8 genuine phone screenshots, PNG or JPEG, at most 8 MB each, each sid
 
 Capture Home, Plan with source/limitations visible, Cases with manual provenance, Documents with a labeled synthetic file, and Settings/reminders/deletion (up to eight). Use the newly built shell and an isolated synthetic account/harness; the fixture alone is not a signed-in UI or a working demo. Check safe areas, font scaling, keyboard/cropping and absence of codes/tokens/emails/real documents. No fabricated UI, notification composites or legal outcome claims.
 
-No Android UI captures were produced. The release bundle is unsigned and cannot be directly installed as an APK; no signing keys were accessed/generated. Although an AVD exists, an isolated signed synthetic capture path is not established. A production login is outside this task. Emulator smoke launch was optional and skipped; no device acceptance claimed.
+No isolated synthetic store screenshots were produced. The release bundle is unsigned and cannot be directly installed as an APK; no signing keys were accessed/generated. An isolated signed synthetic capture path is still not established, and a production login is outside this task.
+
+**December 14, 2026 emulator check.** The app was installed and launched on the Android emulator (AVD `immigrant-os-test`) and the launcher icon, the notification icon and the sign-in flow were checked: the landing page, the sign-in page and the 6-digit sign-in code page were each reached. These captures are engineering evidence only. They are **not** store screenshots, they were **not committed to this repository** (they live in local test artifacts outside the project), and the journey stopped at the sign-in code page, so no signed-in UI was captured and the Android phone capture checklist above is not satisfied by them. **No real-device acceptance has been performed**, and none is claimed.
 
 The icon is 512×512 RGBA PNG; the feature graphic is 1024×500 RGB PNG, with existing blue logo shapes and background `#f8f9f6`. Source: approved `public/favicon.svg`, also used by `scripts/mobile-assets.mjs` for native assets. Reproduce with `node scripts/store-android-assets.mjs` after `npm ci` (uses existing transitive sharp dependency). Feature graphic text: “Immigrant OS” / “Dates. Documents. Your records.” It contains no UI. Both artwork files were visually inspected; dimensions were verified with sharp metadata. These are artwork, not screenshots.
