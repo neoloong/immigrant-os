@@ -2,6 +2,17 @@ import { PUBLIC_PAGE_HEADERS, publicPage } from "./public-pages";
 
 // The app has a single SPA page at /. These prefixes are owned by auth,
 // data routes, vinext or the hosting layer; keep their routing/auth intact.
+const CANONICAL_HOST = "immigrantos.com";
+// Staged HSTS for the canonical host only. This exact host already forces
+// https in code (the http -> https redirect below), TLS is Cloudflare-managed,
+// and the policy covers this host only, so a TLS lapse can be recovered when
+// the max-age expires instead of for a year. Six months is a deliberate
+// staging step: raise it to one year only after a DNS/TLS audit proves every
+// subdomain serves https, and keep includeSubDomains and preload off until
+// that audit exists. Other https hosts keep the existing short policy because
+// their TLS state cannot be proven from this repository.
+const CANONICAL_HSTS = "max-age=15768000";
+const DEFAULT_HSTS = "max-age=86400";
 const EXACT_ROUTES = new Set(["/", "/agents", "/llms.txt", "/privacy", "/support", "/delete-account", "/waitlist", "/mcp", "/api", "/auth", "/manifest.webmanifest", "/icon", "/window.svg", "/globe.svg", "/file.svg", "/signin-with-chatgpt", "/signout-with-chatgpt"]);
 const ROUTE_PREFIXES = ["/api/", "/auth/", "/_vinext/", "/_next/", "/assets/", "/cdn-cgi/"];
 const endpointError = "Incorrect MCP endpoint. Use https://immigrantos.com/mcp exactly (no trailing slash, not /sse).";
@@ -11,7 +22,7 @@ export function httpBoundary(request: Request): Response | null {
   // This boundary belongs only to the canonical public host. Other hosts keep
   // their existing routing, assets and auth, including hosting-layer endpoints.
   // Use the request URL, never forwarded host/protocol headers.
-  if (url.hostname !== "immigrantos.com") return null;
+  if (url.hostname !== CANONICAL_HOST) return null;
   if (url.protocol === "http:") {
     url.protocol = "https:";
     const status = request.method === "GET" || request.method === "HEAD" ? 301 : 308;
@@ -46,10 +57,12 @@ export function httpBoundary(request: Request): Response | null {
 }
 
 export function withTransportHeaders(request: Request, response: Response): Response {
-  if (new URL(request.url).protocol !== "https:") return response;
-  // Clone to support immutable redirect/asset response headers; no subdomains
-  // or preload commitment in this first short-lived policy.
+  const url = new URL(request.url);
+  if (url.protocol !== "https:") return response;
+  // Clone to support immutable redirect/asset response headers. The strong
+  // policy is limited to the canonical host over https; no includeSubDomains
+  // and no preload are promised for any host.
   const headers = new Headers(response.headers);
-  headers.set("strict-transport-security", "max-age=86400");
+  headers.set("strict-transport-security", url.hostname === CANONICAL_HOST ? CANONICAL_HSTS : DEFAULT_HSTS);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }

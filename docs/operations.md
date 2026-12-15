@@ -4,6 +4,7 @@
 
 Use Node 22.13 or later. Run `npm ci`, then `npm run dev` for local development.
 Run `npm test` to build, validate the Sites artifact and test HTML rendering.
+Tests that load the built Worker (`dist/server/index.js`) need that bundle to be current: `npm test` builds first, and `npm run build` must be run after every source change before running those tests directly with `node --test`. Currently only `tests/webready-full-loop.test.mjs` enforces an automatic freshness check (failing a bare `node --test` run when `dist/server/index.js` is older than its sources); other Worker tests do not guard against a stale bundle.
 The portable build uses Node for a three-minute timeout and requires no Homebrew coreutils.
 The old `npm run install:ci` helper is Linux-only; ordinary `npm ci` uses the same lockfile on Mac.
 
@@ -35,6 +36,38 @@ The existing owner-private Site is https://immigrant-os.neoloong.chatgpt.site. F
 Independent hosting should retain the Cloudflare Worker/D1/R2 architecture, but is not ready for a direct deploy: set `AUTH_MODE=session` and a `SESSION_SECRET` (>= 32 chars) so the Worker rejects the Sites-injected identity header and validates HMAC-signed `immigrant_session` cookies against the `sessions` table. A sign-in flow (IdP/OAuth) that issues sessions still needs to be wired up. The default `AUTH_MODE` is `dispatch`, which preserves the current owner-private Sites behavior (identity from `oai-authenticated-user-email` behind dispatch). A direct public Worker must also provision real D1/R2 resources, apply migrations, and verify user isolation and backups. Do not infer these protections from successful build tests.
 
 Domain purchase and changing the audience are separate user decisions. No domain was purchased and no new paid infrastructure was provisioned by this setup.
+
+### Emergency HSTS downgrade (runbook)
+
+The canonical host `immigrantos.com` answers https requests with `strict-transport-security: max-age=15768000` (six months, no `includeSubDomains`, no `preload`). Every other https host keeps `max-age=86400`, and http answers carry no policy at all. This runbook is the way to shorten the canonical policy if a TLS or certificate incident makes the long commitment a liability. It changes documentation and the one constant named below; it does not add a runtime knob and it does not touch the host logic.
+
+1. Edit `lib/http-boundary.ts` and set `CANONICAL_HSTS` to a small value (for example `max-age=300`), or to `max-age=0` to instruct returning clients to clear the stored HSTS policy immediately. Keep `includeSubDomains` and `preload` off, and keep `CANONICAL_HOST` and `DEFAULT_HSTS` unchanged.
+
+2. Update the policy assertions in the same change, or the test suite fails on the old value: `CANONICAL_POLICY` in `tests/webready-hsts.test.mjs`, and the three literal `max-age=15768000` expectations across two test files (one in `tests/daily-test-2026-12-13.test.mjs` and two in `tests/promotion-round1.test.mjs`).
+
+3. Build and test locally: `npm run build` and `npm test`. The HSTS locks must pass with the new value.
+
+4. Deploy the Cloudflare Worker through the release path in `docs/cloudflare-hosting.md` (after local build and tests pass):
+
+   ```sh
+   npm run build
+   npx wrangler deploy --dry-run --config dist/server/wrangler.json
+   npx wrangler deploy --config dist/server/wrangler.json
+   ```
+
+   Inspect the dry-run output before deploying, and verify the deployment status after it completes. Deploying is an operator step: this repository records the runbook, it does not perform it.
+
+5. Verify the live header after the deployment, with an unauthenticated read of the public site:
+
+   ```sh
+   curl -sI https://immigrantos.com/ | grep -i strict-transport-security
+   ```
+
+   The expected answer is the smaller `max-age` (or `max-age=0`) that was deployed.
+
+6. Roll back by restoring the previous `CANONICAL_HSTS` value, rebuilding, redeploying and repeating step 5.
+
+Browser caveat (RFC 6797): when a client receives a valid `strict-transport-security` header over an error-free https connection, it replaces its stored HSTS policy for the host with the new `max-age` (even when shorter), and `max-age=0` removes the stored policy immediately. Browsers ignore HSTS headers received over http or over an https connection with invalid TLS/certificate errors. Clients that cannot reach the host over valid TLS during a broken-TLS incident, or that never return over valid https, keep their previously cached policy until it expires.
 
 ### Independent hosting provisioning (runbook)
 

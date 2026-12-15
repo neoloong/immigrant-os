@@ -95,6 +95,11 @@ test("agent token lifecycle, MCP protocol, account isolation and compliance", as
       const readerTools = (await good(rpc(read.token, "tools/list"))).result.tools;
       assert.equal(readerTools.length, 7);
       assert.ok(readerTools.some((tool) => tool.name === "get_calendar_export"));
+      // The legacy calendar alias stays in the public tool description, marked
+      // as a legacy alias that only goes away in a future major version.
+      const calendarTool = readerTools.find((tool) => tool.name === "get_calendar_export");
+      assert.match(calendarTool.description, /calendar \(legacy alias of ics/);
+      assert.match(calendarTool.description, /major version/);
       const writerTools = (await good(rpc(write.token, "tools/list"))).result.tools; assert.equal(writerTools.length, 12);
       assert.ok(writerTools.some((tool) => tool.name === "set_action_completed"));
       assert.ok(writerTools.some((tool) => tool.name === "update_case_status"));
