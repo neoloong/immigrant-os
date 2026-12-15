@@ -225,7 +225,7 @@ ${accessBodyHtml}
 export function privacyPage(): string {
   return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
-<p>Effective December 12, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
+<p>Effective December 14, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
 <ul>

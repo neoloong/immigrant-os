@@ -61,7 +61,7 @@ function createMemoryStorage(initial = {}) {
   };
 }
 
-function setupNativeEnv(t, { storage = createMemoryStorage().storage, onCancel, onSchedule } = {}) {
+function setupNativeEnv(t, { storage = createMemoryStorage().storage, onCancel, onDelivered, onSchedule } = {}) {
   const prevWindow = globalThis.window;
   let pending = [{ id: 123 }, { id: REMINDER_ID_START }];
   const nativeCalls = [];
@@ -77,6 +77,7 @@ function setupNativeEnv(t, { storage = createMemoryStorage().storage, onCancel, 
     },
     async removeDeliveredNotificationsById({ ids }) {
       nativeCalls.push("delivered");
+      if (onDelivered) await onDelivered();
       assert.equal(ids.length, 60);
       assert.ok(!ids.includes(123));
     },
@@ -556,24 +557,70 @@ test("SF3: syncAccountReminders fails open (no clear, no throw) when storage is 
   assert.deepEqual(devSetThrowsSwitch.pending(), [{ id: 123 }]);
 });
 
-test("syncAccountReminders: native clear failure does not cause unhandledRejection and queues behind in-flight replaceDateReminders", async (t) => {
+test("syncAccountReminders: native clear failure keeps previous signal for retry, causes no unhandledRejection, and queues behind in-flight replaceDateReminders", async (t) => {
   const mem = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: "old-signal" });
+  let failCancel = true;
+  let failDelivered = false;
   const devFail = setupNativeEnv(t, {
     storage: mem.storage,
-    async onCancel() { throw new Error("synthetic plugin failure"); },
+    async onCancel() {
+      if (failCancel) throw new Error("synthetic cancel failure");
+    },
+    async onDelivered() {
+      if (failDelivered) throw new Error("synthetic delivered failure");
+    },
   });
   let unhandled = null;
   const onUnhandled = (reason) => { unhandled = reason; };
-  process.once("unhandledRejection", onUnhandled);
+  process.on("unhandledRejection", onUnhandled);
   t.after(() => process.removeListener("unhandledRejection", onUnhandled));
 
+  // 1. Plugin failure during cancel(): no throw, no unhandledRejection, previous signal stays, reminders not cleared.
   assert.doesNotThrow(() => sync.syncAccountReminders("new-signal"));
   await flush();
   assert.equal(unhandled, null);
-  assert.equal(mem.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "new-signal");
+  assert.equal(mem.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "old-signal", "failed clear must keep previous signal");
+  assert.deepEqual(mem.calls, [["get", sync.ACCOUNT_SIGNAL_STORAGE_KEY]], "failed clear must not call setItem");
   assert.deepEqual(devFail.nativeCalls, ["cancel"]);
+  assert.equal(devFail.pending().length, 2);
 
-  // Ordering with in-flight replaceDateReminders via shared serial() queue.
+  // 2. Plugin failure during removeDeliveredNotificationsById(): still keeps previous signal so next load retries.
+  failCancel = false;
+  failDelivered = true;
+  mem.calls.length = 0;
+  devFail.resetReminders();
+  assert.doesNotThrow(() => sync.syncAccountReminders("new-signal"));
+  await flush();
+  assert.equal(unhandled, null);
+  assert.equal(mem.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "old-signal", "partial clear failure must keep previous signal");
+  assert.deepEqual(mem.calls, [["get", sync.ACCOUNT_SIGNAL_STORAGE_KEY]]);
+  assert.deepEqual(devFail.nativeCalls, ["cancel", "delivered"]);
+
+  // 3. Subsequent load once plugin recovers: retries clear, clears reminders, and advances stored signal.
+  failDelivered = false;
+  mem.calls.length = 0;
+  devFail.resetReminders();
+  assert.doesNotThrow(() => sync.syncAccountReminders("new-signal"));
+  await flush();
+  assert.equal(unhandled, null);
+  assert.deepEqual(devFail.nativeCalls, ["cancel", "delivered"]);
+  assert.deepEqual(devFail.pending(), [{ id: 123 }]);
+  assert.equal(mem.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "new-signal");
+  assert.deepEqual(mem.calls, [
+    ["get", sync.ACCOUNT_SIGNAL_STORAGE_KEY],
+    ["set", sync.ACCOUNT_SIGNAL_STORAGE_KEY, "new-signal"],
+  ]);
+
+  // 4. Following load as new-signal is now a no-op (no repeated clear).
+  mem.calls.length = 0;
+  devFail.resetReminders();
+  sync.syncAccountReminders("new-signal");
+  await flush();
+  assert.deepEqual(devFail.nativeCalls, []);
+  assert.deepEqual(mem.calls, [["get", sync.ACCOUNT_SIGNAL_STORAGE_KEY]]);
+
+  // Ordering with in-flight replaceDateReminders via shared serial() queue:
+  // stored signal must not advance until the queued clear finishes.
   let releaseSchedule;
   const scheduleBlocked = new Promise((resolve) => { releaseSchedule = resolve; });
   const memQueue = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: "account-a" });
@@ -587,11 +634,122 @@ test("syncAccountReminders: native clear failure does not cause unhandledRejecti
   ]);
   // Trigger account switch while replacement is mid-flight.
   sync.syncAccountReminders("account-b");
+  await flush();
+  assert.equal(memQueue.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "account-a", "signal must stay previous while queued clear is still pending");
   releaseSchedule();
   await replacement;
   await flush();
   assert.equal(await native.pendingDateReminders(), 0, "account-switch clear runs after in-flight schedule and removes it");
   assert.deepEqual(devQueue.pending(), [{ id: 123 }]);
+  assert.equal(memQueue.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "account-b");
+});
+
+test("syncAccountReminders: rapid A->B->C and out-of-order completions preserve newest switch without stale overwrite", async (t) => {
+  const sigA = expectedSignal(SECRET_A, "alice@example.test");
+  const sigB = expectedSignal(SECRET_A, "bob@example.test");
+  const sigC = expectedSignal(SECRET_A, "carol@example.test");
+
+  const deferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  let unhandled = null;
+  const onUnhandled = (reason) => { unhandled = reason; };
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => process.removeListener("unhandledRejection", onUnhandled));
+
+  // 1. Serialized rapid A->B->C through real clearDateReminders():
+  //    B's completion must NOT advance storage to B because C superseded it;
+  //    storage advances directly to C once C's clear resolves.
+  const memSerial = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: sigA });
+  const cancelGates = [deferred(), deferred()];
+  let cancelIndex = 0;
+  const devSerial = setupNativeEnv(t, {
+    storage: memSerial.storage,
+    async onCancel() {
+      const gate = cancelGates[cancelIndex++];
+      if (gate) await gate.promise;
+    },
+  });
+
+  sync.syncAccountReminders(sigB);
+  sync.syncAccountReminders(sigC);
+  await flush();
+  assert.equal(memSerial.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigA, "signal stays A while both clears are pending");
+
+  // Release B's clear first: superseded by C, so storage must NOT write B.
+  cancelGates[0].resolve();
+  await flush();
+  assert.equal(memSerial.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigA, "superseded B completion must not write B");
+
+  // Release C's clear: latest generation commits C.
+  cancelGates[1].resolve();
+  await flush();
+  assert.equal(memSerial.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigC);
+  assert.deepEqual(
+    memSerial.calls.filter(([op]) => op === "set"),
+    [["set", sync.ACCOUNT_SIGNAL_STORAGE_KEY, sigC]],
+    "only the latest switch C writes to storage",
+  );
+  assert.deepEqual(devSerial.nativeCalls, ["cancel", "delivered", "cancel", "delivered"]);
+  assert.deepEqual(devSerial.pending(), [{ id: 123 }]);
+
+  // 2. Out-of-order completion (C resolves BEFORE B): stale B completion must NOT overwrite C.
+  const memOko = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: sigA });
+  setupNativeEnv(t, { storage: memOko.storage });
+  const clearB = deferred();
+  const clearC = deferred();
+  sync.syncAccountReminders(sigB, () => clearB.promise);
+  sync.syncAccountReminders(sigC, () => clearC.promise);
+  await flush();
+  assert.equal(memOko.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigA);
+
+  clearC.resolve();
+  await flush();
+  assert.equal(memOko.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigC, "newer C commits when its clear resolves");
+
+  clearB.resolve();
+  await flush();
+  assert.equal(memOko.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigC, "late B completion must never overwrite newer C");
+  assert.deepEqual(
+    memOko.calls.filter(([op]) => op === "set"),
+    [["set", sync.ACCOUNT_SIGNAL_STORAGE_KEY, sigC]],
+  );
+
+  // 3. Rapid A->B->A while B's clear is still in flight: B's late resolution must NOT overwrite A.
+  const memBack = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: sigA });
+  setupNativeEnv(t, { storage: memBack.storage });
+  const clearBackB = deferred();
+  sync.syncAccountReminders(sigB, () => clearBackB.promise);
+  sync.syncAccountReminders(sigA);
+  clearBackB.resolve();
+  await flush();
+  assert.equal(memBack.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigA, "returning to A invalidates in-flight B write");
+  assert.deepEqual(memBack.calls.filter(([op]) => op === "set"), []);
+
+  // 4. Rapid A->B (resolves) -> C (fails): neither B nor C is written, so next load as C retries.
+  const memFailLatest = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: sigA });
+  setupNativeEnv(t, { storage: memFailLatest.storage });
+  const clearFirstOk = deferred();
+  const clearSecondFail = deferred();
+  sync.syncAccountReminders(sigB, () => clearFirstOk.promise);
+  sync.syncAccountReminders(sigC, () => clearSecondFail.promise);
+  clearFirstOk.resolve();
+  clearSecondFail.reject(new Error("synthetic C clear failure"));
+  await flush();
+  assert.equal(unhandled, null);
+  assert.equal(memFailLatest.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigA, "failed latest switch leaves previous A for retry");
+  assert.deepEqual(memFailLatest.calls.filter(([op]) => op === "set"), []);
+
+  // Retry as C succeeds and stores C.
+  let retried = 0;
+  sync.syncAccountReminders(sigC, async () => { retried++; });
+  await flush();
+  assert.equal(retried, 1);
+  assert.equal(memFailLatest.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), sigC);
 });
 
 // ---------------------------------------------------------------------------
@@ -854,6 +1012,7 @@ test("SF2(c): Home 404-fallback path reaches applyWorkspace and compares account
 
 test("SF5: /privacy discloses the local one-way keyed account-change marker under Optional device reminders", () => {
   const html = privacyPage();
+  assert.match(html, /Effective December 14, 2026/);
   const section = html.split("<h2>Optional device reminders</h2>")[1]?.split("<h2>")[0] ?? "";
   assert.match(section, /one-way keyed marker of the signed-in address in local storage/);
   assert.match(section, /detect an account change and clear that device’s reminders/);
