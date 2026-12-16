@@ -55,7 +55,7 @@ test("worksheet distinguishes conditional obligations, methods and evidence with
   for (const id of ["account-ready", "doc-visa", "doc-passport"]) assert.equal(item(id).optional, true);
   for (const id of ["preparer", "interpreter"]) { assert.equal(item(id).optional, false); assert.match(item(id).detail, /Required if applicable/); }
   assert.match(item("account-ready").detail, /without co-applicants/);
-  assert.match(item("account-ready").detail, /independent filings with separate fees/);
+  assert.doesNotMatch(item("account-ready").detail, /fees?|费用/i);
   assert.equal(item("account-ready").source.url, "https://www.uscis.gov/i539online");
   assert.match(item("form-applicants").detail, /paper Form I-539/);
   assert.match(item("doc-i94").detail, /differ on original\/copy/);
