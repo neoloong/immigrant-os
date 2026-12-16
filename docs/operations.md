@@ -3,7 +3,7 @@
 ## Local development
 
 Use Node 22.13 or later. Run `npm ci`, then `npm run dev` for local development.
-Run `npm test` to build, validate the Sites artifact and test HTML rendering.
+Run `npm test` to build the Worker, validate its fetch export and retained Sites hosting manifest, and run `tests/*.test.mjs` (including HTML rendering).
 Tests that load the built Worker (`dist/server/index.js`) need that bundle to be current: `npm test` builds first, and `npm run build` must be run after every source change before running those tests directly with `node --test`. Currently only `tests/webready-full-loop.test.mjs` enforces an automatic freshness check (failing a bare `node --test` run when `dist/server/index.js` is older than its sources); other Worker tests do not guard against a stale bundle.
 The portable build uses Node for a three-minute timeout and requires no Homebrew coreutils.
 The old `npm run install:ci` helper is Linux-only; ordinary `npm ci` uses the same lockfile on Mac.
@@ -33,7 +33,7 @@ The bootstrap PR imports the recovered history while retaining GitHub's original
 
 The existing owner-private Site is https://immigrant-os.neoloong.chatgpt.site. For continued Sites releases, use the installed Sites publishing workflow with the existing `.openai/hosting.json` project ID: build and test, push the exact source revision to the Sites source repository using a short-lived credential, save and deploy that revision, then verify deployment status. A push to GitHub alone does not publish to Sites. Source backups do not include the hosted database or uploaded files.
 
-Independent hosting should retain the Cloudflare Worker/D1/R2 architecture, but is not ready for a direct deploy: set `AUTH_MODE=session` and a `SESSION_SECRET` (>= 32 chars) so the Worker rejects the Sites-injected identity header and validates HMAC-signed `immigrant_session` cookies against the `sessions` table. A sign-in flow (IdP/OAuth) that issues sessions still needs to be wired up. The default `AUTH_MODE` is `dispatch`, which preserves the current owner-private Sites behavior (identity from `oai-authenticated-user-email` behind dispatch). A direct public Worker must also provision real D1/R2 resources, apply migrations, and verify user isolation and backups. Do not infer these protections from successful build tests.
+The current runtime documented in `README.md` is the Cloudflare Worker with D1/R2 at https://immigrantos.com. The committed `wrangler.jsonc` selects `AUTH_MODE=session`; emailed one-time-code sign-in issues app sessions. Session mode requires a `SESSION_SECRET` (>= 32 chars), rejects the Sites-injected identity header, and validates HMAC-signed `immigrant_session` cookies against the `sessions` table. The fallback in `lib/auth.ts` remains `dispatch` for Sites (identity from `oai-authenticated-user-email` behind managed dispatch); it is not the committed Worker's auth setting. Preserve the existing owner-private Site audience. A direct public Worker must also provision real D1/R2 resources, apply migrations, and verify user isolation and backups. Do not infer these protections from successful build tests.
 
 Domain purchase and changing the audience are separate user decisions. No domain was purchased and no new paid infrastructure was provisioned by this setup.
 
@@ -69,7 +69,9 @@ The canonical host `immigrantos.com` answers https requests with `strict-transpo
 
 Browser caveat (RFC 6797): when a client receives a valid `strict-transport-security` header over an error-free https connection, it replaces its stored HSTS policy for the host with the new `max-age` (even when shorter), and `max-age=0` removes the stored policy immediately. Browsers ignore HSTS headers received over http or over an https connection with invalid TLS/certificate errors. Clients that cannot reach the host over valid TLS during a broken-TLS incident, or that never return over valid https, keep their previously cached policy until it expires.
 
-### Independent hosting provisioning (runbook)
+### Independent hosting provisioning (historical runbook)
+
+**Superseded 2026-12-15:** the sequence below is retained as history, not current deployment instructions. Root `wrangler.jsonc` exists with D1/R2 bindings and `AUTH_MODE=session`, and email-code session sign-in is implemented (`lib/branded-login.ts`, `lib/access-auth.ts`). Local Cloudflare login status is unverified. Use `docs/cloudflare-hosting.md` for the operator procedures for remote migrations (step 6), Worker secrets (step 8), deployment (step 9), and isolation/recovery checks (step 10); its 2026-11-09 Access-only login description also predates the current email-code flow. Store `SESSION_SECRET` as a Worker secret, not in `vars`; inline schema creation does not verify the remote migration ledger. Preserve the existing Site audience.
 
 These commands assume a Cloudflare account login (`wrangler login`) and a `wrangler.jsonc` for the Worker — neither exists yet, so treat this as the sequence to run once credentials are available. Drizzle migrations under `drizzle/` are generated and kept in sync, but the app currently creates schema inline in `db/index.ts` (`ensureDatabase`) rather than running a migrator.
 
