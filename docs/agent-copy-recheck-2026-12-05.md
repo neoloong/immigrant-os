@@ -78,8 +78,10 @@ git log --oneline 62f590b..main -- lib/agent-onboarding.ts docs/agent-prompt.md 
 | `agent-onboarding.ts:53`、`:54` | 无 | 无 | 无 |
 | `agent-onboarding.ts:60`、`:63` | 无 | 无 | 无（90 天是产品 token 规则，不是移民规则） |
 | `agent-onboarding.ts:68` | 无 | 无 | 无 |
-| `docs/agent-prompt.md:3`、`:10` | 无 | 无；2026-12-16 更新后的同文件 `:11` 写 "You may repeat saved dates and existing planning references. Never determine eligibility, provide legal advice, or determine legal filing deadlines." | 无 |
+| `docs/agent-prompt.md:3`、`:10` | 无 | 无；同文件 `:11` 写 "Never determine eligibility, provide legal advice, or calculate filing dates beyond the web action plan." | 无 |
 | `public-pages.ts:164`、`:208` | 无 | 无 | 无 |
+
+> **2026-12-16 更新说明（已被取代的历史引文）：** 上表 `docs/agent-prompt.md:3`、`:10` 一行所引同文件 `:11` 的句子是 2026-12-05 审计时的原文，予以保留，该措辞已于 2026-12-16（分支 `fix/p2-2026-12-16`）被取代。当前 `docs/agent-prompt.md:11` 写 "You may repeat saved dates and existing planning references. Never determine eligibility, provide legal advice, or determine legal filing deadlines."；`lib/agent-onboarding.ts` 的对应文案同日一并更新。本文件中的源码行号、§3 的逐字对照以及 §5 "自 `62f590b` 起零改动"的结论，均只描述 2026-12-05 的状态，不代表当前源码。
 
 这些都是产品使用和凭据安全文案，没有一条是移民规则，所以不需要官方出处。本任务没有新增任何规则。
 

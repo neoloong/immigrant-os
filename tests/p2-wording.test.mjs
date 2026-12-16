@@ -61,11 +61,58 @@ test("public agent copy permits saved references but never legal deadline determ
       assert.doesNotMatch(text, oldQualification);
     }
   }
-  for (const file of ["docs/agent-prompt.md", "docs/agent-copy-recheck-2026-12-05.md"]) {
-    const text = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
-    assert.ok(text.includes(promptBoundary), file);
-    assert.doesNotMatch(text, oldQualification);
+  const prompt = await readFile(new URL("../docs/agent-prompt.md", import.meta.url), "utf8");
+  assert.ok(prompt.includes(promptBoundary), "docs/agent-prompt.md");
+  assert.doesNotMatch(prompt, oldQualification);
+  // The 2026-12-05 audit is a dated historical record: it keeps the quote audited
+  // that day, and may show the old qualification only on that one table row,
+  // which must be followed by the dated 2026-12-16 superseded note carrying the
+  // current wording.
+  const audit = await readFile(new URL("../docs/agent-copy-recheck-2026-12-05.md", import.meta.url), "utf8");
+  const auditLines = audit.split("\n");
+  const oldRows = auditLines.map((line, index) => ({ line, index })).filter(({ line }) => oldQualification.test(line));
+  assert.equal(oldRows.length, 1);
+  assert.match(oldRows[0].line, /^\| `docs\/agent-prompt\.md:3`、`:10` \|.*同文件 `:11` 写 "Never determine eligibility, provide legal advice, or calculate filing dates beyond the web action plan\." \| 无 \|$/);
+  const note = auditLines.slice(oldRows[0].index + 1, oldRows[0].index + 4).find(line => line.startsWith("> **2026-12-16 更新说明"));
+  assert.ok(note, "dated superseded note follows the historical row");
+  assert.ok(note.includes(promptBoundary));
+  assert.doesNotMatch(note, oldQualification);
+});
+
+test("MCP tool descriptions route fee mentions only to the I-539 form page", async () => {
+  const response = await worker.fetch(new Request(`${origin}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }), env, ctx);
+  assert.equal(response.status, 200);
+  const tools = (await response.json()).result.tools;
+  assert.equal(tools.length, 12);
+  const texts = [];
+  const collect = (value, where) => {
+    if (typeof value === "string") texts.push({ where, text: value });
+    else if (Array.isArray(value)) value.forEach((item, index) => collect(item, `${where}[${index}]`));
+    else if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) collect(item, `${where}.${key}`);
+  };
+  for (const tool of tools) collect({ description: tool.description, inputSchema: tool.inputSchema }, tool.name);
+  let feeMentions = 0;
+  for (const { where, text } of texts) {
+    assert.doesNotMatch(text, /\$\s?\d|\bUSD\b|\d+\s*dollars?/i, `${where}: no fee amount`);
+    // Any tool text that names i539online must not also carry a fee statement.
+    if (/i539online/i.test(text)) assert.doesNotMatch(text, feePattern, `${where}: no fee statement next to i539online`);
+    for (const sentence of text.split(/(?<=\.)\s+/)) {
+      if (!feePattern.test(sentence)) continue;
+      feeMentions += 1;
+      // Every link in a fee sentence (with or without scheme/www) must be the I-539 form page.
+      const links = sentence.match(/(?:https?:\/\/)?(?:[\w-]+\.)+(?:gov|com|org|net)\/[^\s)"',;]*/gi) ?? [];
+      for (const link of links) assert.equal(link.replace(/\.$/, "").replace(/^(?:https?:\/\/)?(?:www\.)?/i, "https://www."), formUrl, `${where}: fee link`);
+      assert.doesNotMatch(sentence, /i539online/i, `${where}: fee sentence`);
+      assert.match(sentence, /I-539/i, `${where}: fee mention must point to the I-539 page`);
+    }
   }
+  assert.ok(feeMentions > 0, "get_extension_helper still points fee questions to the I-539 page");
+  const helper = tools.find(tool => tool.name === "get_extension_helper");
+  assert.match(helper.description, /The filing fee is not stated; check the USCIS I-539 page\./);
 });
 
 test("profile-selector documentation matches all 12 real MCP tool schemas", async () => {
