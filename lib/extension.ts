@@ -275,7 +275,7 @@ export function checklistTemplate(input: {
       itemId: "account-ready",
       group: "account",
       title: "Check filing method (online is single-applicant only)",
-      detail: "Eligible individuals may file online without co-applicants, including through an authorized representative. Separate online applications are independent filings with separate fees. Check current eligibility; this worksheet does not recommend a method.",
+      detail: "Eligible individuals may file online without co-applicants, including through an authorized representative. Check current eligibility; this worksheet does not recommend a method.",
       optional: true,
       source: { label: "USCIS: I-539 online eligibility", url: "https://www.uscis.gov/i539online" },
     },
