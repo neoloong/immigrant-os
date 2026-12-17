@@ -123,7 +123,7 @@ try {
     stdin: {
       contents: `
         ${pageSource}
-        export { syncAccountReminders, ACCOUNT_SIGNAL_STORAGE_KEY } from "../lib/account-reminder-sync";
+        export { syncAccountReminders, clearAccountSignal, ACCOUNT_SIGNAL_STORAGE_KEY } from "../lib/account-reminder-sync";
         export { replaceDateReminders, pendingDateReminders } from "../lib/native-notifications";
       `,
       loader: "tsx",
@@ -155,7 +155,7 @@ try {
 } finally {
   await rm(tempDir, { recursive: true, force: true });
 }
-const sync = { syncAccountReminders: ui.syncAccountReminders, ACCOUNT_SIGNAL_STORAGE_KEY: ui.ACCOUNT_SIGNAL_STORAGE_KEY };
+const sync = { clearAccountSignal: ui.clearAccountSignal, syncAccountReminders: ui.syncAccountReminders, ACCOUNT_SIGNAL_STORAGE_KEY: ui.ACCOUNT_SIGNAL_STORAGE_KEY };
 const native = { replaceDateReminders: ui.replaceDateReminders, pendingDateReminders: ui.pendingDateReminders };
 
 function mount(render) {
@@ -1007,13 +1007,52 @@ test("SF2(c): Home 404-fallback path reaches applyWorkspace and compares account
 });
 
 // ---------------------------------------------------------------------------
-// 5. SF5: Privacy note factual disclosure under "Optional device reminders"
+// 5. SF5: Privacy note factual disclosure for both browsers and app builds
 // ---------------------------------------------------------------------------
 
-test("SF5: /privacy discloses the local one-way keyed account-change marker under Optional device reminders", () => {
+test("SF5: /privacy discloses the local one-way keyed account-change marker in browsers and apps", () => {
   const html = privacyPage();
-  assert.match(html, /Effective December 14, 2026/);
-  const section = html.split("<h2>Optional device reminders</h2>")[1]?.split("<h2>")[0] ?? "";
-  assert.match(section, /one-way keyed marker of the signed-in address in local storage/);
+  assert.match(html, /Effective December 17, 2026/);
+  const section = html.split("<h2>Account-change marker</h2>")[1]?.split("<h2>")[0] ?? "";
+  assert.match(section, /the website or app saves a marker in your browser’s or device’s local storage \(data saved by the website or app\), if that storage is available/);
+  assert.match(section, /even if reminders are off or unavailable in your browser/);
+  assert.match(section, /made from the signed-in email address using a secret key and a one-way calculation/);
+  assert.match(section, /without keeping the address in readable form in the marker/);
+  assert.match(section, /Deleting your account tries to clear this marker in the browser or app where you delete it/);
+  assert.match(section, /If your device blocks local storage changes, the marker may remain until you clear its site or app data/);
+  assert.match(section, /other browsers or on other devices; those remain until their site data or app data is cleared/);
+  assert.match(section, /Signing out or turning reminders off does not remove this marker/);
   assert.match(section, /detect an account change and clear that device’s reminders/);
+});
+
+
+test("clearAccountSignal removes only the marker and invalidates pending sync writes", async (t) => {
+  const mem = createMemoryStorage({ [sync.ACCOUNT_SIGNAL_STORAGE_KEY]: "account-a", unrelated: "keep" });
+  setupNativeEnv(t, { storage: mem.storage });
+  let finish;
+  sync.syncAccountReminders("account-b", () => new Promise(resolve => { finish = resolve; }));
+  sync.clearAccountSignal();
+  assert.equal(mem.map.has(sync.ACCOUNT_SIGNAL_STORAGE_KEY), false);
+  finish();
+  await flush();
+  assert.equal(mem.map.has(sync.ACCOUNT_SIGNAL_STORAGE_KEY), false, "pending sync must not restore the deleted marker");
+  assert.equal(mem.map.get("unrelated"), "keep");
+  sync.clearAccountSignal();
+  sync.syncAccountReminders("later-signed-in-account");
+  assert.equal(mem.map.get(sync.ACCOUNT_SIGNAL_STORAGE_KEY), "later-signed-in-account");
+});
+
+test("clearAccountSignal fails open without window, storage, or storage removal access", (t) => {
+  const previous = globalThis.window;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  delete globalThis.window;
+  assert.doesNotThrow(() => sync.clearAccountSignal());
+  for (const win of [
+    {},
+    { get localStorage() { throw Error("blocked"); } },
+    { localStorage: { getItem() {}, setItem() {}, removeItem() { throw Error("blocked"); } } },
+  ]) {
+    globalThis.window = win;
+    assert.doesNotThrow(() => sync.clearAccountSignal());
+  }
 });

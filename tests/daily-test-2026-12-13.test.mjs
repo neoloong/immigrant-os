@@ -113,7 +113,7 @@ test("2a. privacy page keeps all disclosures in plain language and separates hel
     /privacy\/site-data settings/,
     /does not erase backups/,
     /no push server is used/,
-    /reminder snapshot/,
+    /saved reminder list/,
     /one-way fingerprint/,
     /read\/write permissions/,
     /account and sign-in session records/,
