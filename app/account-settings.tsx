@@ -1,5 +1,6 @@
 "use client";
 import { clearDateReminders, clearDateRemindersOnAuthError } from "../lib/native-notifications";
+import { clearAccountSignal } from "../lib/account-reminder-sync";
 import { useState, type FormEvent } from "react";
 import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "../lib/account-data";
 
@@ -26,6 +27,7 @@ export default function AccountDeletion() {
       if (sending) { setSent(true); setMessage(data.message ?? ""); }
       else {
         setDeleted(true);
+        clearAccountSignal();
         let deviceCleanupFailed = false;
         try { await clearDateReminders(); } catch { deviceCleanupFailed = true; }
         // Leave the authenticated UI and its in-memory records. The destination

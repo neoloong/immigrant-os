@@ -4,6 +4,6 @@ export const ACCOUNT_DELETION_SCOPE = [
   "Cases, receipt numbers, status history and completed tasks",
   "Uploaded files and their saved details",
   "AI connection tokens and account-specific assistant usage records",
-  "Sign-in sessions, verification codes and the beta registration for your sign-in email",
+  "Sign-in sessions, verification codes and the signup record for your sign-in email",
 ];
-export const ACCOUNT_DELETION_BOUNDARIES = "This does not erase browser drafts or local storage, downloaded files, imported calendar events, local reminders on other devices, or copies already received by connected AI providers. These copies must be deleted separately where they are stored. This button does not erase backups; we do not promise a fixed retention period or backup deletion timetable.";
+export const ACCOUNT_DELETION_BOUNDARIES = "Deletion tries to clear this browser’s or app’s account-change marker. If storage blocks this, clear site or app data. Account deletion does not erase browser drafts or other local storage, downloaded files, imported calendar events, local reminders on other devices, or copies already received by connected AI providers. These copies must be deleted separately where they are stored. This button does not erase backups; we do not promise how long backups remain or when they will be deleted.";

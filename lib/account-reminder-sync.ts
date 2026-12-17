@@ -17,6 +17,17 @@ function readStorage(): Storage | null {
   }
 }
 
+/** Remove this device's marker without blocking successful account deletion. */
+export function clearAccountSignal(): void {
+  // Invalidate pending account-switch cleanup so it cannot restore the marker.
+  ++syncGeneration;
+  try {
+    readStorage()?.removeItem(ACCOUNT_SIGNAL_STORAGE_KEY);
+  } catch {
+    // Fail open if storage removal is blocked.
+  }
+}
+
 function writeSignal(storage: Storage, signal: string): void {
   try {
     storage.setItem(ACCOUNT_SIGNAL_STORAGE_KEY, signal);

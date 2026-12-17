@@ -162,7 +162,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.doesNotMatch(html, /dates, deadlines and documents/);
       // Waitlist paragraph uses the instant-access wording (2026-11-29 spec).
       assert.match(html, /you get access right away, and we store the email address, name and note you submit so we can open and manage your access\./);
-      assert.match(html, /A registration entry is not an account and holds none of your immigration data\./);
+      assert.match(html, /A signup record is not an account and holds none of your immigration data\./);
       assert.doesNotMatch(html, /manage invitations/);
       assert.doesNotMatch(html, /invite-only|invitation/i);
     }
