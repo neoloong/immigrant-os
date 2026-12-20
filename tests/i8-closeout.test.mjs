@@ -1077,6 +1077,121 @@ test("D5a: Access flow carries strict next=settings to /#/settings", async (t) =
   assert.equal(bad.headers.get("location"), "/");
 });
 
+test("D5b: branded GET/HEAD /auth/login redirects a valid session to the strict next destination; invalid sessions get the unchanged login page", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    BRANDED_LOGIN_ALLOWLIST: "signed-in@example.test",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    RESEND_API_KEY: "re_test_key",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, init = {}) => worker.fetch(new Request(`https://app.example.test${path}`, init), env, ctx);
+  const mintSession = async (owner, expiresAt = new Date(Date.now() + 3600_000)) => {
+    const sid = randomUUID();
+    const sig = createHmac("sha256", SECRET).update(sid).digest("base64url");
+    await DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+      .bind(sid, owner, expiresAt.toISOString()).run();
+    return `immigrant_session=${sid}.${sig}`;
+  };
+
+  const valid = await mintSession("signed-in@example.test");
+  const cases = [
+    ["/auth/login", "/"],
+    ["/auth/login?next=connect", "/#connect"],
+    ["/auth/login?next=settings", "/#/settings"],
+    ["/auth/login?step=verify&next=settings", "/#/settings"],
+    [`/auth/login?next=${encodeURIComponent("https://evil.example")}`, "/"],
+    [`/auth/login?next=${encodeURIComponent("/#/settings")}`, "/"],
+    ["/auth/login?next=%63onnect", "/#connect"], // single URL decoding, same as the existing GET contract
+    ["/auth/login?next=%2563onnect", "/"],
+    ["/auth/login?next=connect&next=connect", "/"],
+    ["/auth/login?next=settings&next=connect", "/"],
+  ];
+  for (const method of ["GET", "HEAD"]) {
+    for (const [path, location] of cases) {
+      const resp = await call(path, { method, headers: { cookie: valid } });
+      assert.equal(resp.status, 303, `${method} ${path} with a valid session redirects`);
+      assert.equal(resp.headers.get("location"), location, `${method} ${path} -> ${location}`);
+      assert.equal(resp.headers.get("cache-control"), "private, no-store");
+      assert.equal(resp.headers.get("set-cookie"), null, "redirect must not issue or clear cookies");
+      assert.equal(await resp.text(), "");
+    }
+  }
+
+  // POST to the page path stays 405 even with a valid session; code/verify POST handlers are unchanged.
+  const postPage = await call("/auth/login?next=connect", { method: "POST", headers: { cookie: valid } });
+  assert.equal(postPage.status, 405);
+  assert.equal(postPage.headers.get("allow"), "GET, HEAD");
+  const postCode = await call("/auth/login/code", {
+    method: "POST",
+    headers: { cookie: valid, "content-type": "application/x-www-form-urlencoded", origin: "https://app.example.test", "cf-connecting-ip": "198.51.100.77" },
+    body: "email=not-an-email&next=connect",
+  });
+  assert.equal(postCode.status, 400, "code POST still validates input instead of redirecting a signed-in user");
+
+  // Revoked (deleted), expired, tampered, unknown-id, wrong-secret and empty sessions all render the login page unchanged.
+  const revoked = await mintSession("signed-in@example.test");
+  const logout = await call("/auth/logout", { method: "POST", headers: { cookie: revoked, origin: "https://app.example.test" } });
+  assert.equal(logout.status, 303);
+  const expired = await mintSession("signed-in@example.test", new Date(Date.now() - 1000));
+  const unknownSid = randomUUID();
+  const unknown = `immigrant_session=${unknownSid}.${createHmac("sha256", SECRET).update(unknownSid).digest("base64url")}`;
+  const tampered = `${valid.slice(0, -2)}${valid.endsWith("AA") ? "BB" : "AA"}`;
+  const wrongSecretSid = randomUUID();
+  await DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+    .bind(wrongSecretSid, "signed-in@example.test", new Date(Date.now() + 3600_000).toISOString()).run();
+  const wrongSecret = `immigrant_session=${wrongSecretSid}.${createHmac("sha256", "another-secret-".repeat(4)).update(wrongSecretSid).digest("base64url")}`;
+  const invalidCookies = [null, revoked, expired, unknown, tampered, wrongSecret, "immigrant_session=", "other_cookie=1"];
+
+  for (const path of ["/auth/login", "/auth/login?next=connect", "/auth/login?next=settings", "/auth/login?step=verify&next=connect"]) {
+    const baseline = await call(path);
+    assert.equal(baseline.status, 200);
+    const baselineHtml = await baseline.text();
+    const baselineHeaders = [...baseline.headers].filter(([k]) => k !== "date");
+    for (const cookie of invalidCookies) {
+      const resp = await call(path, cookie ? { headers: { cookie } } : {});
+      assert.equal(resp.status, 200, `${path} with ${cookie ?? "no cookie"} renders the login page`);
+      assert.match(resp.headers.get("content-type"), /^text\/html/);
+      assert.equal(resp.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual([...resp.headers].filter(([k]) => k !== "date"), baselineHeaders, "headers do not reveal session validity");
+      assert.equal(await resp.text(), baselineHtml, "body does not reveal session validity");
+    }
+    const head = await call(path, { method: "HEAD", headers: { cookie: expired } });
+    assert.equal(head.status, 200, `HEAD ${path} with an expired session renders the login page`);
+  }
+  const nextPage = await (await call("/auth/login?next=connect", { headers: { cookie: expired } })).text();
+  assert.match(nextPage, /<input type="hidden" name="next" value="connect">/);
+  const settingsPage = await (await call("/auth/login?next=settings", { headers: { cookie: revoked } })).text();
+  assert.match(settingsPage, /<input type="hidden" name="next" value="settings">/);
+});
+
+test("D5b: non-branded Access-mode /auth/login keeps redirecting to /auth/access even with a valid app session", async (t) => {
+  const access = accessFixture(t);
+  const DB = await migratedDb();
+  const env = {
+    ...access.env,
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const sid = randomUUID();
+  await DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+    .bind(sid, "owner@example.test", new Date(Date.now() + 3600_000).toISOString()).run();
+  const cookie = `immigrant_session=${sid}.${createHmac("sha256", SECRET).update(sid).digest("base64url")}`;
+  const resp = await worker.fetch(new Request("https://app.example.test/auth/login?next=connect", { headers: { cookie } }), env, ctx);
+  assert.equal(resp.status, 303);
+  assert.equal(resp.headers.get("location"), "/auth/access?next=connect");
+});
+
 // ---------------------------------------------------------------------------
 // D5c: AgentConnect same-name token pileup prevention, labels, refresh, time
 // ---------------------------------------------------------------------------
