@@ -40,7 +40,7 @@ export async function handleAccessAuth(request: Request, env: AccessEnv & Brande
       return handleBrandedLoginPage(request);
     }
     const next = parseLoginNextParam(url.searchParams);
-    const accessTarget = next === "connect" ? "/auth/access?next=connect" : "/auth/access";
+    const accessTarget = next ? `/auth/access?${new URLSearchParams({ next })}` : "/auth/access";
     return redirect(auth.authMode === "session" ? accessTarget : "/signin-with-chatgpt?return_to=%2F");
   }
   if (auth.authMode === "session" && auth.brandedLoginEnabled) {

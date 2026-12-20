@@ -505,6 +505,16 @@ const INVALID_NEXT_VALUES = [
   "%63onnect",
   "connect%2F..%2Fevil",
   "connect\r\nX-Injected: 1",
+  "SETTINGS",
+  " settings",
+  "settings ",
+  "settings/",
+  "/#/settings",
+  "#/settings",
+  "settings/connect",
+  "%73ettings",
+  "settings\r\nX-Injected: 1",
+  "connect,settings",
 ];
 
 test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded values and duplicate params", () => {
@@ -521,13 +531,24 @@ test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded va
   assert.equal(loginHref({ error: "google", next: "connect" }), "/auth/login?error=google&next=connect");
   assert.equal(loginHref({}), "/auth/login");
 
+  assert.equal(parseLoginNext("settings"), "settings");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=settings")), "settings");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=settings&next=settings")), undefined, "duplicate next must fail closed");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=settings&next=connect")), undefined);
+  assert.equal(loginDestination("settings"), "/#/settings");
+  assert.equal(loginHref({ next: "settings" }), "/auth/login?next=settings");
+  assert.equal(loginHref({ step: "verify", next: "settings" }), "/auth/login?step=verify&next=settings");
+  assert.equal(loginHref({ error: "google", next: "settings" }), "/auth/login?error=google&next=settings");
+  assert.equal(loginHref({ next: "/#/settings" }), "/auth/login", "loginHref must drop non-allowlist next values");
+  assert.equal(loginDestination("https://evil.example"), "/", "loginDestination must not pass through non-allowlist values");
+
   for (const bad of INVALID_NEXT_VALUES) {
     assert.equal(parseLoginNext(bad), undefined, `must reject ${JSON.stringify(bad)}`);
     assert.equal(loginDestination(parseLoginNext(bad)), "/");
   }
 });
 
-test("D5a: /agents links to /auth/login?next=connect and includes static /#connect shortcut", async () => {
+test("D5a: /agents links Connect through sign-in (/auth/login?next=connect) with no static /#connect shortcut", async () => {
   const DB = await migratedDb();
   const env = {
     AUTH_MODE: "session",
@@ -543,7 +564,25 @@ test("D5a: /agents links to /auth/login?next=connect and includes static /#conne
   const html = await resp.text();
   assert.match(html, /class="signin" href="\/auth\/login\?next=connect"/);
   assert.match(html, /class="agent-links"><a href="\/auth\/login\?next=connect">Sign in<\/a>/);
-  assert.match(html, /Already signed in\? <a class="standalone-link" href="\/#connect">Open Connect in Settings<\/a>/);
+  assert.match(html, /Ready to connect\? <a class="standalone-link" href="\/auth\/login\?next=connect">Sign in and open Connect in Settings<\/a>/);
+  assert.doesNotMatch(html, /href="\/#connect"/, "signed-out visitors must not get a dead-end /#connect link");
+});
+
+test("D5a: /delete-account Settings link goes through /auth/login?next=settings", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const resp = await worker.fetch(new Request("https://app.example.test/delete-account"), env, ctx);
+  assert.equal(resp.status, 200);
+  const html = await resp.text();
+  assert.match(html, /Ready now\? <a href="\/auth\/login\?next=settings">Sign in and open Settings<\/a>/);
+  assert.doesNotMatch(html, /href="\/#\/settings"/, "signed-out visitors must not get a dead-end /#/settings link");
 });
 
 test("D5a: branded email-code flow preserves next=connect through error/retry pages and redirects to /#connect; rejects invalid next", async (t) => {
@@ -919,6 +958,261 @@ test("D5a: Access flow carries strict next=connect safely; dispatch mode remains
   const dispatchResp = await call("/auth/login?next=connect", {}, { ...env, AUTH_MODE: "dispatch" });
   assert.equal(dispatchResp.status, 303);
   assert.equal(dispatchResp.headers.get("location"), "/signin-with-chatgpt?return_to=%2F");
+});
+
+test("D5a: next=settings flows through branded email-code, Google and Access sign-in to /#/settings", async (t) => {
+  const sent = [];
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const kid = "i8-settings-kid";
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" };
+  let nextIdToken = null;
+  let tokenCalls = 0;
+  const signIdToken = (claims) => {
+    const now = Math.floor(Date.now() / 1000);
+    const enc = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+    const unsigned = `${enc({ alg: "RS256", kid, typ: "JWT" })}.${enc({
+      iss: "https://accounts.google.com", aud: "cid", sub: "sub-s", iat: now - 10, exp: now + 3600,
+      email: "settings-user@example.test", email_verified: true, ...claims,
+    })}`;
+    return `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
+  };
+  const previousFetch = fetchDelegate;
+  fetchDelegate = async (input, options) => {
+    const url = String(input);
+    if (url === "https://api.resend.com/emails") {
+      const body = JSON.parse(options.body);
+      sent.push(/\b(\d{6})\b/.exec(body.text)[1]);
+      return Response.json({ id: randomUUID() }, { status: 200 });
+    }
+    if (url === "https://oauth2.googleapis.com/token") {
+      tokenCalls += 1;
+      return Response.json({ id_token: nextIdToken, token_type: "Bearer", expires_in: 3600 });
+    }
+    if (url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [jwk] }, { headers: { "cache-control": "no-store" } });
+    return previousFetch(input, options);
+  };
+  t.after(() => { fetchDelegate = previousFetch; resetGoogleJwksCache(); });
+
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    BRANDED_LOGIN_ALLOWLIST: "settings-user@example.test",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    RESEND_API_KEY: "re_test_key",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, init = {}, e = env) => worker.fetch(new Request(`https://app.example.test${path}`, init), e, ctx);
+  const postForm = (path, fields, ip) => call(path, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://app.example.test", "cf-connecting-ip": ip },
+    body: new URLSearchParams(fields).toString(),
+  });
+
+  // Branded login page carries next=settings in hidden input, verify link and Google href.
+  const page = await (await call("/auth/login?next=settings")).text();
+  assert.match(page, /<input type="hidden" name="next" value="settings">/);
+  assert.match(page, /href="\/auth\/login\?step=verify&next=settings"/);
+  assert.match(page, /href="\/auth\/google\/start\?next=settings"/);
+  assert.doesNotMatch(page, /value="connect"|next=connect/);
+
+  // Email code round trip redirects to /#/settings.
+  const step2 = await postForm("/auth/login/code", { email: "settings-user@example.test", next: "settings" }, "198.51.100.40");
+  assert.equal(step2.status, 200);
+  assert.equal(((await step2.text()).match(/<input type="hidden" name="next" value="settings">/g) ?? []).length, 2);
+  const verified = await postForm("/auth/login/verify", { email: "settings-user@example.test", code: sent.at(-1), next: "settings" }, "198.51.100.40");
+  assert.equal(verified.status, 303);
+  assert.equal(verified.headers.get("location"), "/#/settings");
+
+  // Non-allowlist variants are dropped on the login page.
+  for (const bad of ["/#/settings", "#/settings", "SETTINGS", "settings/connect", "%73ettings"]) {
+    const html = await (await call(`/auth/login?next=${encodeURIComponent(bad)}`)).text();
+    assert.doesNotMatch(html, /name="next"/, `must ignore next=${JSON.stringify(bad)}`);
+  }
+
+  // Google: next=settings is bound in the HMAC cookie, not sent to Google, and returns to /#/settings.
+  const start = await call("/auth/google/start?next=settings");
+  assert.equal(start.status, 303);
+  const authUrl = new URL(start.headers.get("location"));
+  assert.equal(authUrl.searchParams.get("next"), null);
+  const oauthCookie = start.headers.getSetCookie().find((c) => c.startsWith("immigrant_google_oauth=")).split(";")[0];
+  nextIdToken = signIdToken({ nonce: authUrl.searchParams.get("nonce") });
+  const done = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(authUrl.searchParams.get("state"))}`, { headers: { cookie: oauthCookie } });
+  assert.equal(done.status, 303);
+  assert.equal(done.headers.get("location"), "/#/settings");
+
+  // A validly signed, otherwise valid cookie: the mocked token endpoint returns
+  // an ID token whose nonce matches this fixture, so the only thing that can
+  // stop sign-in is the cookie's next value.
+  const forgedState = "a".repeat(40);
+  const forgedNonce = "c".repeat(32);
+  const forgeCookie = (next) => {
+    const payload = Buffer.from(JSON.stringify({
+      state: forgedState, code_verifier: "b".repeat(50), nonce: forgedNonce,
+      exp: Math.floor(Date.now() / 1000) + 300, next,
+    })).toString("base64url");
+    const sig = createHmac("sha256", SECRET).update(`google-oauth:v1:${payload}`).digest("base64url");
+    return `immigrant_google_oauth=${payload}.${sig}`;
+  };
+  nextIdToken = signIdToken({ nonce: forgedNonce });
+
+  // Invalid fragment-like next: rejected before any token exchange.
+  const tokenCallsBeforeInvalid = tokenCalls;
+  const forged = await call(`/auth/google/callback?code=ok&state=${forgedState}`, { headers: { cookie: forgeCookie("/#/settings") } });
+  assert.equal(forged.status, 303);
+  assert.equal(forged.headers.get("location"), "/auth/login?error=google");
+  assert.equal(tokenCalls, tokenCallsBeforeInvalid, "an invalid next in the OAuth cookie must stop the callback before the token exchange");
+
+  // Positive control: the same fixture with next=settings completes sign-in.
+  const tokenCallsBeforeValid = tokenCalls;
+  const control = await call(`/auth/google/callback?code=ok&state=${forgedState}`, { headers: { cookie: forgeCookie("settings") } });
+  assert.equal(control.status, 303);
+  assert.equal(control.headers.get("location"), "/#/settings");
+  assert.equal(tokenCalls, tokenCallsBeforeValid + 1, "the valid control fixture reaches the token exchange");
+});
+
+test("D5a: Access flow carries strict next=settings to /#/settings", async (t) => {
+  const access = accessFixture(t);
+  const DB = await migratedDb();
+  const env = {
+    ...access.env,
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, headers = {}) => worker.fetch(new Request(`https://app.example.test${path}`, { headers }), env, ctx);
+  const login = await call("/auth/login?next=settings");
+  assert.equal(login.status, 303);
+  assert.equal(login.headers.get("location"), "/auth/access?next=settings");
+  const dup = await call("/auth/login?next=settings&next=settings");
+  assert.equal(dup.headers.get("location"), "/auth/access");
+  const ok = await call("/auth/access?next=settings", { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get("location"), "/#/settings");
+  const bad = await call(`/auth/access?next=${encodeURIComponent("/#/settings")}`, { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  assert.equal(bad.headers.get("location"), "/");
+});
+
+test("D5b: branded GET/HEAD /auth/login redirects a valid session to the strict next destination; invalid sessions get the unchanged login page", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    BRANDED_LOGIN_ALLOWLIST: "signed-in@example.test",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    RESEND_API_KEY: "re_test_key",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, init = {}) => worker.fetch(new Request(`https://app.example.test${path}`, init), env, ctx);
+  const mintSession = async (owner, expiresAt = new Date(Date.now() + 3600_000)) => {
+    const sid = randomUUID();
+    const sig = createHmac("sha256", SECRET).update(sid).digest("base64url");
+    await DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+      .bind(sid, owner, expiresAt.toISOString()).run();
+    return `immigrant_session=${sid}.${sig}`;
+  };
+
+  const valid = await mintSession("signed-in@example.test");
+  const cases = [
+    ["/auth/login", "/"],
+    ["/auth/login?next=connect", "/#connect"],
+    ["/auth/login?next=settings", "/#/settings"],
+    ["/auth/login?step=verify&next=settings", "/#/settings"],
+    [`/auth/login?next=${encodeURIComponent("https://evil.example")}`, "/"],
+    [`/auth/login?next=${encodeURIComponent("/#/settings")}`, "/"],
+    ["/auth/login?next=%63onnect", "/#connect"], // single URL decoding, same as the existing GET contract
+    ["/auth/login?next=%2563onnect", "/"],
+    ["/auth/login?next=connect&next=connect", "/"],
+    ["/auth/login?next=settings&next=connect", "/"],
+  ];
+  for (const method of ["GET", "HEAD"]) {
+    for (const [path, location] of cases) {
+      const resp = await call(path, { method, headers: { cookie: valid } });
+      assert.equal(resp.status, 303, `${method} ${path} with a valid session redirects`);
+      assert.equal(resp.headers.get("location"), location, `${method} ${path} -> ${location}`);
+      assert.equal(resp.headers.get("cache-control"), "private, no-store");
+      assert.equal(resp.headers.get("set-cookie"), null, "redirect must not issue or clear cookies");
+      assert.equal(await resp.text(), "");
+    }
+  }
+
+  // POST to the page path stays 405 even with a valid session; code/verify POST handlers are unchanged.
+  const postPage = await call("/auth/login?next=connect", { method: "POST", headers: { cookie: valid } });
+  assert.equal(postPage.status, 405);
+  assert.equal(postPage.headers.get("allow"), "GET, HEAD");
+  const postCode = await call("/auth/login/code", {
+    method: "POST",
+    headers: { cookie: valid, "content-type": "application/x-www-form-urlencoded", origin: "https://app.example.test", "cf-connecting-ip": "198.51.100.77" },
+    body: "email=not-an-email&next=connect",
+  });
+  assert.equal(postCode.status, 400, "code POST still validates input instead of redirecting a signed-in user");
+
+  // Revoked (deleted), expired, tampered, unknown-id, wrong-secret and empty sessions all render the login page unchanged.
+  const revoked = await mintSession("signed-in@example.test");
+  const logout = await call("/auth/logout", { method: "POST", headers: { cookie: revoked, origin: "https://app.example.test" } });
+  assert.equal(logout.status, 303);
+  const expired = await mintSession("signed-in@example.test", new Date(Date.now() - 1000));
+  const unknownSid = randomUUID();
+  const unknown = `immigrant_session=${unknownSid}.${createHmac("sha256", SECRET).update(unknownSid).digest("base64url")}`;
+  const tampered = `${valid.slice(0, -2)}${valid.endsWith("AA") ? "BB" : "AA"}`;
+  const wrongSecretSid = randomUUID();
+  await DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+    .bind(wrongSecretSid, "signed-in@example.test", new Date(Date.now() + 3600_000).toISOString()).run();
+  const wrongSecret = `immigrant_session=${wrongSecretSid}.${createHmac("sha256", "another-secret-".repeat(4)).update(wrongSecretSid).digest("base64url")}`;
+  const invalidCookies = [null, revoked, expired, unknown, tampered, wrongSecret, "immigrant_session=", "other_cookie=1"];
+
+  for (const path of ["/auth/login", "/auth/login?next=connect", "/auth/login?next=settings", "/auth/login?step=verify&next=connect"]) {
+    const baseline = await call(path);
+    assert.equal(baseline.status, 200);
+    const baselineHtml = await baseline.text();
+    const baselineHeaders = [...baseline.headers].filter(([k]) => k !== "date");
+    for (const cookie of invalidCookies) {
+      const resp = await call(path, cookie ? { headers: { cookie } } : {});
+      assert.equal(resp.status, 200, `${path} with ${cookie ?? "no cookie"} renders the login page`);
+      assert.match(resp.headers.get("content-type"), /^text\/html/);
+      assert.equal(resp.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual([...resp.headers].filter(([k]) => k !== "date"), baselineHeaders, "invalid and absent sessions receive the same login headers");
+      assert.equal(await resp.text(), baselineHtml, "invalid and absent sessions receive the same login body");
+    }
+    const head = await call(path, { method: "HEAD", headers: { cookie: expired } });
+    assert.equal(head.status, 200, `HEAD ${path} with an expired session renders the login page`);
+  }
+  const nextPage = await (await call("/auth/login?next=connect", { headers: { cookie: expired } })).text();
+  assert.match(nextPage, /<input type="hidden" name="next" value="connect">/);
+  const settingsPage = await (await call("/auth/login?next=settings", { headers: { cookie: revoked } })).text();
+  assert.match(settingsPage, /<input type="hidden" name="next" value="settings">/);
+});
+
+test("D5b: non-branded Access-mode /auth/login keeps redirecting to /auth/access even with a valid app session", async (t) => {
+  const access = accessFixture(t);
+  const DB = await migratedDb();
+  const env = {
+    ...access.env,
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const sid = randomUUID();
+  await DB.prepare("INSERT INTO sessions (id, owner, expires_at) VALUES (?, ?, ?)")
+    .bind(sid, "owner@example.test", new Date(Date.now() + 3600_000).toISOString()).run();
+  const cookie = `immigrant_session=${sid}.${createHmac("sha256", SECRET).update(sid).digest("base64url")}`;
+  const resp = await worker.fetch(new Request("https://app.example.test/auth/login?next=connect", { headers: { cookie } }), env, ctx);
+  assert.equal(resp.status, 303);
+  assert.equal(resp.headers.get("location"), "/auth/access?next=connect");
 });
 
 // ---------------------------------------------------------------------------

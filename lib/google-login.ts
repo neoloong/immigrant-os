@@ -185,7 +185,7 @@ async function verifyOAuthCookie(
     || typeof exp !== "number"
     || !Number.isFinite(exp)
     || exp <= nowSeconds
-    || (rawNext !== undefined && rawNext !== "connect")
+    || (rawNext !== undefined && parseLoginNext(rawNext) === undefined)
   ) {
     return null;
   }

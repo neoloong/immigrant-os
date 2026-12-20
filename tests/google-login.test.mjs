@@ -767,3 +767,32 @@ test("Google OAuth sign-in flow, token verification, eligibility, and defense-in
     assert.ok(!line.includes("stranger@example.test"), "ineligible email must never be logged");
   }
 });
+
+test("Google start binds strict next=settings in the signed OAuth cookie and never forwards it to Google", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: TEST_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: TEST_CLIENT_SECRET,
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const cookieNext = async (path) => {
+    const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env, context);
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get("location")).searchParams.get("next"), null, "next must not be sent to Google");
+    const [payload, sig] = cookiePair(findSetCookie(response, "immigrant_google_oauth")).split("=")[1].split(".");
+    assert.equal(sig, createHmac("sha256", SECRET).update(`google-oauth:v1:${payload}`).digest("base64url"));
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).next;
+  };
+  assert.equal(await cookieNext("/auth/google/start?next=settings"), "settings");
+  assert.equal(await cookieNext("/auth/google/start?next=connect"), "connect");
+  for (const bad of ["/#/settings", "#/settings", "SETTINGS", "settings/", "https://evil.example"]) {
+    assert.equal(await cookieNext(`/auth/google/start?next=${encodeURIComponent(bad)}`), undefined, `must drop next=${JSON.stringify(bad)}`);
+  }
+  assert.equal(await cookieNext("/auth/google/start?next=settings&next=settings"), undefined, "duplicate next must fail closed");
+});

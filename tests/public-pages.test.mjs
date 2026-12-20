@@ -131,7 +131,7 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     // slice 1 of the first-principles redesign, 2026-11-29).
     const toolNames = ["list_profiles", "get_profile", "get_action_plan", "get_calendar_export", "get_extension_helper", "list_documents", "list_cases", "update_profile_dates", "set_action_completed", "add_case", "update_case_status", "delete_case"];
     for (const name of toolNames) assert.ok(anonymousHtml.includes(name), `/agents missing ${name}`);
-    for (const phrase of [/Open beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login\?next=connect"/, /href="\/#connect"/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
+    for (const phrase of [/Open beta/, /Not a law firm/, /not affiliated with USCIS/, /href="\/auth\/login\?next=connect"/, /href="\/auth\/login\?next=connect">Sign in and open Connect in Settings<\/a>/, /href="\/privacy"/, /href="\/#access"/]) assert.match(anonymousHtml, phrase);
     assert.doesNotMatch(anonymousHtml, /invite-only|invitation/i);
     // The access-request mailto was retired 2026-11-28: Request access
     // goes to the waitlist form on the landing page, like every other page.
@@ -192,4 +192,20 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
     assert.equal(response.status, 303);
     assert.equal(response.headers.get("location"), "/auth/access");
   });
+});
+
+test("signed-out /agents and /delete-account app links go through strict sign-in next tokens", async () => {
+  const DB = sqliteD1();
+  const env = { AUTH_MODE: "session", SESSION_SECRET: secret, BRANDED_LOGIN_ENABLED: "true", AGENT_MCP_ENABLED: "true", DB, BUCKET: {}, ASSETS: { fetch: () => new Response("Not found", { status: 404 }) } };
+  const page = async (path) => {
+    const response = await worker.fetch(new Request(`https://app.example.test${path}`), env, context);
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const agents = await page("/agents");
+  assert.match(agents, /<p>Ready to connect\? <a class="standalone-link" href="\/auth\/login\?next=connect">Sign in and open Connect in Settings<\/a>\.<\/p>/);
+  assert.doesNotMatch(agents, /href="\/#connect"/);
+  const deletion = await page("/delete-account");
+  assert.match(deletion, /<p>Ready now\? <a href="\/auth\/login\?next=settings">Sign in and open Settings<\/a>\.<\/p>/);
+  assert.doesNotMatch(deletion, /href="\/#\/settings"/);
 });

@@ -113,3 +113,15 @@ So Cloudflare Web Analytics (automatic setup, site token `9c0c368c…`) is **ena
 - `npm test`: 170 tests, 170 pass, 0 fail, 0 skipped, 0 cancelled (exit 0).
 - `npx tsc --noEmit`: exit 0.
 - Run on branch `beacon-csp-audit` with only this document and one `docs/project_state.md` registration line changed. Neither file is part of the build.
+
+## 8. Conclusion recorded 2026-12-20: keep the beacon blocked by CSP
+
+**Decision.** The Cloudflare Web Analytics beacon stays blocked by the site's CSP on public pages. No code or CSP change is made for the beacon (branch `fix/login-next-links-2026-12-20` contains only this addendum for it).
+
+**Rationale.**
+
+- Allowing the beacon (adding `script-src https://static.cloudflareinsights.com` and the matching `connect-src` for its reporting endpoint) would make the analytics actually run and collect visit measurements on public pages. That expands what `/privacy` would need to disclose.
+- The current disclosure stays accurate as-is: `lib/public-pages.ts` privacy bullet states that Cloudflare adds its Web Analytics code, that public pages (including the privacy and sign-in pages) block it, and that behavior after sign-in has not been verified.
+- Accepted cost: a CSP violation error in the browser console on public pages. Visitors do not see it and nothing on the page breaks.
+
+**Out of scope here.** Fully removing the injected script requires turning Web Analytics off at the Cloudflare zone level (section 6 dashboard steps). That is an owner/operator dashboard step and is not part of this change. Signed-in behavior remains unverified, as already disclosed.
