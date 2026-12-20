@@ -188,7 +188,7 @@ test("public deletion/support routes are unauthenticated, read-only, script-free
     assert.equal(await (await f.call(path, { method: "HEAD", who: null })).text(), "");
   }
   const html = await (await f.call("/delete-account", { who: null, method: "GET" })).text();
-  assert.match(html, /href="\/auth\/login"/); assert.match(html, /href="\/#\/settings"/); assert.match(html, /backups/);
+  assert.match(html, /href="\/auth\/login"/); assert.match(html, /href="\/auth\/login\?next=settings"/); assert.doesNotMatch(html, /href="\/#\/settings"/); assert.match(html, /backups/);
 });
 
 test("deletion: an authenticated write already reading its body cannot recreate data after deletion", async (t) => {

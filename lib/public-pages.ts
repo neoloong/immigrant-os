@@ -290,12 +290,12 @@ export type BrandedLoginPageOptions = {
 export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string {
   const step = options.step === "verify" ? "verify" : "email";
   const next = parseLoginNext(options.next);
-  const nextInput = next === "connect" ? '<input type="hidden" name="next" value="connect">' : "";
+  const nextInput = next ? `<input type="hidden" name="next" value="${next}">` : "";
   const safeEmail = options.email ? escapeHtml(options.email) : "";
   const noticeHtml = step === "email" && options.notice ? `<div class="notice" role="status">${escapeHtml(options.notice)}</div>` : "";
   const errorHtml = options.error ? `<div id="login-error" class="alert-error" role="alert">${escapeHtml(options.error)}</div>` : "";
   const errorAttr = options.error ? ' aria-invalid="true" aria-describedby="login-error"' : "";
-  const googleHref = next === "connect" ? "/auth/google/start?next=connect" : "/auth/google/start";
+  const googleHref = next ? `/auth/google/start?${new URLSearchParams({ next })}` : "/auth/google/start";
   const googleHtml = options.googleLogin
     ? `\n<div class="auth-divider" role="separator"><span>or</span></div>\n<a class="btn-google" href="${googleHref}">Continue with Google</a>`
     : "";
@@ -340,7 +340,7 @@ export function deleteAccountPage(): string {
 <p>You can delete your account yourself in the app or in a web browser. You do not need to reinstall the app. This removes the whole account, including all family members’ records, and cannot be undone.</p>
 <h2>Steps</h2>
 <ol><li><a href="${SIGN_IN_HREF}">Sign in</a> with the email address for the account you want to delete.</li><li>Open Settings using the gear button, then find Delete account.</li><li>Select Review account deletion and read the scope. Finish any uploads and close other tabs.</li><li>Select Email deletion code. Enter the fresh code we send to your sign-in email, then type DELETE.</li><li>Select Permanently delete my account. After successful deletion you are signed out and returned to this page. If you see an error in Settings, deletion has not finished; some files may already be removed. Retry, requesting a new code if needed.</li></ol>
-<p>Already signed in? <a href="/#/settings">Open Settings</a>.</p>
+<p>Ready now? <a href="${loginHref({ next: "settings" })}">Sign in and open Settings</a>.</p>
 <h2>What is removed from active storage</h2><ul>${ACCOUNT_DELETION_SCOPE.map((item) => `<li>${item}</li>`).join("")}</ul>
 <h2 id="device-reminders">Device reminders</h2><p>If the app could not clear this device’s reminders, turn them off in the device’s notification settings. Clear reminders on any other devices separately. Web account deletion cannot reach a phone’s local notifications. These reminders contain generic text, but can remain scheduled after server data is removed.</p>
 <h2>Copies outside this button’s scope</h2><p>${ACCOUNT_DELETION_BOUNDARIES}</p>

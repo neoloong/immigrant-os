@@ -51,7 +51,7 @@ export function agentGuide(origin: string, enabled: boolean) {
   <a class="back" href="/">← Back to Immigrant OS</a><h1>Use with your AI agent</h1>
   <p class="lead">This lets an AI assistant you already use, such as Claude, read the dates, tasks and USCIS receipts saved in your Immigrant OS account, so you can ask it questions about them. It can see every family profile in your account. It never sees the contents of your uploaded files.</p>
   <p class="notice"><strong>Open beta:</strong> ${enabled ? "Agent connections are enabled on this site." : "Agent connections are not enabled yet. The operator must enable them before you can connect."} Anyone can join from the home page. Dates, tasks and official sources only. This is not legal advice.</p>
-  <p>Already signed in? <a class="standalone-link" href="/#connect">Open Connect in Settings</a>.</p>
+  <p>Ready to connect? <a class="standalone-link" href="${connectSignInHref}">Sign in and open Connect in Settings</a>.</p>
   <h2>Setup prompt for agents that can edit their own configuration</h2><ol>
   <li>Sign in to Immigrant OS and open the <strong>Settings</strong> page.</li>
   <li>Under <strong>Connect your own AI assistant</strong>, choose Read only (recommended) or Read + write, then click <strong>Copy connect prompt</strong>. This creates a fresh token for your agent and puts a ready-made setup prompt on your clipboard.</li>

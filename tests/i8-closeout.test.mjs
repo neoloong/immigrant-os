@@ -505,6 +505,16 @@ const INVALID_NEXT_VALUES = [
   "%63onnect",
   "connect%2F..%2Fevil",
   "connect\r\nX-Injected: 1",
+  "SETTINGS",
+  " settings",
+  "settings ",
+  "settings/",
+  "/#/settings",
+  "#/settings",
+  "settings/connect",
+  "%73ettings",
+  "settings\r\nX-Injected: 1",
+  "connect,settings",
 ];
 
 test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded values and duplicate params", () => {
@@ -520,6 +530,17 @@ test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded va
   assert.equal(loginHref({ step: "verify", next: "connect" }), "/auth/login?step=verify&next=connect");
   assert.equal(loginHref({ error: "google", next: "connect" }), "/auth/login?error=google&next=connect");
   assert.equal(loginHref({}), "/auth/login");
+
+  assert.equal(parseLoginNext("settings"), "settings");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=settings")), "settings");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=settings&next=settings")), undefined, "duplicate next must fail closed");
+  assert.equal(parseLoginNextParam(new URLSearchParams("next=settings&next=connect")), undefined);
+  assert.equal(loginDestination("settings"), "/#/settings");
+  assert.equal(loginHref({ next: "settings" }), "/auth/login?next=settings");
+  assert.equal(loginHref({ step: "verify", next: "settings" }), "/auth/login?step=verify&next=settings");
+  assert.equal(loginHref({ error: "google", next: "settings" }), "/auth/login?error=google&next=settings");
+  assert.equal(loginHref({ next: "/#/settings" }), "/auth/login", "loginHref must drop non-allowlist next values");
+  assert.equal(loginDestination("https://evil.example"), "/", "loginDestination must not pass through non-allowlist values");
 
   for (const bad of INVALID_NEXT_VALUES) {
     assert.equal(parseLoginNext(bad), undefined, `must reject ${JSON.stringify(bad)}`);
@@ -543,7 +564,25 @@ test("D5a: /agents links to /auth/login?next=connect and includes static /#conne
   const html = await resp.text();
   assert.match(html, /class="signin" href="\/auth\/login\?next=connect"/);
   assert.match(html, /class="agent-links"><a href="\/auth\/login\?next=connect">Sign in<\/a>/);
-  assert.match(html, /Already signed in\? <a class="standalone-link" href="\/#connect">Open Connect in Settings<\/a>/);
+  assert.match(html, /Ready to connect\? <a class="standalone-link" href="\/auth\/login\?next=connect">Sign in and open Connect in Settings<\/a>/);
+  assert.doesNotMatch(html, /href="\/#connect"/, "signed-out visitors must not get a dead-end /#connect link");
+});
+
+test("D5a: /delete-account Settings link goes through /auth/login?next=settings", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const resp = await worker.fetch(new Request("https://app.example.test/delete-account"), env, ctx);
+  assert.equal(resp.status, 200);
+  const html = await resp.text();
+  assert.match(html, /Ready now\? <a href="\/auth\/login\?next=settings">Sign in and open Settings<\/a>/);
+  assert.doesNotMatch(html, /href="\/#\/settings"/, "signed-out visitors must not get a dead-end /#/settings link");
 });
 
 test("D5a: branded email-code flow preserves next=connect through error/retry pages and redirects to /#connect; rejects invalid next", async (t) => {
@@ -919,6 +958,123 @@ test("D5a: Access flow carries strict next=connect safely; dispatch mode remains
   const dispatchResp = await call("/auth/login?next=connect", {}, { ...env, AUTH_MODE: "dispatch" });
   assert.equal(dispatchResp.status, 303);
   assert.equal(dispatchResp.headers.get("location"), "/signin-with-chatgpt?return_to=%2F");
+});
+
+test("D5a: next=settings flows through branded email-code, Google and Access sign-in to /#/settings", async (t) => {
+  const sent = [];
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const kid = "i8-settings-kid";
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" };
+  let nextIdToken = null;
+  const signIdToken = (claims) => {
+    const now = Math.floor(Date.now() / 1000);
+    const enc = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+    const unsigned = `${enc({ alg: "RS256", kid, typ: "JWT" })}.${enc({
+      iss: "https://accounts.google.com", aud: "cid", sub: "sub-s", iat: now - 10, exp: now + 3600,
+      email: "settings-user@example.test", email_verified: true, ...claims,
+    })}`;
+    return `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
+  };
+  const previousFetch = fetchDelegate;
+  fetchDelegate = async (input, options) => {
+    const url = String(input);
+    if (url === "https://api.resend.com/emails") {
+      const body = JSON.parse(options.body);
+      sent.push(/\b(\d{6})\b/.exec(body.text)[1]);
+      return Response.json({ id: randomUUID() }, { status: 200 });
+    }
+    if (url === "https://oauth2.googleapis.com/token") return Response.json({ id_token: nextIdToken, token_type: "Bearer", expires_in: 3600 });
+    if (url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [jwk] }, { headers: { "cache-control": "no-store" } });
+    return previousFetch(input, options);
+  };
+  t.after(() => { fetchDelegate = previousFetch; resetGoogleJwksCache(); });
+
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    BRANDED_LOGIN_ENABLED: "true",
+    BRANDED_LOGIN_ALLOWLIST: "settings-user@example.test",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    RESEND_API_KEY: "re_test_key",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, init = {}, e = env) => worker.fetch(new Request(`https://app.example.test${path}`, init), e, ctx);
+  const postForm = (path, fields, ip) => call(path, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://app.example.test", "cf-connecting-ip": ip },
+    body: new URLSearchParams(fields).toString(),
+  });
+
+  // Branded login page carries next=settings in hidden input, verify link and Google href.
+  const page = await (await call("/auth/login?next=settings")).text();
+  assert.match(page, /<input type="hidden" name="next" value="settings">/);
+  assert.match(page, /href="\/auth\/login\?step=verify&next=settings"/);
+  assert.match(page, /href="\/auth\/google\/start\?next=settings"/);
+  assert.doesNotMatch(page, /value="connect"|next=connect/);
+
+  // Email code round trip redirects to /#/settings.
+  const step2 = await postForm("/auth/login/code", { email: "settings-user@example.test", next: "settings" }, "198.51.100.40");
+  assert.equal(step2.status, 200);
+  assert.equal(((await step2.text()).match(/<input type="hidden" name="next" value="settings">/g) ?? []).length, 2);
+  const verified = await postForm("/auth/login/verify", { email: "settings-user@example.test", code: sent.at(-1), next: "settings" }, "198.51.100.40");
+  assert.equal(verified.status, 303);
+  assert.equal(verified.headers.get("location"), "/#/settings");
+
+  // Non-allowlist variants are dropped on the login page.
+  for (const bad of ["/#/settings", "#/settings", "SETTINGS", "settings/connect", "%73ettings"]) {
+    const html = await (await call(`/auth/login?next=${encodeURIComponent(bad)}`)).text();
+    assert.doesNotMatch(html, /name="next"/, `must ignore next=${JSON.stringify(bad)}`);
+  }
+
+  // Google: next=settings is bound in the HMAC cookie, not sent to Google, and returns to /#/settings.
+  const start = await call("/auth/google/start?next=settings");
+  assert.equal(start.status, 303);
+  const authUrl = new URL(start.headers.get("location"));
+  assert.equal(authUrl.searchParams.get("next"), null);
+  const oauthCookie = start.headers.getSetCookie().find((c) => c.startsWith("immigrant_google_oauth=")).split(";")[0];
+  nextIdToken = signIdToken({ nonce: authUrl.searchParams.get("nonce") });
+  const done = await call(`/auth/google/callback?code=ok&state=${encodeURIComponent(authUrl.searchParams.get("state"))}`, { headers: { cookie: oauthCookie } });
+  assert.equal(done.status, 303);
+  assert.equal(done.headers.get("location"), "/#/settings");
+
+  // A validly signed cookie carrying a fragment-like next is still rejected.
+  const forgedPayload = Buffer.from(JSON.stringify({
+    state: "a".repeat(40), code_verifier: "b".repeat(50), nonce: "c".repeat(32),
+    exp: Math.floor(Date.now() / 1000) + 300, next: "/#/settings",
+  })).toString("base64url");
+  const forgedSig = createHmac("sha256", SECRET).update(`google-oauth:v1:${forgedPayload}`).digest("base64url");
+  const forged = await call(`/auth/google/callback?code=ok&state=${"a".repeat(40)}`, { headers: { cookie: `immigrant_google_oauth=${forgedPayload}.${forgedSig}` } });
+  assert.equal(forged.status, 303);
+  assert.equal(forged.headers.get("location"), "/auth/login?error=google");
+});
+
+test("D5a: Access flow carries strict next=settings to /#/settings", async (t) => {
+  const access = accessFixture(t);
+  const DB = await migratedDb();
+  const env = {
+    ...access.env,
+    AUTH_MODE: "session",
+    SESSION_SECRET: SECRET,
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path, headers = {}) => worker.fetch(new Request(`https://app.example.test${path}`, { headers }), env, ctx);
+  const login = await call("/auth/login?next=settings");
+  assert.equal(login.status, 303);
+  assert.equal(login.headers.get("location"), "/auth/access?next=settings");
+  const dup = await call("/auth/login?next=settings&next=settings");
+  assert.equal(dup.headers.get("location"), "/auth/access");
+  const ok = await call("/auth/access?next=settings", { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get("location"), "/#/settings");
+  const bad = await call(`/auth/access?next=${encodeURIComponent("/#/settings")}`, { "Cf-Access-Jwt-Assertion": access.jwt({ email: "owner@example.test" }) });
+  assert.equal(bad.headers.get("location"), "/");
 });
 
 // ---------------------------------------------------------------------------

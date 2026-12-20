@@ -483,3 +483,29 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     assert.ok(Number(blocked.headers.get("retry-after")) >= 1);
   });
 });
+
+test("branded login page carries strict next=settings in hidden input and Google href", async () => {
+  const DB = await migratedDb();
+  const env = {
+    AUTH_MODE: "session",
+    SESSION_SECRET: secret,
+    BRANDED_LOGIN_ENABLED: "true",
+    GOOGLE_LOGIN_ENABLED: "true",
+    GOOGLE_CLIENT_ID: "cid",
+    GOOGLE_CLIENT_SECRET: "csecret",
+    DB,
+    BUCKET: {},
+    ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
+  };
+  const call = (path) => worker.fetch(new Request(`https://app.example.test${path}`), env, context);
+  const html = await (await call("/auth/login?next=settings")).text();
+  assert.match(html, /<input type="hidden" name="next" value="settings">/);
+  assert.match(html, /href="\/auth\/google\/start\?next=settings"/);
+  const verifyHtml = await (await call("/auth/login?step=verify&next=settings")).text();
+  assert.match(verifyHtml, /<form method="post" action="\/auth\/login\/verify">\n<input type="hidden" name="next" value="settings">/);
+  for (const bad of ["/#/settings", "settings/", "Settings", "https://evil.example"]) {
+    const page = await (await call(`/auth/login?next=${encodeURIComponent(bad)}`)).text();
+    assert.doesNotMatch(page, /name="next"/, `must ignore next=${JSON.stringify(bad)}`);
+    assert.match(page, /href="\/auth\/google\/start"/);
+  }
+});
