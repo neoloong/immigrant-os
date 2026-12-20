@@ -233,7 +233,8 @@ export async function handleBrandedLoginPage(request: Request): Promise<Response
   const next = parseLoginNextParam(url.searchParams);
   // Already signed in: skip the form and go straight to the strict next
   // destination. Missing, invalid, expired or revoked sessions fall through to
-  // the unchanged login page, so the response never reveals session validity.
+  // the unchanged login page, so invalid and absent sessions receive the same
+  // login response.
   if (await ownerFromSessionCookie(request, auth)) return redirect(loginDestination(next));
   const step = url.searchParams.get("step") === "verify" ? "verify" : "email";
   const error = auth.googleLoginEnabled && url.searchParams.get("error") === GOOGLE_LOGIN_ERROR_CODE

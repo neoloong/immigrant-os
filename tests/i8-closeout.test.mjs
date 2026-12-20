@@ -548,7 +548,7 @@ test("D5a: strict login-next allowlist rejects all arbitrary/external/encoded va
   }
 });
 
-test("D5a: /agents links to /auth/login?next=connect and includes static /#connect shortcut", async () => {
+test("D5a: /agents links Connect through sign-in (/auth/login?next=connect) with no static /#connect shortcut", async () => {
   const DB = await migratedDb();
   const env = {
     AUTH_MODE: "session",
@@ -966,6 +966,7 @@ test("D5a: next=settings flows through branded email-code, Google and Access sig
   const kid = "i8-settings-kid";
   const jwk = { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" };
   let nextIdToken = null;
+  let tokenCalls = 0;
   const signIdToken = (claims) => {
     const now = Math.floor(Date.now() / 1000);
     const enc = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -983,7 +984,10 @@ test("D5a: next=settings flows through branded email-code, Google and Access sig
       sent.push(/\b(\d{6})\b/.exec(body.text)[1]);
       return Response.json({ id: randomUUID() }, { status: 200 });
     }
-    if (url === "https://oauth2.googleapis.com/token") return Response.json({ id_token: nextIdToken, token_type: "Bearer", expires_in: 3600 });
+    if (url === "https://oauth2.googleapis.com/token") {
+      tokenCalls += 1;
+      return Response.json({ id_token: nextIdToken, token_type: "Bearer", expires_in: 3600 });
+    }
     if (url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [jwk] }, { headers: { "cache-control": "no-store" } });
     return previousFetch(input, options);
   };
@@ -1042,15 +1046,34 @@ test("D5a: next=settings flows through branded email-code, Google and Access sig
   assert.equal(done.status, 303);
   assert.equal(done.headers.get("location"), "/#/settings");
 
-  // A validly signed cookie carrying a fragment-like next is still rejected.
-  const forgedPayload = Buffer.from(JSON.stringify({
-    state: "a".repeat(40), code_verifier: "b".repeat(50), nonce: "c".repeat(32),
-    exp: Math.floor(Date.now() / 1000) + 300, next: "/#/settings",
-  })).toString("base64url");
-  const forgedSig = createHmac("sha256", SECRET).update(`google-oauth:v1:${forgedPayload}`).digest("base64url");
-  const forged = await call(`/auth/google/callback?code=ok&state=${"a".repeat(40)}`, { headers: { cookie: `immigrant_google_oauth=${forgedPayload}.${forgedSig}` } });
+  // A validly signed, otherwise valid cookie: the mocked token endpoint returns
+  // an ID token whose nonce matches this fixture, so the only thing that can
+  // stop sign-in is the cookie's next value.
+  const forgedState = "a".repeat(40);
+  const forgedNonce = "c".repeat(32);
+  const forgeCookie = (next) => {
+    const payload = Buffer.from(JSON.stringify({
+      state: forgedState, code_verifier: "b".repeat(50), nonce: forgedNonce,
+      exp: Math.floor(Date.now() / 1000) + 300, next,
+    })).toString("base64url");
+    const sig = createHmac("sha256", SECRET).update(`google-oauth:v1:${payload}`).digest("base64url");
+    return `immigrant_google_oauth=${payload}.${sig}`;
+  };
+  nextIdToken = signIdToken({ nonce: forgedNonce });
+
+  // Invalid fragment-like next: rejected before any token exchange.
+  const tokenCallsBeforeInvalid = tokenCalls;
+  const forged = await call(`/auth/google/callback?code=ok&state=${forgedState}`, { headers: { cookie: forgeCookie("/#/settings") } });
   assert.equal(forged.status, 303);
   assert.equal(forged.headers.get("location"), "/auth/login?error=google");
+  assert.equal(tokenCalls, tokenCallsBeforeInvalid, "an invalid next in the OAuth cookie must stop the callback before the token exchange");
+
+  // Positive control: the same fixture with next=settings completes sign-in.
+  const tokenCallsBeforeValid = tokenCalls;
+  const control = await call(`/auth/google/callback?code=ok&state=${forgedState}`, { headers: { cookie: forgeCookie("settings") } });
+  assert.equal(control.status, 303);
+  assert.equal(control.headers.get("location"), "/#/settings");
+  assert.equal(tokenCalls, tokenCallsBeforeValid + 1, "the valid control fixture reaches the token exchange");
 });
 
 test("D5a: Access flow carries strict next=settings to /#/settings", async (t) => {
@@ -1160,8 +1183,8 @@ test("D5b: branded GET/HEAD /auth/login redirects a valid session to the strict 
       assert.equal(resp.status, 200, `${path} with ${cookie ?? "no cookie"} renders the login page`);
       assert.match(resp.headers.get("content-type"), /^text\/html/);
       assert.equal(resp.headers.get("cache-control"), "private, no-store");
-      assert.deepEqual([...resp.headers].filter(([k]) => k !== "date"), baselineHeaders, "headers do not reveal session validity");
-      assert.equal(await resp.text(), baselineHtml, "body does not reveal session validity");
+      assert.deepEqual([...resp.headers].filter(([k]) => k !== "date"), baselineHeaders, "invalid and absent sessions receive the same login headers");
+      assert.equal(await resp.text(), baselineHtml, "invalid and absent sessions receive the same login body");
     }
     const head = await call(path, { method: "HEAD", headers: { cookie: expired } });
     assert.equal(head.status, 200, `HEAD ${path} with an expired session renders the login page`);
