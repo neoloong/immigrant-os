@@ -1012,7 +1012,7 @@ test("SF2(c): Home 404-fallback path reaches applyWorkspace and compares account
 
 test("SF5: /privacy discloses the local one-way keyed account-change marker in browsers and apps", () => {
   const html = privacyPage();
-  assert.match(html, /Effective December 17, 2026/);
+  assert.match(html, /Effective December 21, 2026/);
   const section = html.split("<h2>Account-change marker</h2>")[1]?.split("<h2>")[0] ?? "";
   assert.match(section, /the website or app saves a marker in your browser’s or device’s local storage \(data saved by the website or app\), if that storage is available/);
   assert.match(section, /even if reminders are off or unavailable in your browser/);

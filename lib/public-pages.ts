@@ -225,8 +225,9 @@ ${accessBodyHtml}
 export function privacyPage(): string {
   return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
-<p>Effective December 17, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
-<p><strong>What changed:</strong> We explain the account-change marker saved by the website and app, even when reminders are off or unavailable. Deletion now tries to clear that marker in the browser or app where you delete it. If storage blocks this, clear site or app data. Markers on other devices remain until their site or app data is cleared.</p>
+<p>Effective December 21, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
+<p><strong>What changed:</strong> This note now lists the daily Assistant usage counts we already store when AI answers are enabled, with no change to how we handle your data.</p>
+<p><strong>December 17 update:</strong> We explain the account-change marker saved by the website and app, even when reminders are off or unavailable. Deletion now tries to clear that marker in the browser or app where you delete it. If storage blocks this, clear site or app data. Markers on other devices remain until their site or app data is cleared.</p>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
 <ul>
@@ -234,6 +235,7 @@ export function privacyPage(): string {
 <li>The profiles you create: a nickname, family relationship, the immigration status and admission class (entry category, such as B-1 or B-2) you select, the dates you enter, and any requested extension end date.</li>
 <li>USCIS case receipt numbers you add, with the form type, category, label, filed date, saved status text, where it came from (status source), status history with timestamps, and which tasks you mark as done.</li>
 <li>Copies of documents you choose to upload, their filenames, types, sizes, upload dates and any case links.</li>
+<li>When AI answers are enabled, the Assistant counts requests as it checks your daily limit. We store the date and count for your account to enforce that limit. This usage record does not include your question or the answer.</li>
 <li>If you connect an AI agent: a record of each access token (a private access key) you create. We never store the token itself, only a one-way fingerprint: a code used to recognize the token that cannot be turned back into the token. We also store its name and read/write permissions (whether it allows viewing or changing data), when it was created and last used, when it expires and whether it was turned off (revoked).</li>
 </ul>
 <h2>Open beta signup</h2>
