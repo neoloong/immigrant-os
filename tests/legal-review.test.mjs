@@ -67,7 +67,7 @@ test("worksheet distinguishes conditional obligations, methods and evidence with
 });
 test("privacy explains browser copies and downstream retention without claiming verified private analytics", () => {
   const html = privacyPage();
-  for (const phrase of [/Effective December 17, 2026/, /material changes/, /Do Not Track/, /status history/, /requested extension end date/, /local storage/, /Signing out or deleting your server account does not remove/, /privacy\/site-data settings/, /read\/write permissions/, /own terms and privacy policy/, /does not erase copies/, /must be deleted separately/, /not end-to-end encrypted/, /not yet checked whether it runs on pages/]) assert.match(html, phrase);
+  for (const phrase of [/Effective December 21, 2026/, /material changes/, /Do Not Track/, /status history/, /requested extension end date/, /local storage/, /Signing out or deleting your server account does not remove/, /privacy\/site-data settings/, /read\/write permissions/, /own terms and privacy policy/, /does not erase copies/, /must be deleted separately/, /not end-to-end encrypted/, /not yet checked whether it runs on pages/]) assert.match(html, phrase);
   assert.doesNotMatch(html, /delete your account and all of its data/);
 });
 test("live sources cannot reach drafter and new visitor profiles require confirmation", async () => {
