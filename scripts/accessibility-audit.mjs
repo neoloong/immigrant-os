@@ -662,7 +662,7 @@ function auditAppSourceFiles(files) {
 
       // Decorative brand-mark without aria-hidden
       if (/className="brand-mark"/.test(line) && !/aria-hidden/.test(line)) {
-        add(n, "LOW", "1.1.1 (A)", 'Decorative .brand-mark ("I") missing aria-hidden="true"', line);
+        add(n, "LOW", "1.1.1 (A)", 'Decorative .brand-mark image missing aria-hidden="true"', line);
       }
 
       // <button> icon-only check: match full JSX opening tag (handling `=>` inside `{...}`)

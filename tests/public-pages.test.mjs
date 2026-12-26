@@ -69,7 +69,9 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.match(html, /class="access-links"/);
       for (const phrase of [/Open beta/, /Not a law firm/, /No legal advice/, /does not determine your legal filing deadline or eligibility/, /not affiliated with USCIS/]) assert.match(html, phrase);
       assert.doesNotMatch(html, /invite-only|invitation/i);
-      assert.doesNotMatch(html, /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
+      const badge = '<span class="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt=""></span>';
+      assert.ok(html.includes(badge + "Immigrant OS"));
+      assert.doesNotMatch(html.replace(badge, ""), /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
     }
     assert.equal(errors.mock.callCount(), logged, "anonymous landing views are not logged as Access rejections");
     const head = await call("/", {}, "HEAD");

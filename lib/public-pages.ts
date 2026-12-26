@@ -84,7 +84,8 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 header{border-bottom:1px solid var(--line);background:#fff;padding-top:var(--sat)}
 header .wrap{display:flex;align-items:center;justify-content:space-between;min-height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.4px;text-decoration:none;color:var(--ink)}
-.brand-mark{display:grid;place-items:center;width:31px;height:31px;background:var(--green);color:#fff;border-radius:9px;font-family:Georgia,serif;font-size:18px;font-style:italic}
+.brand-mark{width:31px;height:31px;border-radius:9px;overflow:hidden;background:#18275C}
+.brand-mark img{width:100%;height:100%;display:block}
 .signin{font-size:15px;font-weight:600;text-decoration:none;padding:8px 16px;border:1px solid var(--control-border);border-radius:10px;background:#fff}
 .hero{padding:72px 0 48px}.eyebrow{font-size:14px;letter-spacing:.02em;color:var(--green-2);font-weight:750;margin:0 0 14px}
 h1{font-size:clamp(2.1rem,5vw,3.3rem);line-height:1.1;letter-spacing:-1.2px;margin:0 0 20px;max-width:780px}
@@ -136,7 +137,7 @@ export function publicPage(title: string, body: string, description = "A persona
   const mainBody = body.includes('id="main-content"') ? body : body.replace(/<main\b([^>]*)>/i, '<main$1 id="main-content" tabindex="-1">');
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
 <a class="skip-link" href="#main-content">${zh ? "跳到主要内容" : "Skip to main content"}</a>
-<header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">I</span>Immigrant OS</a><a class="signin" href="${signInHref}">${zh ? "登录" : "Sign in"}</a></div></header>
+<header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt=""></span>Immigrant OS</a><a class="signin" href="${signInHref}">${zh ? "登录" : "Sign in"}</a></div></header>
 ${mainBody}
 <footer><div class="wrap"><span>Immigrant OS · ${zh ? "公开测试中 · 不是律师事务所 · 不提供法律建议" : "Open beta · Not a law firm · No legal advice"}</span><nav aria-label="${zh ? "页脚导航" : "Footer"}"><a href="/privacy">${zh ? "隐私" : "Privacy"}</a><a href="/support${zh ? "?lang=zh" : ""}">${zh ? "帮助" : "Support"}</a><a href="/agents">${zh ? "连接 AI 助手" : "Connect an AI agent"}</a><a href="${WAITLIST_HREF}">${zh ? "加入公开测试" : "Join open beta"}</a></nav></div></footer>
 </body></html>`;
