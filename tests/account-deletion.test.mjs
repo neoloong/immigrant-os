@@ -183,7 +183,8 @@ test("public deletion/support routes are unauthenticated, read-only, script-free
   for (const path of ["/support", "/delete-account"]) {
     const response = await f.call(path, { who: null, method: "GET" }); assert.equal(response.status, 200);
     const html = await response.text(); assert.match(html, /neoloong@gmail.com/); assert.doesNotMatch(html, /<script|delete-a@example|return_to|no tracking/i);
-    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|;\s*)default-src 'none'(?:;|$)/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|;\s*)img-src 'self'(?:;|$)/);
     assert.equal((await f.call(path, { who: null })).status, 405);
     assert.equal(await (await f.call(path, { method: "HEAD", who: null })).text(), "");
   }

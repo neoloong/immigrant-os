@@ -39,7 +39,8 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .app-shell{min-height:100vh;min-height:100dvh}
 .brand{display:flex;align-items:center;gap:10px;font-size:var(--fs-md);font-weight:650;letter-spacing:-.02em}
 .brand b{color:var(--green-2);font-weight:650}
-.brand-mark{display:grid;place-items:center;width:30px;height:30px;background:var(--green);color:#fff;border-radius:9px;font-size:16px;font-weight:700}
+.brand-mark{width:30px;height:30px;border-radius:9px;overflow:hidden;background:#18275C}
+.brand-mark img{width:100%;height:100%;display:block}
 .coverage-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green-2);box-shadow:0 0 0 4px var(--green-ring)}
 .avatar{width:36px;height:36px;border:0;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;font-size:var(--fs-sm);font-weight:700;flex:none}
 
@@ -729,7 +730,6 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .app-sidebar-inner{padding-top:max(16px,var(--sat));padding-bottom:max(16px,var(--sab))}
 .center-screen{padding:calc(32px + var(--sat)) max(24px,var(--sar)) calc(32px + var(--sab)) max(24px,var(--sal))}
 .onboarding-shell{padding:calc(24px + var(--sat)) max(5vw,var(--sar)) calc(24px + var(--sab)) max(5vw,var(--sal))}
-.brand-mark{font-family:Georgia,serif;font-style:italic}
 .dialog-backdrop{padding:max(32px,var(--sat)) max(32px,var(--sar)) max(32px,var(--sab)) max(32px,var(--sal))}
 .profile-dialog{max-height:calc(100vh - max(32px,var(--sat)) - max(32px,var(--sab)));max-height:calc(100dvh - max(32px,var(--sat)) - max(32px,var(--sab)))}
 .doc-preview{padding:calc(20px + var(--sat)) max(20px,var(--sar)) calc(20px + var(--sab)) max(20px,var(--sal))}

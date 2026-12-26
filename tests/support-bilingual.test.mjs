@@ -32,7 +32,7 @@ test("Chinese support includes translated chrome, metadata and accessibility lab
   assert.match(html, /<title>帮助 · Immigrant OS<\/title>/);
   assert.match(html, /name="description" content="Immigrant OS 产品使用帮助/);
   assert.match(html, /aria-label="语言"/); assert.match(html, /aria-label="页脚导航"/);
-  let visible = html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<span class="brand-mark" aria-hidden="true">I<\/span>/, "").replace(/<[^>]*>/g, "");
+  let visible = html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<span class="brand-mark" aria-hidden="true"><img src="\/favicon\.svg" alt=""><\/span>/, "").replace(/<[^>]*>/g, "");
   // Product/proper names, acronyms, file extension, language toggle, support
   // address and the exact required DELETE confirmation are intentional literals.
   for (const literal of ["Waiting too long?", "Connect your own AI assistant", "Delete account", "Settings", "Cloudflare Web Analytics", "Immigrant OS", "Cloudflare", "USCIS", "MCP", "AI", "DELETE", "EN", ".ics", "neoloong@gmail.com"]) visible = visible.replaceAll(literal, "");
@@ -47,7 +47,8 @@ test("built support route serves both languages without authentication, storage 
     const response = await call(path);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
-    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|;\s*)default-src 'none'(?:;|$)/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|;\s*)img-src 'self'(?:;|$)/);
     const html = await response.text();
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     assert.doesNotMatch(html, /<script|_vinext/);

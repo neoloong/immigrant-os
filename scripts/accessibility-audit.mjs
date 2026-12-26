@@ -662,7 +662,7 @@ function auditAppSourceFiles(files) {
 
       // Decorative brand-mark without aria-hidden
       if (/className="brand-mark"/.test(line) && !/aria-hidden/.test(line)) {
-        add(n, "LOW", "1.1.1 (A)", 'Decorative .brand-mark ("I") missing aria-hidden="true"', line);
+        add(n, "LOW", "1.1.1 (A)", 'Decorative .brand-mark image missing aria-hidden="true"', line);
       }
 
       // <button> icon-only check: match full JSX opening tag (handling `=>` inside `{...}`)
@@ -758,7 +758,7 @@ async function runChromeAudit(pages) {
     res.writeHead(status, {
       "content-type": "text/html; charset=utf-8",
       // Keep the real CSP — CDP Runtime.evaluate runs outside page CSP.
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     });
     res.end(html);
   });

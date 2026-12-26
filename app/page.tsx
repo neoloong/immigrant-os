@@ -1439,7 +1439,7 @@ function ErrorScreen({ message, signIn, onRetry }: { message: string; signIn: bo
   return <main className="center-screen error-screen"><span className="error-mark"><Icon name="alert" /></span><h1>{signIn ? "Please sign in again" : "Workspace unavailable"}</h1><p>{message}</p>
     {signIn ? <><a className="primary" href="/auth/login">Sign in</a><button type="button" className="secondary" onClick={onRetry}>Try again</button></> : <><button type="button" className="primary" onClick={onRetry}>Try again</button><a href="/auth/login">Sign in</a></>}</main>;
 }
-function Brand({ mobile = false }: { mobile?: boolean }) { return <div className={mobile ? "brand mobile-brand" : "brand"}><span className="brand-mark" aria-hidden="true">I</span><span>Immigrant <b>OS</b></span></div>; }
+function Brand({ mobile = false }: { mobile?: boolean }) { return <div className={mobile ? "brand mobile-brand" : "brand"}><span className="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt="" /></span><span>Immigrant <b>OS</b></span></div>; }
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = "ApiError"; }
