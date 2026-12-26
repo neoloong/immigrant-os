@@ -30,6 +30,22 @@ import { useViewRouter } from "./use-view-router";
 import type { View, NavigateOptions } from "../lib/ui-routes";
 import { resolveCollection, unavailableView, type CollectionIssue } from "../lib/ui-workspace";
 import { starterDateHint } from "../lib/ui-onboarding";
+import {
+  CASE_CATEGORY_OPTIONS,
+  DOCUMENT_KIND_OPTIONS,
+  GREEN_CARD_EXPIRES_LABEL,
+  GREEN_CARD_SINCE_LABEL,
+  LPR_CARD_VALIDITY_OPTIONS,
+  STAGE_LABELS,
+  STAGE_OPTIONS,
+  STAGE_STATUS_OPTIONS,
+  VISITOR_ADMISSION_OPTIONS,
+  WORK_PERMIT_LABEL,
+  caseCategoryLabel,
+  documentKindLabel,
+  profileStatusLabel,
+  statusSubtypeLabel,
+} from "../lib/status-labels";
 type SavedDocument = { id: string; profileId?: string; kind: string; caseId?: string | null; filename: string; mimeType: string; sizeBytes: number; uploadedAt: string };
 type TrackedCase = { id: string; profileId?: string; receiptNumber: string; formType: string; nickname: string; category?: string; filedDate?: string | null; statusText: string; statusSource?: string; lastCheckedAt: string | null; createdAt: string };
 type CaseEvent = { id: string; statusText: string; source: string; createdAt: string };
@@ -51,15 +67,6 @@ const EMPTY_PROFILE: ImmigrationProfile = {
   naturalizationBasis: "five_year",
 };
 
-const STAGES: { id: LifecycleStage; label: string; short: string }[] = [
-  { id: "F1", label: "F-1 / OPT", short: "Study & work" },
-  { id: "H1B", label: "H-1B / H-4", short: "Temporary worker" },
-  { id: "VISITOR", label: "Visitor", short: "Temporary visitor" },
-  { id: "GREEN_CARD", label: "Green card", short: "Permanent residence process" },
-  { id: "LPR", label: "Permanent resident", short: "Maintain & renew" },
-  { id: "CITIZENSHIP", label: "Citizenship", short: "Naturalization" },
-];
-
 // Five business tabs, all scoped to the family member currently being viewed.
 // Settings and Family members are secondary pages reached from the gear / the switcher.
 const NAV: { id: View; label: string; short: string; icon: string }[] = [
@@ -69,23 +76,6 @@ const NAV: { id: View; label: string; short: string; icon: string }[] = [
   { id: "plan", label: "Action plan", short: "Plan", icon: "plan" },
   { id: "assistant", label: "Assistant", short: "Assistant", icon: "spark" },
 ];
-
-// Plain-language names for status codes. The same wording is used in the form dropdowns,
-// the profile switcher, the Profiles page and Settings, so users never see a raw code.
-const STATUS_LABELS: Record<string, string> = {
-  STUDENT: "Student", OPT: "Working on OPT", STEM_OPT: "STEM OPT extension",
-  H1B: "H-1B worker", H4: "H-4 family member", B1_B2: "Visitor (B1/B2)",
-  PERM: "Labor certification (PERM)", I140: "Immigrant petition (I-140)", I485: "Applying from inside the U.S. (I-485)", CONSULAR: "Visa interview abroad (consular)",
-};
-const STATUS_OPTIONS: Record<string, string[]> = { F1: ["STUDENT", "OPT", "STEM_OPT"], H1B: ["H1B", "H4"], GREEN_CARD: ["PERM", "I140", "I485", "CONSULAR"] };
-function statusLabel(code: string) { return STATUS_LABELS[code] ?? "Not set"; }
-function stageLabel(stage: LifecycleStage) { return STAGES.find((item) => item.id === stage)?.label ?? "Not set"; }
-// "Green card · Applying from inside the U.S. (I-485)"; the sub-step is omitted when it only repeats the stage.
-function describeProfile(item: ImmigrationProfile) {
-  const stage = stageLabel(item.lifecycleStage);
-  const showStatus = item.statusSubtype && STATUS_OPTIONS[item.lifecycleStage]?.includes(item.statusSubtype);
-  return showStatus ? `${stage} · ${statusLabel(item.statusSubtype)}` : stage;
-}
 
 type Workspace = { profile: ImmigrationProfile | null; profiles: ImmigrationProfile[]; accountSignal: string | null; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; issues: CollectionIssue[] };
 type ToastState = { message: string; tone: "success" | "error" };
@@ -593,7 +583,7 @@ function FamilySwitcher({ profiles, colors, active, familyCases, familyCasesUnav
   return <div className="switcher" ref={rootRef}>
     <button ref={triggerRef} type="button" className={`switcher-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Viewing ${activeName} (${activeRelationship}). Switch who you’re viewing`} onClick={() => setOpen((value) => !value)}>
       <MemberAvatar name={active.displayName} color={colors[activeIndex]} />
-      <span className="switcher-text"><strong>{pendingIndex >= 0 ? `Switching to ${profileLabel(profiles[pendingIndex], pendingIndex)}…` : activeName}</strong><small>{activeRelationship}<span className="switcher-stage"> · {stageLabel(active.lifecycleStage)}</span></small></span>
+      <span className="switcher-text"><strong>{pendingIndex >= 0 ? `Switching to ${profileLabel(profiles[pendingIndex], pendingIndex)}…` : activeName}</strong><small>{activeRelationship}<span className="switcher-stage"> · {profileStatusLabel(active)}</span></small></span>
       <Icon name="chevronDown" size={16} />
     </button>
     {open && <>
@@ -806,7 +796,7 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit 
   const hasSavedDates = [profile.programEndDate, profile.eadEndDate, profile.i94ExpirationDate, profile.passportExpirationDate, profile.visaExpirationDate, profile.priorityDate, profile.greenCardSince, profile.greenCardExpirationDate].some(Boolean);
   const s = (count: number) => count === 1 ? "" : "s";
   return <div className="page home-page">
-    <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `${person.possessiveCap} overview`}</h1><p>{describeProfile(profile)}</p></div></section>
+    <section className="page-intro"><div><p className="eyebrow">{new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</p><h1>{person.isSelf ? `${greeting()}, ${firstName(profile.displayName)}.` : `${person.possessiveCap} overview`}</h1><p>{profileStatusLabel(profile)}</p></div></section>
 
     <section className="home-card" aria-labelledby="home-cases">
       <div className="home-card-head"><h2 id="home-cases">Cases ({cases.length})</h2><button type="button" className="mini-link" onClick={() => onNavigate("cases")}>All <Icon name="chevron" size={16} /></button></div>
@@ -832,12 +822,12 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit 
 
 // Dates shown in the family roster: only those the member's current stage uses (same fields as the edit form).
 const STAGE_DATE_FIELDS: Record<LifecycleStage, [keyof ImmigrationProfile, string][]> = {
-  F1: [["programEndDate", "Program ends"], ["i94ExpirationDate", "I-94 until"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
-  H1B: [["i94ExpirationDate", "I-94 until"], ["visaExpirationDate", "Visa expires"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+  F1: [["programEndDate", "Program ends"], ["i94ExpirationDate", "I-94 until"], ["eadEndDate", `${WORK_PERMIT_LABEL} expires`], ["passportExpirationDate", "Passport expires"]],
+  H1B: [["i94ExpirationDate", "I-94 until"], ["visaExpirationDate", "Visa expires"], ["eadEndDate", `${WORK_PERMIT_LABEL} expires`], ["passportExpirationDate", "Passport expires"]],
   VISITOR: [["i94ExpirationDate", "I-94 until"], ["visaExpirationDate", "Visa expires"], ["passportExpirationDate", "Passport expires"]],
-  GREEN_CARD: [["priorityDate", "Priority date"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
-  LPR: [["greenCardExpirationDate", "Green Card expires"], ["greenCardSince", "Resident since"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
-  CITIZENSHIP: [["greenCardSince", "Resident since"], ["eadEndDate", "EAD expires"], ["passportExpirationDate", "Passport expires"]],
+  GREEN_CARD: [["priorityDate", "Priority date"], ["eadEndDate", `${WORK_PERMIT_LABEL} expires`], ["passportExpirationDate", "Passport expires"]],
+  LPR: [["greenCardExpirationDate", GREEN_CARD_EXPIRES_LABEL], ["greenCardSince", GREEN_CARD_SINCE_LABEL], ["eadEndDate", `${WORK_PERMIT_LABEL} expires`], ["passportExpirationDate", "Passport expires"]],
+  CITIZENSHIP: [["greenCardSince", GREEN_CARD_SINCE_LABEL], ["eadEndDate", `${WORK_PERMIT_LABEL} expires`], ["passportExpirationDate", "Passport expires"]],
 };
 function keyDates(item: ImmigrationProfile) {
   return (STAGE_DATE_FIELDS[item.lifecycleStage] ?? [])
@@ -864,7 +854,7 @@ function FamilyMembersView({ profiles, colors, onBack, onAdd, onEdit }: {
         <MemberAvatar name={item.displayName} color={colors[idx]} />
         <span className="member-row-body">
           <strong>{name}</strong>
-          <small>{relationshipLabel(item)} · {describeProfile(item)}</small>
+          <small>{relationshipLabel(item)} · {profileStatusLabel(item)}</small>
           <small className="member-meta">{dates.length ? dates.join(" · ") : "No key dates saved yet"}</small>
         </span>
         <span className="member-row-edit">Edit <Icon name="chevron" size={16} /></span>
@@ -923,7 +913,7 @@ function MemberDetailsView({ member, index, color, canDelete, onBack, onSaved, o
 }
 
 function StageTabs({ draft, setDraft }: { draft: ImmigrationProfile; setDraft: (profile: ImmigrationProfile) => void }) {
-  return <div className="stage-tabs">{STAGES.map((stage) => <button type="button" className={draft.lifecycleStage === stage.id ? "active" : ""} onClick={() => stage.id !== draft.lifecycleStage && setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis })} key={stage.id} aria-pressed={draft.lifecycleStage === stage.id}>{stage.label}<small>{stage.short}</small></button>)}</div>;
+  return <div className="stage-tabs">{STAGE_OPTIONS.map((stage) => <button type="button" className={draft.lifecycleStage === stage.id ? "active" : ""} onClick={() => stage.id !== draft.lifecycleStage && setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis })} key={stage.id} aria-pressed={draft.lifecycleStage === stage.id}>{stage.label}<small>{stage.short}</small></button>)}</div>;
 }
 
 function DocumentsView({ profileId, profile, person, documents, cases, caseFilter, onFilterConsumed, onChanged, notify }: { profileId?: string; profile: ImmigrationProfile; person: Person; documents: SavedDocument[]; cases: TrackedCase[]; caseFilter: string | null; onFilterConsumed: () => void; onChanged: () => Promise<void>; notify: Notify }) {
@@ -1363,7 +1353,7 @@ function Onboarding({ mode = "initial", onCancel, onSettings, onSaved }: { mode?
     }
   };
 
-  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onSettings && <button type="button" className="secondary" onClick={onSettings}>Settings</button>}{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGES.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? starterDateHint(draft) : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error" role="alert">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
+  return <main className="onboarding-shell"><header><Brand /><span>Open beta · General information only</span>{onSettings && <button type="button" className="secondary" onClick={onSettings}>Settings</button>}{onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}</header><div className="onboarding-grid"><section className="onboarding-copy"><p className="eyebrow">Your dates, in one place</p><h1>{mode === "add" ? "Add a family member." : "Know what matters next."}</h1><p>Start with the dates you know. Save a personal checklist, track your receipts, and export dates to your calendar. Document upload is optional; you can add more details later.</p><div className="trust-list"><div><Icon name="plan" /><span><strong>Your saved dates</strong><small>Review the inputs and official guidance.</small></span></div><div><Icon name="shield" /><span><strong>A simple checklist</strong><small>Mark tasks done and pick up where you left off.</small></span></div><div><Icon name="spark" /><span><strong>Start small</strong><small>Choose your current stage; add details later.</small></span></div></div></section><form className="onboarding-card" onSubmit={save}><div className="step-label"><span>1</span><div><small>Step 1</small><strong>{mode === "add" ? "Where is this family member now?" : "Where are you now?"}</strong></div></div><div className="stage-grid">{STAGE_OPTIONS.map((stage) => { const selected = stageChosen && draft.lifecycleStage === stage.id; return <button type="button" className={selected ? "selected" : ""} aria-pressed={selected} onClick={() => { setStageChosen(true); setError(""); if (stage.id !== draft.lifecycleStage) setDraft({ ...draft, lifecycleStage: stage.id, statusSubtype: stageDefaults(stage.id, draft.displayName).statusSubtype, admissionBasis: stageDefaults(stage.id, draft.displayName).admissionBasis }); }} key={stage.id}><span><b>{stage.label}</b><small>{stage.short}</small></span></button>; })}</div><div className="step-label second"><span>2</span><div><small>Step 2</small><strong>Add the dates you know</strong><em className="step-hint">{stageChosen ? starterDateHint(draft) : "Choose a stage above to see which dates apply."}</em></div></div>{stageChosen && <ProfileFields draft={draft} setDraft={setDraft} nameLabel={mode === "add" ? "Their name" : "Your name"} namePlaceholder={mode === "add" ? "e.g. Mia, or “my spouse”" : "Name or nickname (optional)"} compact />}{error && <p className="form-error" role="alert">{error}</p>}<button className="primary wide" disabled={saving || !stageChosen}>{saving ? "Building your plan…" : !stageChosen ? "Choose a stage to continue" : mode === "add" ? "Add family member" : "Create my action plan"} <Icon name="arrow" /></button><p className="form-disclaimer">Your entries are saved to your signed-in account. Start without uploading documents. This checklist is not legal advice or an eligibility decision.</p></form></div></main>;
 }
 
 function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { profile: ImmigrationProfile; canDelete?: boolean; onDelete?: () => Promise<void>; onClose: () => void; onSaved: () => Promise<void> }) {
@@ -1397,14 +1387,14 @@ function ProfileDialog({ profile, canDelete, onDelete, onClose, onSaved }: { pro
 // Where-to-find hints describe where a date is printed. They are not advice about what the date means.
 const HINTS = {
   name: "Only used to label this profile.",
-  f1Stage: "Student while in classes; OPT or STEM OPT once working on a work permit (EAD).",
+  f1Stage: "Student (F-1) while in classes; OPT (F-1) or STEM OPT (F-1) once working on a work permit (EAD).",
   admission: "Look up your I-94 at i94.cbp.dhs.gov. “D/S” in the Admit Until field means duration of status.",
   programEnd: "“Program End Date” on page 1 of your Form I-20.",
   i94: "“Admit Until Date” on your most recent I-94 record (i94.cbp.dhs.gov).",
-  ead: "“Card Expires” on the front of your work permit (EAD card).",
+  ead: "“Card Expires” on the front of your work permit (EAD).",
   visa: "“Expiration Date” on the visa in your passport. Used for travel to a port of entry, not your authorized stay; adds an informational note only (no calendar due date).",
   h1bStatus: "H-1B if you hold the job; H-4 if you are the spouse or child of an H-1B worker.",
-  gcStep: "The most recent step filed in your green card case.",
+  gcStep: "The most recent step filed in your Green Card case.",
   priority: "“Priority Date” on your I-140 receipt or approval notice (Form I-797).",
   residentSince: "“Resident Since” on the front of your Green Card.",
   gcExpires: "“Card Expires” on the front of your Green Card.",
@@ -1413,15 +1403,15 @@ const HINTS = {
 
 function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or nickname (optional)", compact = false }: { draft: ImmigrationProfile; setDraft: (profile: ImmigrationProfile) => void; nameLabel: string; namePlaceholder?: string; compact?: boolean }) {
   const field = (key: keyof ImmigrationProfile, value: string | null) => setDraft({ ...draft, [key]: value });
-  const statusSelect = (label: string, hint: string) => <SelectField label={label} hint={hint} value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={(STATUS_OPTIONS[draft.lifecycleStage] ?? []).map((code): [string, string] => [code, statusLabel(code)])} />;
+  const statusSelect = (label: string, hint: string) => <SelectField label={label} hint={hint} value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={(STAGE_STATUS_OPTIONS[draft.lifecycleStage] ?? []).map((code): [string, string] => [code, statusSubtypeLabel(code)])} />;
   return <div className={`profile-fields ${compact ? "compact" : ""}`}>
     <TextField className="span-2" label={nameLabel} hint={HINTS.name} value={draft.displayName} placeholder={namePlaceholder} autoComplete={draft.isPrimary ? "name" : undefined} onChange={(value) => field("displayName", value)} />
     {!draft.isPrimary && <SelectField label="Relationship" hint="Relationship to you" value={draft.relationship ?? "other"} onChange={(value) => field("relationship", value)} options={[["spouse", "Spouse"], ["child", "Child"], ["parent", "Parent"], ["other", "Other"]]} />}
     {draft.lifecycleStage === "F1" && <>{statusSelect("Current F-1 stage", HINTS.f1Stage)}<SelectField label="What your I-94 shows" hint={HINTS.admission} value={draft.admissionBasis} onChange={(value) => field("admissionBasis", value)} options={[["DS_TRANSITION", "“D/S” (no end date)"], ["FIXED_DATE", "A specific end date"]]} /><DateField label="I-20 program end date" hint={HINTS.programEnd} value={draft.programEndDate} onChange={(value) => field("programEndDate", value)} />{draft.admissionBasis === "FIXED_DATE" && <DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} />}{draft.statusSubtype !== "STUDENT" && <DateField label="Work permit (EAD) expires" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}</>}
     {draft.lifecycleStage === "H1B" && <>{statusSelect("Status", HINTS.h1bStatus)}<DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
-    {draft.lifecycleStage === "VISITOR" && <><SelectField label="Admission class on your current I-94" hint="Confirm the class on your I-94 and any later USCIS notice, not your visa. WT/WB cannot use I-539; unconfirmed classes do not unlock the helper." value={visitorAdmissionClass(draft.statusSubtype)} onChange={(value) => field("statusSubtype", value === "unconfirmed" ? "" : value)} options={[["unconfirmed", "Not confirmed / other"], ["B1", "B-1"], ["B2", "B-2"], ["WT", "WT — Visa Waiver"], ["WB", "WB — Visa Waiver"]]} /><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
-    {draft.lifecycleStage === "GREEN_CARD" && <>{statusSelect("Current step", HINTS.gcStep)}<DateField label="Priority date" hint={HINTS.priority} value={draft.priorityDate} onChange={(value) => field("priorityDate", value)} /><p className="review-note span-2"><Icon name="info" size={18} /><span>Already have a green card? Change the stage to <strong>Permanent resident</strong> and enter the card dates there: <strong>Resident since</strong> and <strong>Green Card expires</strong>. This stage is for people still applying, so it asks only for your current step and priority date.</span></p></>}
-    {(draft.lifecycleStage === "LPR" || draft.lifecycleStage === "CITIZENSHIP") && <><DateField label="Resident since" hint={HINTS.residentSince} value={draft.greenCardSince} onChange={(value) => field("greenCardSince", value)} />{draft.lifecycleStage === "LPR" && <DateField label="Green Card expires" hint={HINTS.gcExpires} value={draft.greenCardExpirationDate} onChange={(value) => field("greenCardExpirationDate", value)} />}{draft.lifecycleStage === "LPR" && <SelectField label="Card validity" hint="Confirm your card category from your records. Dates alone do not establish card type; this app does not select a filing form." value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={[["", "Not confirmed"], ["CARD_10_YEAR", "10-year card"], ["CARD_2_YEAR", "2-year conditional card"]]} />}<label className="field"><span>Naturalization rule to review</span><select aria-describedby="naturalization-basis-hint" value={draft.naturalizationBasis} onChange={(event) => field("naturalizationBasis", event.target.value)}><option value="five_year">General 5-year rule</option><option value="three_year">3-year rule for spouses of U.S. citizens</option></select><small id="naturalization-basis-hint">Conditions apply; this selection does not determine eligibility. Review <a href="https://www.uscis.gov/n-400" target="_blank" rel="noreferrer">USCIS Form N-400 requirements</a>.</small></label></>}
+    {draft.lifecycleStage === "VISITOR" && <><SelectField label="Admission class on your current I-94" hint="Confirm the class on your I-94 and any later USCIS notice, not your visa. WT/WB cannot use I-539; unconfirmed classes do not unlock the helper." value={visitorAdmissionClass(draft.statusSubtype)} onChange={(value) => field("statusSubtype", value === "unconfirmed" ? "" : value)} options={VISITOR_ADMISSION_OPTIONS} /><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
+    {draft.lifecycleStage === "GREEN_CARD" && <>{statusSelect("Current step", HINTS.gcStep)}<DateField label="Priority date" hint={HINTS.priority} value={draft.priorityDate} onChange={(value) => field("priorityDate", value)} /><p className="review-note span-2"><Icon name="info" size={18} /><span>Already have a {STAGE_LABELS.LPR}? Change the stage to <strong>{STAGE_LABELS.LPR}</strong> and enter the card dates there: <strong>{GREEN_CARD_SINCE_LABEL}</strong> and <strong>{GREEN_CARD_EXPIRES_LABEL}</strong>. This stage is for people still applying, so it asks only for your current step and priority date.</span></p></>}
+    {(draft.lifecycleStage === "LPR" || draft.lifecycleStage === "CITIZENSHIP") && <><DateField label={GREEN_CARD_SINCE_LABEL} hint={HINTS.residentSince} value={draft.greenCardSince} onChange={(value) => field("greenCardSince", value)} />{draft.lifecycleStage === "LPR" && <DateField label={GREEN_CARD_EXPIRES_LABEL} hint={HINTS.gcExpires} value={draft.greenCardExpirationDate} onChange={(value) => field("greenCardExpirationDate", value)} />}{draft.lifecycleStage === "LPR" && <SelectField label="Card validity" hint="Confirm your card category from your records. Dates alone do not establish card type; this app does not select a filing form." value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={LPR_CARD_VALIDITY_OPTIONS} />}<label className="field"><span>Naturalization rule to review</span><select aria-describedby="naturalization-basis-hint" value={draft.naturalizationBasis} onChange={(event) => field("naturalizationBasis", event.target.value)}><option value="five_year">General 5-year rule</option><option value="three_year">3-year rule for spouses of U.S. citizens</option></select><small id="naturalization-basis-hint">Conditions apply; this selection does not determine eligibility. Review <a href="https://www.uscis.gov/n-400" target="_blank" rel="noreferrer">USCIS Form N-400 requirements</a>.</small></label></>}
     {draft.lifecycleStage !== "F1" && draft.lifecycleStage !== "VISITOR" && <DateField label="Work permit (EAD) expires, if you have one" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}
     <DateField label="Passport expires" hint={HINTS.passport} value={draft.passportExpirationDate} onChange={(value) => field("passportExpirationDate", value)} />
   </div>;
@@ -1511,14 +1501,6 @@ function distance(days: number) {
 }
 // Suggestions only; the Form field stays free text.
 const COMMON_FORMS = ["I-765", "I-485", "I-131", "I-140", "I-130", "I-539", "I-129", "I-90", "I-751", "N-400"];
-// Stored `kind` values are unchanged; only the visible labels are friendlier.
-const DOCUMENT_KIND_OPTIONS: [string, string][] = [["Passport", "Passport"], ["Visa", "Visa (in passport)"], ["Form I-20", "Form I-20"], ["I-94", "I-94 arrival record"], ["EAD", "Work permit (EAD card)"], ["USCIS notice", "USCIS notice (I-797)"], ["Green Card", "Green Card"], ["Other", "Other"]];
-const DOCUMENT_KINDS: Record<string, string> = Object.fromEntries(DOCUMENT_KIND_OPTIONS);
-function documentKindLabel(kind: string) { return DOCUMENT_KINDS[kind] ?? kind; }
-
-const CASE_CATEGORY_OPTIONS: [string, string][] = [["H1B", "H-1B case"], ["GREEN_CARD", "Green card case"], ["OPT", "OPT case"], ["CPT", "CPT case"], ["F1", "Student (F-1) case"], ["VISITOR_EXT", "Visitor extension"], ["NATURALIZATION", "Naturalization"], ["EAD", "Work permit (EAD) case"], ["OTHER", "Other case"]];
-const CASE_CATEGORY_LABELS: Record<string, string> = Object.fromEntries(CASE_CATEGORY_OPTIONS);
-function caseCategoryLabel(category?: string) { return category ? (CASE_CATEGORY_LABELS[category] ?? category) : ""; }
 const fmtDate = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
 function daysSince(iso?: string | null): number | null {
   if (!iso) return null;
@@ -1543,8 +1525,8 @@ function isStale(item: TrackedCase): boolean {
 const KEY_DOCUMENT_SLOTS: { kind: string; label: string }[] = [
   { kind: "I-94", label: "Most recent I-94" },
   { kind: "Passport", label: "Passport" },
-  { kind: "Green Card", label: "Green Card" },
-  { kind: "EAD", label: "Work permit (EAD)" },
+  { kind: "Green Card", label: STAGE_LABELS.LPR },
+  { kind: "EAD", label: WORK_PERMIT_LABEL },
   { kind: "USCIS notice", label: "Latest USCIS notice" },
 ];
 function keyDocuments(documents: SavedDocument[]): { kind: string; label: string; document: SavedDocument }[] {

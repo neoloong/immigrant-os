@@ -1,6 +1,7 @@
 import { visitorGateMessage } from "./extension";
 import type { AssistantSnapshot } from "./assistant-context";
 import { formatDate, itemSources, segmentPlan, SOURCES, type PlanItem, type PlanResult, type Source } from "./rules";
+import { GREEN_CARD_EXPIRATION_DATE_LABEL, GREEN_CARD_SINCE_DATE_LABEL } from "./status-labels";
 
 export type AssistantReply = {
   answer: string;
@@ -30,7 +31,7 @@ const ZH_NEXT_STEP: Record<string, string> = {
   "lpr-card-expiry": "请到 USCIS 官网查看当前适用的表格说明，临近时咨询合格律师。",
   "lpr-n400-review": "请打开 USCIS 的 Form N-400 官方指引，对照居留与出行要求自查。",
   "ead-expiry": "请到 USCIS 官网按你的类别查看 Form I-765 的现行说明。",
-  "green-card-holder-note": "此档案已记录绿卡信息，因此未显示仅适用于申请人的 Visa Bulletin 与优先日提示。如记录有误，请核对阶段与已保存日期：如仍在申请中，请选择绿卡申请阶段和当前步骤；如已持有绿卡，请选择永久居民阶段并填写相关日期。",
+  "green-card-holder-note": "此档案已记录绿卡信息，因此未显示仅适用于申请人的 Visa Bulletin 与优先日提示。如记录有误，请核对阶段与已保存日期：如仍在申请中，请选择绿卡申请阶段和当前步骤；如已持有绿卡，请选择绿卡阶段并填写相关日期。",
   "visa-expiration-info": "签证有效期仅用于前往美国入境口岸申请入境，不代表在美合法停留期限；具体停留期限以 CBP 入境决定及 I-94 记录为准。",
 };
 
@@ -124,16 +125,16 @@ const DATE_LABELS: Record<string, [string, string]> = {
   visa_expiration_date: ["Visa expiration date", "签证到期日期"],
   ead_end_date: ["Work permit (EAD) end date", "工作许可（EAD）到期日期"],
   priority_date: ["Priority date", "优先日"],
-  permanent_resident_since: ["Resident since date", "永久居民起始日期"],
-  green_card_expiration_date: ["Green Card expiration date", "绿卡到期日期"],
+  permanent_resident_since: [GREEN_CARD_SINCE_DATE_LABEL, "绿卡起始日期"],
+  green_card_expiration_date: [GREEN_CARD_EXPIRATION_DATE_LABEL, "绿卡到期日期"],
 };
 const MISSING_ZH: Record<string, string> = {
   "Program end date from Form I-20": "I-20 项目结束日期",
   "I-94 admission basis (D/S or fixed date)": "I-94 准入方式（D/S 或固定日期）",
   "I-94 admit-until date": "I-94 准入截止日期",
   "Most recent I-94 admit-until date": "最新 I-94 准入截止日期",
-  "Priority date": "优先日", "Resident since date": "永久居民起始日期",
-  "Green Card expiration date": "绿卡到期日期",
+  "Priority date": "优先日", [GREEN_CARD_SINCE_DATE_LABEL]: "绿卡起始日期",
+  [GREEN_CARD_EXPIRATION_DATE_LABEL]: "绿卡到期日期",
 };
 const LEGAL_SOURCE: Source = { label: "USCIS: Find legal services", url: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services", ruleVersion: "Official reference · check current instructions" };
 const CASE_SOURCE: Source = { label: "USCIS: Check case status", url: "https://egov.uscis.gov/", ruleVersion: "Official reference · check current instructions" };
@@ -203,7 +204,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   } else {
     let key: string | undefined;
     if (/issued|issue date|issuance|interview|appointment|arrival|entry date|start date|签发|面试|入境日期|开始日期/.test(q)) key = undefined;
-    else if (/resident since|become.*resident|居民起始|取得.*绿卡/.test(q)) key = "permanent_resident_since";
+    else if (/green card since|resident since|become.*resident|绿卡起始|居民起始|取得.*绿卡/.test(q)) key = "permanent_resident_since";
     else if (/priority|优先日/.test(q)) key = "priority_date";
     else if (/passport|护照/.test(q)) key = "passport_expiration_date";
     else if (/green card|绿卡/.test(q)) key = "green_card_expiration_date";
@@ -213,7 +214,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
     else if (/ead|work permit|工作许可/.test(q)) key = "ead_end_date";
     // Only date lookups: a bare topic or strategy question is not a request
     // to dump all of that topic's tasks.
-    if (key && /date|expir|end|renewal|since|become.*resident|日期|到期|哪天|什么时候|居民起始|取得.*绿卡/.test(q)) {
+    if (key && /date|expir|end|renewal|since|become.*resident|日期|到期|哪天|什么时候|绿卡起始|居民起始|取得.*绿卡/.test(q)) {
       const ruleForDate: Record<string, RegExp> = {
         passport_expiration_date: /^universal-passport-expiry:/,
         green_card_expiration_date: /^lpr-card-expiry:/,

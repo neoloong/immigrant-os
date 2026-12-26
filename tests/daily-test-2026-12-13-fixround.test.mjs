@@ -82,8 +82,9 @@ test("S1c. no step plus a past or today resident-since date suppresses, and says
     assert.equal(note.source, null, "an app note about the saved record cites no official page");
     assert.match(note.sourceNote, /No official page is cited/);
     assert.match(note.description, /not shown/);
-    assert.match(note.description, /Permanent resident/);
-    assert.match(note.description, /Resident since/);
+    assert.match(note.description, /Green Card process stage/);
+    assert.match(note.description, /Green Card stage/);
+    assert.match(note.description, /Green Card since/);
     assert.match(note.description, /Green Card expires/);
     assert.doesNotMatch(note.description, /eligible|qualify|approved|denied/i, "no legal conclusion");
     assert.ok(note.basis.some((b) => b.includes(greenCardSince.slice(0, 4))), note.basis.join(" | "));
@@ -223,19 +224,19 @@ const renderProfileFields = (overrides) => renderToStaticMarkup(React.createElem
   nameLabel: "Your name",
 }));
 
-test("S2. the Green card stage points existing card holders to the Permanent resident stage", () => {
+test("S2. the Green Card process stage points existing card holders to the Green Card stage", () => {
   const html = renderProfileFields({});
   assert.match(html, /class="review-note span-2"/, "S2 guidance spans full 2-column grid width");
-  assert.match(html, /Already have a green card\?/);
-  assert.match(html, /Permanent resident/);
-  assert.match(html, /Resident since/);
+  assert.match(html, /Already have a Green Card\?/);
+  assert.match(html, /<strong>Green Card<\/strong>/);
+  assert.match(html, /Green Card since/);
   assert.match(html, /Green Card expires/);
   assert.match(html, /Current step/);
   assert.doesNotMatch(html, /you are eligible|you qualify|approved|denied/i, "no legal conclusion");
   // Other stages do not carry the guidance.
   for (const lifecycleStage of ["F1", "H1B", "VISITOR", "LPR", "CITIZENSHIP"]) {
     const other = renderProfileFields({ lifecycleStage });
-    assert.doesNotMatch(other, /Already have a green card\?/, lifecycleStage);
+    assert.doesNotMatch(other, /Already have a Green Card\?/, lifecycleStage);
   }
 });
 

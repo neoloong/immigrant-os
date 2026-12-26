@@ -3,6 +3,7 @@ import { ensureDatabase, getDb } from "../db";
 import { type ConfirmedStatus, PastedStatusError, pastedEventText, validateConfirmedStatus } from "./case-paste";
 import { caseStatusEvents, completedActions, documents, profiles, trackedCases } from "../db/schema";
 import { normalizeProfile, type ImmigrationProfile } from "./profile";
+import { VISITOR_B1_B2_LABEL } from "./status-labels";
 import { buildPlan } from "./rules";
 import { buildExtensionHelper, confirmedVisitor, extensionChecklistKeys, isIsoDate, validateRequestedUntil } from "./extension";
 import { getRuntimeBindings } from "./runtime-env";
@@ -280,7 +281,7 @@ export async function setExtensionRequestedUntil(
   const profile = await loadProfile(owner, profileId);
   if (!profile) throw new ProfileNotFound();
   if (profile.lifecycleStage !== "VISITOR" || !confirmedVisitor(profile.statusSubtype)) {
-    throw new Error("The extension helper is only available for visitor (B-1/B-2) profiles.");
+    throw new Error(`The extension helper is only available for ${VISITOR_B1_B2_LABEL} profiles.`);
   }
   if (!isIsoDate(profile.i94ExpirationDate)) {
     throw new Error("Add the I-94 admit-until date to this profile first.");

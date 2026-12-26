@@ -1,5 +1,17 @@
 import { confirmedVisitor, visitorGateMessage } from "./extension";
 import type { ImmigrationProfile } from "./profile";
+import {
+  GREEN_CARD_EXPIRATION_DATE_LABEL,
+  GREEN_CARD_EXPIRES_LABEL,
+  GREEN_CARD_SINCE_DATE_LABEL,
+  GREEN_CARD_SINCE_LABEL,
+  STAGE_LABELS,
+  WORK_PERMIT_LABEL,
+  greenCardSinceLabel,
+  holderStatusLabel,
+  normalizeStatusKey,
+  profileStatusLabel,
+} from "./status-labels";
 
 export type Source = {
   label: string;
@@ -150,11 +162,11 @@ const SOURCES = {
 // One normalization for every free-text status field the user can pick or
 // type: upper case, with spaces, hyphens and underscores removed. "I-140",
 // "i 140", "I_140" and "I140" are therefore one saved value. The applicant
-// step (Green card stage) and the card-holder types (Permanent resident
+// step (Green Card process stage) and the card-holder types (Green Card
 // stage) are the same field, so they must be read the same way. Same idea as
 // visitorAdmissionClass in lib/extension.ts.
 export function normalizeStatusCode(value: string | null | undefined): string {
-  return String(value ?? "").trim().toUpperCase().replace(/[\s_\-\u2010-\u2015]+/g, "");
+  return normalizeStatusKey(value);
 }
 
 // Only an explicit saved category selects category-specific references.
@@ -163,10 +175,10 @@ function greenCardKind(profile: ImmigrationProfile): "conditional" | "regular" |
   return status === "CARD2YEAR" ? "conditional" : status === "CARD10YEAR" ? "regular" : "unconfirmed";
 }
 
-// Applicant steps offered by the Green card stage ("Current step" select).
+// Applicant steps offered by the Green Card process stage ("Current step" select).
 const APPLICANT_STEPS = new Set(["PERM", "I140", "I485", "CONSULAR"]);
 
-// Saved status values that describe someone who already holds a green card.
+// Saved status values that describe someone who already holds a Green Card.
 const HOLDER_STATUS_TYPES = new Set([
   "CARD2YEAR",
   "CARD10YEAR",
@@ -176,18 +188,6 @@ const HOLDER_STATUS_TYPES = new Set([
   "CONDITIONALLPR",
   "CONDITIONALRESIDENT",
 ]);
-
-// Plain-language names for those saved values, so the note never shows a raw
-// code. Same wording the profile form uses in its dropdowns.
-const HOLDER_STATUS_LABELS: Record<string, string> = {
-  CARD2YEAR: "2-year conditional card",
-  CARD10YEAR: "10-year card",
-  LPR: "Permanent resident",
-  PERMANENTRESIDENT: "Permanent resident",
-  GREENCARDHOLDER: "Green card holder",
-  CONDITIONALLPR: "Conditional permanent resident",
-  CONDITIONALRESIDENT: "Conditional resident",
-};
 
 // Stages whose profile form collects a visa expiration date ("Visa expires").
 // A saved visa date on any other stage is a leftover field, not a live input.
@@ -219,10 +219,10 @@ export function greenCardApplicantPrompt(profile: ImmigrationProfile, today: str
   const since = profile.greenCardSince;
   if (since && since > today) return { suppressed: false, reason: "" };
   if (HOLDER_STATUS_TYPES.has(status)) {
-    return { suppressed: true, reason: `Saved status: ${HOLDER_STATUS_LABELS[status] ?? profile.statusSubtype.trim()}` };
+    return { suppressed: true, reason: `Saved status: ${holderStatusLabel(profile.statusSubtype)}` };
   }
   if (since) {
-    return { suppressed: true, reason: `Saved resident since date: ${formatDate(since)}` };
+    return { suppressed: true, reason: greenCardSinceLabel(formatDate(since)) };
   }
   return { suppressed: false, reason: "" };
 }
@@ -332,7 +332,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       add({
         id: "green-card-holder-note",
         title: "The Visa Bulletin review is not shown for this profile",
-        description: "This profile already records a green card, so the applicant-only Visa Bulletin and priority-date prompt is not shown. If that is wrong, check the stage and the dates you saved: pick the Green card stage and your Current step if you are still applying, or pick the Permanent resident stage and enter the card dates there (Resident since, Green Card expires).",
+        description: `This profile already records a ${STAGE_LABELS.LPR}, so the applicant-only Visa Bulletin and priority-date prompt is not shown. If that is wrong, check the stage and the dates you saved: pick the ${STAGE_LABELS.GREEN_CARD} stage and your Current step if you are still applying, or pick the ${STAGE_LABELS.LPR} stage and enter the card dates there (${GREEN_CARD_SINCE_LABEL}, ${GREEN_CARD_EXPIRES_LABEL}).`,
         dueDate: null,
         severity: "info",
         confidence: "needs-review",
@@ -362,20 +362,20 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       dueDate: null,
       severity: "planning",
       confidence: "needs-review",
-      basis: ["Green-card journey selected"],
+      basis: [`${STAGE_LABELS.GREEN_CARD} selected`],
       source: SOURCES.caseStatus,
     });
   }
 
   if (profile.lifecycleStage === "LPR" || profile.lifecycleStage === "CITIZENSHIP") {
-    if (!profile.greenCardSince) missingFields.push("Resident since date");
-    if (profile.lifecycleStage === "LPR" && !profile.greenCardExpirationDate) missingFields.push("Green Card expiration date");
+    if (!profile.greenCardSince) missingFields.push(GREEN_CARD_SINCE_DATE_LABEL);
+    if (profile.lifecycleStage === "LPR" && !profile.greenCardExpirationDate) missingFields.push(GREEN_CARD_EXPIRATION_DATE_LABEL);
 
     if (profile.greenCardExpirationDate) {
       const kind = greenCardKind(profile);
       if (kind === "conditional") {
         add({
-          id: "lpr-card-expiry", title: "Green Card expires",
+          id: "lpr-card-expiry", title: GREEN_CARD_EXPIRES_LABEL,
           description: "If your card is a 2-year conditional card, USCIS lists Form I-751 (marriage-based) or I-829 (investor-based). Verify your card type and current instructions with qualified counsel; this app does not select a form.",
           dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
           basis: [
@@ -388,7 +388,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
         });
       } else {
         add({
-          id: "lpr-card-expiry", title: "Green Card expires",
+          id: "lpr-card-expiry", title: GREEN_CARD_EXPIRES_LABEL,
           description: kind === "unconfirmed" ? "Card type not confirmed. Review your card and official guidance with qualified counsel; this app does not select a form. The six-month cue is an app planning preference, not a filing window." : "As this date approaches, check the current Form I-90 instructions on the USCIS site and review questions with qualified counsel.",
           dueDate: profile.greenCardExpirationDate, severity: "important", confidence: "needs-review",
           basis: [`Your card date: ${formatDate(profile.greenCardExpirationDate)}`], source: SOURCES.i90,
@@ -401,14 +401,14 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
         id: "lpr-n400-review", title: "Review naturalization eligibility with official guidance",
         description: "Open the official Form N-400 guidance and review the residence and travel requirements against your own history.",
         dueDate: null, severity: "planning", confidence: "needs-review",
-        basis: [`Resident since: ${formatDate(profile.greenCardSince)}`], source: SOURCES.n400,
+        basis: [greenCardSinceLabel(formatDate(profile.greenCardSince))], source: SOURCES.n400,
       });
     }
   }
 
   if (profile.eadEndDate && profile.lifecycleStage !== "VISITOR") {
     add({
-      id: "ead-expiry", title: "Work permit (EAD) expires",
+      id: "ead-expiry", title: `${WORK_PERMIT_LABEL} expires`,
       description: "Check the current Form I-765 instructions for your category on the USCIS site before this date arrives.",
       dueDate: profile.eadEndDate, severity: "important", confidence: "needs-review",
       basis: [`Your EAD date: ${formatDate(profile.eadEndDate)}`], source: SOURCES.ead,
@@ -466,14 +466,6 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
     return a.dueDate.localeCompare(b.dueDate);
   });
 
-  const labels: Record<ImmigrationProfile["lifecycleStage"], string> = {
-    F1: "F-1 / OPT",
-    H1B: "H-1B / H-4",
-    VISITOR: "Visitor",
-    GREEN_CARD: "Green card process",
-    LPR: "Permanent resident",
-    CITIZENSHIP: "Citizenship",
-  };
   const coverage = "Beta";
 
   // "Open actions" counts the actions a person can still act on: every plan
@@ -485,7 +477,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
 
   return {
     generatedAt: new Date().toISOString(),
-    stageLabel: labels[profile.lifecycleStage],
+    stageLabel: profileStatusLabel(profile),
     coverage,
     summary: missingFields.length
       ? `${missingFields.length} item${missingFields.length === 1 ? " is" : "s are"} needed to complete your timeline.`

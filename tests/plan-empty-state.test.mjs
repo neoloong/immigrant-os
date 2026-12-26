@@ -16,8 +16,8 @@ test("blank profiles name the specific date to enter for every stage", () => {
     H1B: ["Most recent I-94 admit-until date"],
     VISITOR: ["I-94 admit-until date"],
     GREEN_CARD: ["Priority date"],
-    LPR: ["Resident since date", "Green Card expiration date"],
-    CITIZENSHIP: ["Resident since date"],
+    LPR: ["Green Card since date", "Green Card expiration date"],
+    CITIZENSHIP: ["Green Card since date"],
   };
   for (const [stage, fields] of Object.entries(expected)) {
     const plan = buildPlan(blank(stage));

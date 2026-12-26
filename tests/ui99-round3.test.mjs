@@ -155,7 +155,7 @@ test("legacy Connect, history anchor clearing, family return, member URL and unk
 });
 
 test("optional starter dates match visible stage fields, including OPT subtypes", () => {
-  const cases = [["F1", "STUDENT", "I-20 program end date"], ["F1", "OPT", "work permit (EAD) expiration date"], ["F1", "STEM_OPT", "work permit (EAD) expiration date"], ["H1B", "H4", "I-94 admit-until date"], ["VISITOR", "B1_B2", "I-94 admit-until date"], ["GREEN_CARD", "I485", "priority date"], ["LPR", "", "Green Card expiration date"], ["CITIZENSHIP", "", "Resident Since date"]];
+  const cases = [["F1", "STUDENT", "I-20 program end date"], ["F1", "OPT", "work permit (EAD) expiration date"], ["F1", "STEM_OPT", "work permit (EAD) expiration date"], ["H1B", "H4", "I-94 admit-until date"], ["VISITOR", "B1_B2", "I-94 admit-until date"], ["GREEN_CARD", "I485", "priority date"], ["LPR", "", "Green Card expiration date"], ["CITIZENSHIP", "", "Green Card since date"]];
   for (const [lifecycleStage, statusSubtype, expected] of cases) {
     const hint = starterDateHint({ lifecycleStage, statusSubtype }); assert.ok(hint.includes(expected)); assert.match(hint, /All dates are optional; you can skip/);
   }

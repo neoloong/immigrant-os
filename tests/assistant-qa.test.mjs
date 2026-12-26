@@ -58,7 +58,7 @@ test("snapshot builder: field completeness for one profile", () => {
   assert.equal(snapshot.snapshot_version, context.SNAPSHOT_VERSION);
   assert.deepEqual(snapshot.profile.dates, { i20_program_end_date: "2030-01-15", passport_expiration_date: "2032-06-30" }, "only non-empty dates");
   assert.match(snapshot.profile.admission_basis, /^D\/S/);
-  assert.equal(snapshot.profile.stage_label, "F-1 / OPT");
+  assert.equal(snapshot.profile.stage_label, "Student (F-1)");
 
   assert.equal(snapshot.plan_items.length, plan.items.length, "every plan item is included");
   const program = snapshot.plan_items.find((item) => item.rule === "f1-program-end");

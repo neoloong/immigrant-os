@@ -1,3 +1,5 @@
+import { VISITOR_ADMISSION_LABELS } from "./status-labels";
+
 // Extension of stay (Form I-539) helper for VISITOR (B-1/B-2) profiles.
 //
 // Pure, dependency-free date and checklist logic so it can be unit tested by
@@ -257,7 +259,7 @@ type ChecklistTemplate = Omit<ExtensionChecklistItem, "id" | "completed">;
 
 export function visitorStatusLabel(statusSubtype: string | null | undefined) {
   const cls = visitorAdmissionClass(statusSubtype);
-  return cls === "B1" ? "B-1 (visitor for business)" : cls === "B2" ? "B-2 (visitor for pleasure)" : "Admission class not confirmed as B-1 or B-2";
+  return cls === "B1" || cls === "B2" ? VISITOR_ADMISSION_LABELS[cls] : "Admission class not confirmed as B-1 or B-2";
 }
 
 export function checklistTemplate(input: {

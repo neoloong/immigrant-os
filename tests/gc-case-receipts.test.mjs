@@ -12,7 +12,7 @@ test("gc-case-receipts is an organization suggestion citing official case-status
   assert.equal(action.title, "Track your USCIS receipts in Cases");
   assert.equal(action.description, "Add each USCIS receipt number under Cases, so every status check starts from one place.");
   assert.equal(action.dueDate, null);
-  assert.deepEqual(action.basis, ["Green-card journey selected"]);
+  assert.deepEqual(action.basis, ["Green Card process selected"]);
   assert.deepEqual(action.source, {
     label: "USAGov: Check immigration case status",
     url: "https://www.usa.gov/immigration-case-status",

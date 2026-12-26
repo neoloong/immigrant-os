@@ -117,7 +117,7 @@ test("saved workspace survives requests and stays isolated between accounts", as
       const plan2 = (await json(a, `/api/plan?profileId=${encodeURIComponent(visitor2.id)}`)).plan;
       assert.equal(plan2.items.find((item) => item.id.startsWith("visitor-i94-end:")).dueDate, "2027-08-01");
       assert.equal(plan2.items.find((item) => item.id.startsWith("visitor-i94-end:")).completed, false);
-      assert.equal((await json(a, "/api/plan")).plan.stageLabel, "H-1B / H-4");
+      assert.equal((await json(a, "/api/plan")).plan.stageLabel, "H-1B");
 
       // Changing I-94 date on visitor1 reopens the extension action while keeping passport completion isolated
       await json(a, "/api/actions", "POST", { profileId: visitor1.id, actionKey: passportAction.id, completed: true });

@@ -1,4 +1,5 @@
 import { isIsoDate } from "../../../lib/extension";
+import { VISITOR_B1_B2_LABEL } from "../../../lib/status-labels";
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
 import { loadExtensionHelper, ProfileNotFound, setExtensionRequestedUntil } from "../../../lib/workspace";
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
 const INPUT_ERRORS = new Set([
   "Enter the requested-until date as YYYY-MM-DD.",
   "The requested-until date must be after the I-94 admit-until date.",
-  "The extension helper is only available for visitor (B-1/B-2) profiles.",
+  `The extension helper is only available for ${VISITOR_B1_B2_LABEL} profiles.`,
   "Add the I-94 admit-until date to this profile first.",
 ]);
 

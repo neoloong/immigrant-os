@@ -118,7 +118,7 @@ test("API errors: extension preserves every allowlisted 400 and missing-profile 
   await expectError(call(env, "extension", "PUT", { requestedUntil: null }), 400, "Add the I-94 admit-until date to this profile first.");
   await saveProfile(env, { displayName: "Other stage", lifecycleStage: "F1" });
   await expectError(call(env, "extension", "PUT", { requestedUntil: null }), 400,
-    "The extension helper is only available for visitor (B-1/B-2) profiles.");
+    "The extension helper is only available for Visitor (B-1/B-2) profiles.");
 });
 
 test("API errors: cases preserve typed validation and missing-resource messages", async (t) => {

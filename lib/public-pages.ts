@@ -1,5 +1,6 @@
 import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-data";
 import { loginHref, parseLoginNext, type LoginNext } from "./login-next";
+import { STAGE_LABELS } from "./status-labels";
 // Standalone public pages (landing at `/` for visitors without a valid
 // session, and `/privacy`). They contain no user data, load no app bundles,
 // third-party assets, scripts or images, so they can be exposed through an
@@ -180,7 +181,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <form class="waitlist-card" method="post" action="/waitlist#access">
 <div class="field"><label for="waitlist-email">Email address</label><input id="waitlist-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required${waitlistErrorAttr}${valueAttr(values.email)}></div>
 <div class="field"><label for="waitlist-name">Name <span class="optional">(optional)</span></label><input id="waitlist-name" name="name" type="text" autocomplete="name" maxlength="120"${valueAttr(values.name)}></div>
-<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. F-1 student, family of four"${valueAttr(values.note)}></div>
+<div class="field"><label for="waitlist-note">Note <span class="optional">(optional)</span></label><input id="waitlist-note" name="note" type="text" maxlength="500" placeholder="e.g. ${STAGE_LABELS.F1}, family of four"${valueAttr(values.note)}></div>
 <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
 <button class="btn-submit" type="submit">Join open beta</button>
 </form>
@@ -189,13 +190,13 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <section class="hero">
 <p class="eyebrow">Open beta</p>
 <h1>Your family's immigration dates, receipts and documents, in one place.</h1>
-<p class="lead">Immigrant OS is a personal tracker for people in the US on visas or green cards, and their families. Enter the dates from your own documents and get an action plan that links to official government sources where available.</p>
+<p class="lead">Immigrant OS is a personal tracker for people in the US on visas or ${STAGE_LABELS.LPR}s, and their families. Enter the dates from your own documents and get an action plan that links to official government sources where available.</p>
 <div class="actions"><a class="primary" href="#access">Join open beta</a><a class="secondary" href="${SIGN_IN_HREF}">Sign in</a></div>
 </section>
 <section aria-labelledby="what">
 <h2 id="what">What it does</h2>
 <ul class="grid">
-<li class="card"><h3>Key dates in one place</h3><p>Keep the dates you enter, like I-94, visa, passport, work permit and green card expirations, together for each person in your family.</p></li>
+<li class="card"><h3>Key dates in one place</h3><p>Keep the dates you enter, like I-94, visa, passport, work permit and ${STAGE_LABELS.LPR} expirations, together for each person in your family.</p></li>
 <li class="card"><h3>An action plan with sources</h3><p>See upcoming review tasks based on the dates you saved. Tasks link to official sources where available, so you can check the guidance yourself.</p></li>
 <li class="card"><h3>Documents organized per person</h3><p>Upload copies of PDFs and photos and keep them filed under the right family member. Other users cannot see your account; stored records are hosted on Cloudflare, are not end-to-end encrypted, and may be accessed by the operator or hosting provider as needed to run the service.</p></li>
 <li class="card"><h3>Connect your own AI agent<span class="tag">Optional</span></h3><p>If you use an AI assistant that supports MCP connectors, you can give it access to your saved records with a token you control. <a class="standalone-link" href="/agents">How it works</a></p></li>
@@ -203,7 +204,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 </section>
 <section aria-labelledby="who">
 <h2 id="who">Who it is for</h2>
-<p class="lead" style="margin:0">People living in the US on student, work or visitor visas, green card holders, and the family members whose dates they help keep track of.</p>
+<p class="lead" style="margin:0">People living in the US on student, work or visitor visas, or with a ${STAGE_LABELS.LPR}, and the family members whose dates they help keep track of.</p>
 </section>
 <section aria-labelledby="limits">
 <div class="boundaries">

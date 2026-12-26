@@ -1,5 +1,6 @@
 import { parseDataBlock, type AssistantSnapshot } from "./assistant-context";
 import { isGreeting } from "./assistant-deterministic";
+import { GREEN_CARD_EXPIRATION_DATE_LABEL, GREEN_CARD_SINCE_DATE_LABEL } from "./status-labels";
 
 // Deterministic stand-in for a real model (tests and the regression eval
 // only). It receives exactly what a real provider receives — the system
@@ -36,10 +37,10 @@ const TOPICS: { key: string; match: RegExp; date?: string; rule?: string; en: st
   { key: "i94", match: /i-?94/i, date: "i94_admit_until_date", en: "I-94 admit-until date", zh: "I-94 准入截止日期" },
   { key: "program", match: /program|i-?20|项目|学业/i, date: "i20_program_end_date", rule: "f1-program-end", en: "I-20 program end date", zh: "I-20 项目结束日期" },
   { key: "ead", match: /\bead\b|work permit|employment authori[sz]ation|工卡|工作许可/i, date: "ead_end_date", rule: "ead-expiry", en: "work permit (EAD) end date", zh: "工作许可（EAD）到期日" },
-  { key: "greencard", match: /green card|绿卡/i, date: "green_card_expiration_date", rule: "lpr-card-expiry", en: "Green Card expiration date", zh: "绿卡到期日" },
+  { key: "resident", match: /green card since|resident since|permanent resident|绿卡起始|成为永久居民|拿到绿卡的日期/i, date: "permanent_resident_since", en: GREEN_CARD_SINCE_DATE_LABEL, zh: "绿卡起始日期" },
+  { key: "greencard", match: /green card|绿卡/i, date: "green_card_expiration_date", rule: "lpr-card-expiry", en: GREEN_CARD_EXPIRATION_DATE_LABEL, zh: "绿卡到期日" },
   { key: "visa", match: /\bvisa\b|签证/i, date: "visa_expiration_date", en: "visa expiration date", zh: "签证到期日" },
   { key: "priority", match: /priority date|优先日/i, date: "priority_date", en: "priority date", zh: "优先日" },
-  { key: "resident", match: /resident since|permanent resident|成为永久居民|拿到绿卡的日期/i, date: "permanent_resident_since", en: "permanent-resident-since date", zh: "成为永久居民的日期" },
 ];
 
 const ZH_NEXT: Record<string, string> = {

@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
-import ts from "typescript";
+import { importTs } from "./helpers/ts-module.mjs";
 
-const source = await readFile(new URL("../lib/extension.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const ext = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const ext = await importTs("lib/extension.ts");
 
 test("timeline keeps planning arithmetic without selecting a requested duration", () => {
   // 2024: I-94 09/08/2024, requested and approved until 03/08/2025.
