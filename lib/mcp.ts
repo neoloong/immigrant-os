@@ -79,7 +79,7 @@ const caseRecord = (row: {
   statusText: row.statusText,
   statusSource: row.statusSource ?? "user",
   lastCheckedAt: row.lastCheckedAt,
-  statusUrl: `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${encodeURIComponent(row.receiptNumber)}`,
+  statusUrl: "https://egov.uscis.gov/",
 });
 const actionRecord = (item: PlanItem & { summary?: string }) => ({
   id: item.id,

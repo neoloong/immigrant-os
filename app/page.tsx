@@ -1152,7 +1152,7 @@ function CasesView({ profileId, person, cases, documents, navigation, onChanged,
     {!cases.length && !showForm && <EmptyState icon="case" title="No cases yet" copy="Add the receipt number from a USCIS notice. You check status on the USCIS site and record it here." action={<button className="primary" onClick={() => openForm()}>Add a receipt number</button>} />}
     {!!cases.length && !visibleCases.length && <EmptyState icon="case" title={`No matches for “${query}”`} copy={`Search checks ${person.possessive} receipt numbers, nicknames, forms and statuses.`} action={<button className="secondary" onClick={() => setQuery("")}>Clear search</button>} />}
 
-    <section className="info-strip"><Icon name="shield" /><p><strong>How status checking works.</strong> Use “Check on USCIS” to open the official case-status page with this receipt number. Read the status there and copy it, then use “Record status” to paste it here. Your paste is read on this device; only the headline, date and message you confirm are saved, marked “Pasted by you”. You can also type the status instead. Immigrant OS does not connect to USCIS or check cases for you. Your status history builds up in one place, and every case shows how long it has been since its last check. Immigrant OS never asks for your USCIS account password.</p></section>
+    <section className="info-strip"><Icon name="shield" /><p><strong>How status checking works.</strong> Use “Check on USCIS” to open the official case-status page. Paste your receipt number there to check your status. Read the status there and copy it, then use “Record status” to paste it here. Your paste is read on this device; only the headline, date and message you confirm are saved, marked “Pasted by you”. You can also type the status instead. Immigrant OS does not connect to USCIS or check cases for you. Your status history builds up in one place, and every case shows how long it has been since its last check. Immigrant OS never asks for your USCIS account password.</p></section>
   </div>;
 }
 
@@ -1216,7 +1216,7 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
   const [removing, setRemoving] = useState(false);
   const [returnPrompt, setReturnPrompt] = useState(false);
   const profileParam = profileId ? `&profileId=${encodeURIComponent(profileId)}` : "";
-  const statusUrl = `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${encodeURIComponent(item.receiptNumber)}`;
+  const statusUrl = "https://egov.uscis.gov/";
   const loadHistory = async () => {
     setHistory({ state: "loading", events: [] });
     setHistory(await requestHistory(() => api<{ events: CaseEvent[] }>(`/api/cases?history=${encodeURIComponent(item.id)}${profileParam}`)));
@@ -1267,6 +1267,7 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
         <button type="button" className="text-button" disabled={savingStatus} onClick={() => { setStatusError(""); setStatusMode("paste"); }}>{PASTE_COPY.pasteInstead}</button>
       </form>}
     </div>
+    <p className="case-status-label">Copy your case number above and paste it on the USCIS page.</p>
     <div className="case-actions"><a className="primary" href={statusUrl} target="_blank" rel="noreferrer" onClick={() => setReturnPrompt(true)}>Check on USCIS <Icon name="external" /></a><button type="button" className="secondary" onClick={() => record()}>Record status</button></div>
     <div className="case-tertiary"><button type="button" className="text-button" onClick={() => copyCaseDetails(item, notify)}>{NUDGE_COPY["F.button"]}</button><button type="button" className="text-button" aria-expanded={showHistory} onClick={() => { setShowHistory(!showHistory); if (!showHistory && (history.state === "idle" || history.state === "error")) void loadHistory(); }}>History</button><button type="button" className="text-button" onClick={() => onOpenDocuments(item.id)}>Documents ({docCount})</button><button type="button" className="text-button" aria-expanded={showNudge} aria-controls={`case-nudge-${item.id}`} onClick={() => setShowNudge(!showNudge)}>{NUDGE_COPY["T.button"]}</button></div>
     {returnPrompt && !editingStatus && <div className="case-return"><p>{PASTE_COPY.returnPrompt}</p><div><button type="button" className="primary" onClick={() => record("paste")}>{PASTE_COPY.returnButton}</button><button type="button" className="text-button" onClick={() => setReturnPrompt(false)}>Not now</button></div></div>}

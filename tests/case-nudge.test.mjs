@@ -90,7 +90,7 @@ export { CaseNudgePanel };
 } finally { await rm(temp, { recursive: true, force: true }); }
 const noop = () => {};
 const item = { id: "synthetic", receiptNumber: "IOE0123456789", nickname: "Synthetic", formType: "I-485", filedDate: "2026-03-04", statusText: "Not checked", lastCheckedAt: null, createdAt: "2026-03-04" };
-const statusUrl = `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=${item.receiptNumber}`;
+const statusUrl = "https://egov.uscis.gov/";
 const props = { item, statusUrl, notify: noop, onEdit: noop, onChanged: async () => {}, onOpenDocuments: noop, docCount: 0 };
 function nodes(node) { return !node || typeof node !== "object" ? [] : [node, ...React.Children.toArray(node.props?.children).flatMap(nodes)]; }
 const render = tree => renderToStaticMarkup(tree);

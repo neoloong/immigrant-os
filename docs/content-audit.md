@@ -78,7 +78,7 @@ These are not separate generated checklist items, but they are user-facing rule-
 | `five_year` — `app/page.tsx::ProfileFields` | Naturalization basis label: “General 5-year rule.” | NONE attached to selector (N-400 appears on the separate review item only) | unsourced — **review:** shorthand omits conditions; selection does not control an eligibility/date calculation. |
 | `three_year` — `app/page.tsx::ProfileFields` | Naturalization basis label: “3-year spouse rule.” | NONE attached to selector | unsourced — **review:** shorthand omits conditions; selection does not control an eligibility/date calculation. |
 
-Other surfaces inspected: stage labels, document-type choices, receipt-format validation, official receipt-status link, assistant starter questions, onboarding/disclaimers, page metadata, and calendar export. They contain no additional generated checklist or assistant rules. Receipt linking uses `https://egov.uscis.gov/casestatus/mycasestatus.do?appReceiptNum=` plus the escaped receipt; it opens USCIS and does not fetch a status.
+Other surfaces inspected: stage labels, document-type choices, receipt-format validation, official receipt-status link, assistant starter questions, onboarding/disclaimers, page metadata, and calendar export. They contain no additional generated checklist or assistant rules. The receipt-status link opens `https://egov.uscis.gov/` without a receipt number. Users enter the number on USCIS to check their status.
 
 ## Follow-up flags (inventory only)
 
