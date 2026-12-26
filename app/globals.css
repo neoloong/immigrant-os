@@ -39,7 +39,7 @@ h1,h2,h3{color:var(--ink);letter-spacing:-.02em;text-wrap:balance}
 .app-shell{min-height:100vh;min-height:100dvh}
 .brand{display:flex;align-items:center;gap:10px;font-size:var(--fs-md);font-weight:650;letter-spacing:-.02em}
 .brand b{color:var(--green-2);font-weight:650}
-.brand-mark{width:30px;height:30px;border-radius:9px;overflow:hidden;background:#18275C}
+.brand-mark{width:30px;height:30px;border-radius:9px;overflow:hidden}
 .brand-mark img{width:100%;height:100%;display:block}
 .coverage-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green-2);box-shadow:0 0 0 4px var(--green-ring)}
 .avatar{width:36px;height:36px;border:0;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;font-size:var(--fs-sm);font-weight:700;flex:none}
