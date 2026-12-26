@@ -650,7 +650,12 @@ dialog.native-modal::backdrop{background:transparent}
 .family-cases-head span{font-size:var(--fs-sm);color:var(--muted);font-weight:600}
 .family-case-rows{display:flex;flex-direction:column}
 .family-case-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:10px 4px;cursor:pointer;font:inherit}
-.family-case-row:first-child{border-top:none}
+.case-summary-row{display:flex;align-items:center;gap:6px}
+.case-summary-row>.family-case-row,.case-summary-row>.home-case-link{min-width:0;border-top:none}
+.family-case-rows>.case-summary-row+.case-summary-row{border-top:1px solid var(--line)}
+.case-copy.icon-action{width:44px;height:44px;padding:0;vertical-align:middle;color:var(--green);border:1px solid var(--control-border)}
+.case-head .case-copy{margin-left:6px}
+@media print{.case-copy.icon-action{display:none}}
 .fc-person{font-weight:700;min-width:90px}
 .fc-receipt{font-family:var(--font-geist-mono),ui-monospace,monospace;color:var(--muted)}
 .fc-status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
