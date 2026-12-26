@@ -10,7 +10,15 @@ export const metadata: Metadata = {
   description: "Your saved immigration dates, documents, receipts and review tasks in one place.",
   applicationName: "Immigrant OS",
   other: { "codex-preview": "development", viewport: "width=device-width, initial-scale=1, viewport-fit=cover" },
-  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+    ],
+    shortcut: "/favicon.svg",
+    apple: "/apple-touch-icon.png",
+  },
 };
 // vinext 0.0.50's ViewportHead omits viewportFit. Emit the complete value via
 // MetadataHead above and unset its default width/scale so it emits no second tag.

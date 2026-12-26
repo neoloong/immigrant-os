@@ -15,10 +15,10 @@ await writeFile(path.join(assetPath, 'logo.svg'), logo);
 // Explicit platform flags prevent PWA manifest or web asset mutations.
 const result = spawnSync('capacitor-assets', [
   'generate', '--assetPath', assetPath, '--ios', '--android',
-  '--iconBackgroundColor', '#f8f9f6',
-  '--iconBackgroundColorDark', '#f8f9f6',
-  '--splashBackgroundColor', '#f8f9f6',
-  '--splashBackgroundColorDark', '#f8f9f6',
+  '--iconBackgroundColor', '#18275C',
+  '--iconBackgroundColorDark', '#18275C',
+  '--splashBackgroundColor', '#18275C',
+  '--splashBackgroundColorDark', '#18275C',
 ], { cwd: root, stdio: 'inherit' });
 if (result.error) {
   console.error('Mobile asset generation could not start. Run npm run app:install-tooling first.');
