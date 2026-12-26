@@ -656,7 +656,7 @@ dialog.native-modal::backdrop{background:transparent}
 button.case-copy{width:auto;min-height:40px;padding:0 12px;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;border:1px solid var(--control-border);border-radius:var(--r-pill);background:#fff;color:var(--green);font-size:var(--fs-sm);font-weight:600;line-height:1;text-align:center;white-space:nowrap;flex:none;transition:background .15s,border-color .15s,box-shadow .15s}
 button.case-copy svg{flex:none}
 button.case-copy:hover:not(:disabled){border-color:#b9c4bd;background:var(--surface-2)}
-@media print{.case-copy{display:none}}
+@media print{button.case-copy{display:none!important}}
 .fc-person{font-weight:700;min-width:90px}
 .fc-receipt{font-family:var(--font-geist-mono),ui-monospace,monospace;color:var(--muted)}
 .fc-status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

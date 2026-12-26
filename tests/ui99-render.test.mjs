@@ -106,6 +106,11 @@ test("case header labels receipt number, shows Copy text chip, formats meta line
   assert.doesNotMatch(pageSource, /Copy receipt number/);
 });
 
+test("case copy chip stays hidden when printing", async () => {
+  const css = await readFile(join(root, "app/globals.css"), "utf8");
+  assert.match(css, /@media print\s*\{\s*button\.case-copy\s*\{\s*display:\s*none\s*!important\s*;?\s*\}\s*\}/);
+});
+
 test("Settings has one title and search retains its labeled input and clear action", () => {
   const html = render("SettingsPage", { memberCount: 2, onManageFamily: noop });
   assert.match(html, /<h1>Settings<\/h1>/);
