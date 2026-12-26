@@ -721,7 +721,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
               <span className="fc-title">{item.nickname || item.formType || (item.category ? caseCategoryLabel(item.category) : "USCIS case")}</span>
               {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
               <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
-              <span className="fc-status"><span className="fc-receipt">···{item.receiptNumber.slice(-4)} · </span>{isStale(item) && <span className="tag soon">{statusAge(item)}</span>}{item.lastCheckedAt ? <> {item.statusText}</> : null}</span>
+              <span className="fc-status"><span className="fc-receipt">Receipt ···{item.receiptNumber.slice(-4)}</span>{isStale(item) || item.lastCheckedAt ? " · " : ""}{isStale(item) && <span className="tag soon">{statusAge(item)}</span>}{item.lastCheckedAt ? <>{isStale(item) ? " " : ""}{item.statusText}</> : null}</span>
             </button>
             <CopyCaseNumber number={item.receiptNumber} />
           </div>;
@@ -804,7 +804,7 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit 
 
     <section className="home-card" aria-labelledby="home-cases">
       <div className="home-card-head"><h2 id="home-cases">Cases ({cases.length})</h2><button type="button" className="mini-link" onClick={() => onNavigate("cases")}>All <Icon name="chevron" size={16} /></button></div>
-      {cases.length ? <ul className="home-list">{cases.slice(0, 3).map((item) => <li key={item.id} className="case-summary-row"><button type="button" className="home-case-link" aria-label={`Open ${item.nickname || item.formType || item.receiptNumber} in Cases`} onClick={() => onNavigate("cases", { focusCaseId: item.id })}><span className="home-list-title">{item.nickname || caseCategoryLabel(item.category) || (item.formType ? `Form ${item.formType}` : "Case")}</span><span className="home-list-sub">···{item.receiptNumber.slice(-4)} · {item.lastCheckedAt ? item.statusText : <span className="tag soon">Not checked yet</span>}</span><Icon name="chevron" /></button><CopyCaseNumber number={item.receiptNumber} /></li>)}</ul>
+      {cases.length ? <ul className="home-list">{cases.slice(0, 3).map((item) => <li key={item.id} className="case-summary-row"><button type="button" className="home-case-link" aria-label={`Open ${item.nickname || item.formType || item.receiptNumber} in Cases`} onClick={() => onNavigate("cases", { focusCaseId: item.id })}><span className="home-list-title">{item.nickname || caseCategoryLabel(item.category) || (item.formType ? `Form ${item.formType}` : "Case")}</span><span className="home-list-sub"><span className="fc-receipt">Receipt ···{item.receiptNumber.slice(-4)}</span> · {item.lastCheckedAt ? item.statusText : <span className="tag soon">Not checked yet</span>}</span><Icon name="chevron" /></button><CopyCaseNumber number={item.receiptNumber} /></li>)}</ul>
         : <><p className="home-empty">No cases yet. Add the receipt number from a USCIS notice to keep its status here.</p><button className="primary" onClick={() => onNavigate("cases", { addCase: true })}>Add a receipt number</button></>}
     </section>
 
@@ -1193,8 +1193,10 @@ function CopyCaseNumber({ number }: { number: string }) {
     timer.current = window.setTimeout(() => setState("idle"), 1800);
   }
   const label = state === "copied" ? "Copied" : "Copy case number";
-  return <button type="button" className="icon-action case-copy" aria-label={label} title={label} onClick={copy}>
-    <Icon name={state === "copied" ? "check" : state === "failed" ? "alert" : "copy"} />
+  const text = state === "copied" ? "Copied" : "Copy";
+  return <button type="button" className="case-copy" aria-label={label} title={label} onClick={copy}>
+    <Icon name={state === "copied" ? "check" : state === "failed" ? "alert" : "copy"} size={16} />
+    {text}
   </button>;
 }
 
@@ -1249,10 +1251,21 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
     } catch (error) { setStatusError(error instanceof Error ? error.message : "Unable to record status."); }
     finally { setSavingStatus(false); }
   };
+  const metaParts = [item.category ? caseCategoryLabel(item.category) : "", item.filedDate ? `Filed ${fmtDate(item.filedDate)}` : ""].filter(Boolean);
   return <article id={`case-${item.id}`} tabIndex={-1} className="case-card case-detail">
     <div className="case-top">
       <div className="case-form-badge">{item.formType || <Icon name="case" />}</div>
-      <div className="case-head"><h2>{item.nickname || (item.formType ? `Form ${item.formType}` : "USCIS filing")}</h2><p>{item.receiptNumber}<CopyCaseNumber number={item.receiptNumber} />{item.category ? ` · ${caseCategoryLabel(item.category)}` : ""}</p>{item.filedDate && <p>Filed {fmtDate(item.filedDate)}</p>}</div>
+      <div className="case-head">
+        <h2>{item.nickname || (item.formType ? `Form ${item.formType}` : "USCIS filing")}</h2>
+        <div className="case-receipt-group">
+          <span className="case-receipt-label">Receipt Number</span>
+          <div className="case-receipt-row">
+            <span className="case-receipt-number">{item.receiptNumber}</span>
+            <CopyCaseNumber number={item.receiptNumber} />
+          </div>
+        </div>
+        {metaParts.length > 0 && <p className="case-meta">{metaParts.join(" · ")}</p>}
+      </div>
       <button type="button" className="icon-action" aria-label={`More actions for ${item.receiptNumber}`} onClick={() => setSheet("actions")}>⋯</button>
     </div>
     <div className="case-status-box">
@@ -1276,7 +1289,7 @@ function CaseCard({ item, profileId, onEdit, docCount, onChanged, onOpenDocument
     </div>}
     {showNudge && <CaseNudgePanel item={item} notify={notify} onEdit={onEdit} statusUrl={statusUrl} />}
     {sheet && <ActionSheet title={sheet === "remove" ? "Remove this case?" : item.receiptNumber} onClose={() => { if (!removing) setSheet(null); }}>
-      {sheet === "actions" ? <><button className="secondary" onClick={async () => { try { await copyCaseText(item.receiptNumber); notify("Receipt number copied"); } catch { notify(item.receiptNumber); } setSheet(null); }}>Copy receipt number</button><button className="secondary" onClick={() => { setSheet(null); requestAnimationFrame(onEdit); }}>Edit case details</button><button className="secondary danger-text" onClick={() => setSheet("remove")}>Remove case</button></> : <><p>This removes {item.receiptNumber} and its saved history from Immigrant OS. It does not change anything with USCIS. Files you uploaded stay in Documents, but they are no longer linked to this case.</p><button className="primary destructive" disabled={removing} onClick={() => void remove()}>{removing ? "Removing…" : "Remove"}</button></>}
+      {sheet === "actions" ? <><button className="secondary" onClick={() => { setSheet(null); requestAnimationFrame(onEdit); }}>Edit case details</button><button className="secondary danger-text" onClick={() => setSheet("remove")}>Remove case</button></> : <><p>This removes {item.receiptNumber} and its saved history from Immigrant OS. It does not change anything with USCIS. Files you uploaded stay in Documents, but they are no longer linked to this case.</p><button className="primary destructive" disabled={removing} onClick={() => void remove()}>{removing ? "Removing…" : "Remove"}</button></>}
     </ActionSheet>}
   </article>;
 }

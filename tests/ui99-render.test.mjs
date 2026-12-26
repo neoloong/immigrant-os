@@ -14,8 +14,9 @@ const cache = join(root, "node_modules/.cache");
 await mkdir(cache, { recursive: true });
 const temp = await mkdtemp(join(cache, "ui99-render-"));
 let components;
+const pageSource = await readFile(join(root, "app/page.tsx"), "utf8");
 try {
-  await build({ stdin: { contents: `${await readFile(join(root, "app/page.tsx"), "utf8")}\nexport { CaseCard, CasesView, DocumentsView, AssistantView, HomeView, PlanView, SettingsPage };\nexport { SearchField } from './ui-interactions';`, loader: "tsx", resolveDir: join(root, "app") }, bundle: true, platform: "node", format: "esm", jsx: "automatic", packages: "external", outfile: join(temp, "components.mjs") });
+  await build({ stdin: { contents: `${pageSource}\nexport { CaseCard, CasesView, DocumentsView, AssistantView, HomeView, PlanView, SettingsPage };\nexport { SearchField } from './ui-interactions';`, loader: "tsx", resolveDir: join(root, "app") }, bundle: true, platform: "node", format: "esm", jsx: "automatic", packages: "external", outfile: join(temp, "components.mjs") });
   components = await import(pathToFileURL(join(temp, "components.mjs")).href);
 } finally { await rm(temp, { recursive: true, force: true }); }
 const render = (name, props) => renderToStaticMarkup(React.createElement(components[name], props));
@@ -79,6 +80,30 @@ test("Plan case rows distinguish cases and retain the person on a secondary line
   assert.match(html, /class="fc-title">Test case<\/span>/);
   assert.match(html, /class="fc-title">I-485<\/span>/);
   assert.equal((html.match(/class="fc-person">Alex Example<\/span>/g) ?? []).length, 2);
+  assert.equal((html.match(/class="fc-receipt">Receipt ···6789<\/span>/g) ?? []).length, 2);
+  assert.equal((html.match(/<button type="button" class="case-copy" aria-label="Copy case number" title="Copy case number"><svg[^>]*>[\s\S]*?<\/svg>Copy<\/button>/g) ?? []).length, 2);
+});
+
+test("case header labels receipt number, shows Copy text chip, formats meta line, and removes duplicate sheet copy", () => {
+  const withFiled = render("CaseCard", { ...base, item: { ...item, filedDate: "2026-11-10" }, docCount: 0 });
+  assert.match(withFiled, /<div class="case-receipt-group"><span class="case-receipt-label">Receipt Number<\/span><div class="case-receipt-row"><span class="case-receipt-number">IOE0123456789<\/span><button type="button" class="case-copy" aria-label="Copy case number" title="Copy case number"><svg[^>]*>[\s\S]*?<\/svg>Copy<\/button><\/div><\/div>/);
+  assert.match(withFiled, /<p class="case-meta">Green Card case · Filed Nov 10, 2026<\/p>/);
+
+  const categoryOnly = render("CaseCard", { ...base, item: { ...item, filedDate: null }, docCount: 0 });
+  assert.match(categoryOnly, /<p class="case-meta">Green Card case<\/p>/);
+
+  const filedOnly = render("CaseCard", { ...base, item: { ...item, category: null, filedDate: "2026-11-10" }, docCount: 0 });
+  assert.match(filedOnly, /<p class="case-meta">Filed Nov 10, 2026<\/p>/);
+
+  const noMeta = render("CaseCard", { ...base, item: { ...item, category: null, filedDate: null }, docCount: 0 });
+  assert.doesNotMatch(noMeta, /class="case-meta"/);
+
+  const profile = { id: "self", displayName: "Alex Example", isPrimary: true, stage: "GREEN_CARD" };
+  const home = render("HomeView", { profile, person, plan: null, documents: [], cases: [item], onNavigate: noop, onEdit: noop });
+  assert.match(home, /<span class="fc-receipt">Receipt ···6789<\/span> · Case Was Received/);
+  assert.match(home, /<button type="button" class="case-copy" aria-label="Copy case number" title="Copy case number"><svg[^>]*>[\s\S]*?<\/svg>Copy<\/button>/);
+
+  assert.doesNotMatch(pageSource, /Copy receipt number/);
 });
 
 test("Settings has one title and search retains its labeled input and clear action", () => {

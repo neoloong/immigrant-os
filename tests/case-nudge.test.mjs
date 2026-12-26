@@ -113,6 +113,18 @@ test("actual toggle opens and closes accessible panel with every official link",
   toggle(tree).props.onClick();
   assert.ok(!render(components.card(props)).includes(C["N.title"]));
 });
+test("case card actions sheet keeps Edit and Remove without duplicate Copy receipt number", () => {
+  components.reset();
+  let tree = components.card(props);
+  const more = nodes(tree).find(n => n.type === "button" && n.props["aria-label"] === `More actions for ${item.receiptNumber}`);
+  assert.ok(more);
+  more.props.onClick();
+  tree = components.card(props);
+  const html = render(tree);
+  assert.match(html, /Edit case details/);
+  assert.match(html, /Remove case/);
+  assert.doesNotMatch(html, /Copy receipt number/);
+});
 const frozenNow = new Date(2026, 11, 12, 12);
 for (const [name, filedDate, waitKey, formatted, days] of [
   ["missing", null, "W.missing", "", ""],
