@@ -77,7 +77,8 @@ function crossSiteRejection(request: Request): Response {
     return jsonResponse({ error: "Invalid request origin." }, 403);
   }
   // A human submitting the form must get the sign-in page back with an
-  // explanation, never a raw JSON error.
+  // explanation, never a raw JSON error. The page offers no Connect shortcut
+  // here: the request was rejected, so no destination may be offered.
   const step = new URL(request.url).pathname.endsWith("/verify") ? "verify" : "email";
   return loginPageResponse(
     request,
@@ -85,6 +86,8 @@ function crossSiteRejection(request: Request): Response {
       step,
       error: "We could not confirm this request came from our sign-in page. Please reload the page and try again.",
       googleLogin: getAuthConfig().googleLoginEnabled,
+      origin: new URL(request.url).origin,
+      connectShortcut: false,
     }),
     403,
   );
@@ -185,7 +188,7 @@ export async function isEmailEligible(email: string, allowlistRaw?: string): Pro
 }
 
 type ParsedPayload =
-  | { ok: true; isJson: boolean; data: Record<string, string> }
+  | { ok: true; isJson: boolean; data: Record<string, string>; nextSupplied: boolean }
   | { ok: false; status: number; isJson: boolean; message: string };
 
 async function parseRequestPayload(request: Request): Promise<ParsedPayload> {
@@ -205,7 +208,7 @@ async function parseRequestPayload(request: Request): Promise<ParsedPayload> {
     for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
       if (typeof value === "string") data[key] = value;
     }
-    return { ok: true, isJson: true, data };
+    return { ok: true, isJson: true, data, nextSupplied: "next" in data };
   }
   if (contentType === "application/x-www-form-urlencoded") {
     const text = await request.text();
@@ -214,12 +217,13 @@ async function parseRequestPayload(request: Request): Promise<ParsedPayload> {
     for (const [key, value] of params.entries()) {
       data[key] = value;
     }
-    if (params.has("next")) {
+    const nextSupplied = params.has("next");
+    if (nextSupplied) {
       const next = parseLoginNextParam(params);
       if (next) data.next = next;
       else delete data.next;
     }
-    return { ok: true, isJson: wantsJson, data };
+    return { ok: true, isJson: wantsJson, data, nextSupplied };
   }
   return { ok: false, status: 415, isJson: wantsJson, message: "Unsupported content type." };
 }
@@ -240,7 +244,11 @@ export async function handleBrandedLoginPage(request: Request): Promise<Response
   const error = auth.googleLoginEnabled && url.searchParams.get("error") === GOOGLE_LOGIN_ERROR_CODE
     ? UNIFORM_GOOGLE_LOGIN_ERROR
     : undefined;
-  return loginPageResponse(request, brandedLoginPage({ step, error, email: await readPrefillEmail(request), googleLogin: auth.googleLoginEnabled, next }));
+  // The Connect shortcut is offered only when this request carries no
+  // destination at all: a supplied next value (accepted or rejected) is never
+  // reflected, and the page never competes with a requested destination.
+  const connectShortcut = url.searchParams.getAll("next").length === 0;
+  return loginPageResponse(request, brandedLoginPage({ step, error, email: await readPrefillEmail(request), googleLogin: auth.googleLoginEnabled, next, origin: url.origin, connectShortcut }));
 }
 
 export async function handleBrandedLoginCode(
@@ -255,21 +263,25 @@ export async function handleBrandedLoginCode(
     return crossSiteRejection(request);
   }
   const googleLogin = getAuthConfig().googleLoginEnabled;
+  const origin = new URL(request.url).origin;
   const payload = await parseRequestPayload(request);
   if (!payload.ok) {
     return payload.isJson
       ? jsonResponse({ error: payload.message }, payload.status)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", error: payload.message, googleLogin }), payload.status);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", error: payload.message, googleLogin, origin, connectShortcut: false }), payload.status);
   }
 
   const next = parseLoginNext(payload.data.next);
+  // A submitted next value (accepted or rejected) is never reflected, so the
+  // Connect shortcut is offered only when the body carried none.
+  const connectShortcut = !payload.nextSupplied;
 
   // Check mailer readiness before inspecting any email so misconfiguration fails closed uniformly.
   if (!isMailerConfigured(env)) {
     const message = "Sign-in email delivery is not configured.";
     return payload.isJson
       ? jsonResponse({ error: message }, 503)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next }), 503);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next, origin, connectShortcut }), 503);
   }
 
   const ipLimit = consumeRateLimit(ipCodeWindows, clientIp(request), IP_CODE_LIMIT);
@@ -278,7 +290,7 @@ export async function handleBrandedLoginCode(
     const retryHeader = { "retry-after": String(ipLimit.retryAfterSeconds) };
     return payload.isJson
       ? jsonResponse({ error: message }, 429, retryHeader)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next }), 429, retryHeader);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next, origin, connectShortcut }), 429, retryHeader);
   }
 
   const email = normalizeEmail(payload.data.email);
@@ -286,7 +298,7 @@ export async function handleBrandedLoginCode(
     const message = "Please enter a valid email address.";
     return payload.isJson
       ? jsonResponse({ error: message }, 400)
-      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next }), 400);
+      : loginPageResponse(request, brandedLoginPage({ step: "email", email: (payload.data.email ?? "").slice(0, 254), error: message, googleLogin, next, origin, connectShortcut }), 400);
   }
 
   // Track per-email rate limit before checking eligibility so throttling cannot enumerate emails.
@@ -327,7 +339,7 @@ export async function handleBrandedLoginCode(
   }
   return loginPageResponse(
     request,
-    brandedLoginPage({ step: "verify", email, notice: UNIFORM_CODE_SENT_MESSAGE, googleLogin, next }),
+    brandedLoginPage({ step: "verify", email, notice: UNIFORM_CODE_SENT_MESSAGE, googleLogin, next, origin, connectShortcut }),
     200,
     { "set-cookie": await prefillCookie(request, email) },
   );
@@ -344,14 +356,18 @@ export async function handleBrandedLoginVerify(
     return crossSiteRejection(request);
   }
   const googleLogin = getAuthConfig().googleLoginEnabled;
+  const origin = new URL(request.url).origin;
   const payload = await parseRequestPayload(request);
   if (!payload.ok) {
     return payload.isJson
       ? jsonResponse({ error: payload.message }, payload.status)
-      : loginPageResponse(request, brandedLoginPage({ step: "verify", error: payload.message, googleLogin }), payload.status);
+      : loginPageResponse(request, brandedLoginPage({ step: "verify", error: payload.message, googleLogin, origin, connectShortcut: false }), payload.status);
   }
 
   const next = parseLoginNext(payload.data.next);
+  // A submitted next value (accepted or rejected) is never reflected, so the
+  // Connect shortcut is offered only when the body carried none.
+  const connectShortcut = !payload.nextSupplied;
 
   const ipLimit = consumeRateLimit(ipVerifyWindows, clientIp(request), IP_VERIFY_LIMIT);
   if (!ipLimit.allowed) {
@@ -359,7 +375,7 @@ export async function handleBrandedLoginVerify(
     const retryHeader = { "retry-after": String(ipLimit.retryAfterSeconds) };
     return payload.isJson
       ? jsonResponse({ error: message }, 429, retryHeader)
-      : loginPageResponse(request, brandedLoginPage({ step: "verify", email: payload.data.email ?? "", error: message, googleLogin, next }), 429, retryHeader);
+      : loginPageResponse(request, brandedLoginPage({ step: "verify", email: payload.data.email ?? "", error: message, googleLogin, next, origin, connectShortcut }), 429, retryHeader);
   }
 
   const fail = (submittedEmail?: string) =>
@@ -367,7 +383,7 @@ export async function handleBrandedLoginVerify(
       ? jsonResponse({ error: UNIFORM_VERIFY_ERROR }, 401)
       : loginPageResponse(
           request,
-          brandedLoginPage({ step: "verify", email: submittedEmail, error: UNIFORM_VERIFY_ERROR, googleLogin, next }),
+          brandedLoginPage({ step: "verify", email: submittedEmail, error: UNIFORM_VERIFY_ERROR, googleLogin, next, origin, connectShortcut }),
           401,
         );
 

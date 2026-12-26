@@ -122,6 +122,17 @@ const nodes = (tree) => Array.isArray(tree) ? tree.flatMap(nodes) : tree && type
 const text = (tree) => Array.isArray(tree) ? tree.map(text).join("") : tree && typeof tree === "object" ? text(tree.props?.children) : tree == null || typeof tree === "boolean" ? "" : String(tree);
 const find = (tree, predicate) => nodes(tree).find(predicate);
 const button = (tree, label) => find(tree, (node) => node.type === "button" && text(node) === label);
+// The one-click connect block now lives in its own component
+// (app/connect-prompt-card.tsx). This renders function components so the
+// assertions below inspect the extracted card itself instead of an empty
+// element. Only the tests that need the card's internals use it.
+const renderComponents = (tree) => {
+  if (Array.isArray(tree)) return tree.map(renderComponents);
+  if (!tree || typeof tree !== "object" || !tree.props) return tree;
+  if (typeof tree.type === "function") return renderComponents(tree.type(tree.props));
+  if (tree.props.children === undefined) return tree;
+  return { ...tree, props: { ...tree.props, children: renderComponents(tree.props.children) } };
+};
 const component = (tree, name) => find(tree, (node) => node.type?.name === name);
 const flush = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1279,7 +1290,7 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
     throw new Error(`Unexpected ${method}`);
   };
 
-  const view = mount(() => ui.AgentConnect());
+  const view = mount(() => renderComponents(ui.AgentConnect()));
   b.dispose(() => view.dispose());
   view.render();
   await flush();

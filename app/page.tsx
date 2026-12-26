@@ -13,6 +13,7 @@ import { requestHistory, type HistoryState } from "../lib/ui-history";
 import { matchesCase, matchesDocument, normalizeReceipt } from "../lib/ui-search";
 import { initialSuggestions, remainingSuggestions } from "../lib/ui-suggestions";
 import AgentConnect from "./agent-settings";
+import { ConnectPromptPanel } from "./connect-prompt-card";
 import CaseRecheckReminder from "./case-recheck-reminder";
 import CaseStatusPaste, { CaseEventText } from "./case-status-paste";
 import { PASTE_COPY, statusSourceLabel, type ConfirmedStatus } from "../lib/case-paste";
@@ -818,6 +819,12 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit 
     <section className="quick-grid home-quick">
       <button type="button" className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button>
       <button type="button" className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add a first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button>
+    </section>
+
+    <section className="home-card" aria-labelledby="home-connect">
+      <div className="home-card-head"><h2 id="home-connect">Connect your own AI</h2></div>
+      <p className="home-connect-note">Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p>
+      <ConnectPromptPanel variant="inline" />
     </section>
 
     <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>

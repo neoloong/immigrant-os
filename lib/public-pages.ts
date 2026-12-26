@@ -1,6 +1,7 @@
 import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-data";
 import { loginHref, parseLoginNext, type LoginNext } from "./login-next";
 import { STAGE_LABELS } from "./status-labels";
+import { buildConnectPrompt } from "./connect-prompt";
 // Standalone public pages (landing at `/` for visitors without a valid
 // session, and `/privacy`). They contain no user data and load only the
 // same-origin brand image (`/favicon.svg`), with no app bundles, third-party
@@ -122,6 +123,12 @@ section{padding:36px 0}h2{font-size:1.6rem;letter-spacing:-.5px;margin:0 0 18px}
 .login-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:16px;font-size:.92rem;color:var(--muted)}
 .login-verify{padding-top:12px}.login-verify h1{margin-bottom:8px}.login-verify .lead{margin-bottom:12px;font-size:15px}.login-verify .login-card{padding:16px}.login-verify .field{margin-bottom:12px}.login-verify .login-links{margin-top:4px;gap:4px 8px}.login-verify .login-links a{padding:0}.login-verify .code-hint{margin-top:8px}
 .code-hint{color:var(--muted);font-size:.92rem;margin:14px 0 0}
+.connect-login{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}
+.connect-login h2{font-size:1.15rem;letter-spacing:-.3px;margin:0 0 10px}
+.connect-login p{font-size:.95rem;color:var(--muted);margin:0 0 12px}
+.connect-template{box-sizing:border-box;width:100%;height:240px;padding:14px;border:1px solid var(--control-border);border-radius:12px;background:#fff;color:var(--ink);font:16px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.connect-login-cta{margin:16px 0 12px}
+.connect-login-cta a.primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px}
 .waitlist-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:0 18px 55px rgba(26,43,35,.06);max-width:640px;margin:0 0 18px}
 .waitlist-zh{color:var(--muted);font-size:.98rem;margin:-4px 0 18px}
 .field .optional{color:var(--muted);font-weight:400}
@@ -283,6 +290,34 @@ export const UNIFORM_GOOGLE_LOGIN_ERROR =
 export const UNIFORM_CODE_SENT_MESSAGE =
   "If your email is authorized for Immigrant OS, we sent a 6-digit sign-in code. It expires in 10 minutes.";
 
+// The sign-in page shows the connect prompt as a template with an obvious
+// placeholder. The real token is never on this page: after sign-in the app
+// fills it in for the account holder.
+export const CONNECT_TEMPLATE_TOKEN = "YOUR PERSONAL TOKEN";
+const CONNECT_TEMPLATE_EXPIRY_DAYS = 90;
+const DEFAULT_SITE_ORIGIN = "https://immigrantos.com";
+
+export function connectPromptTemplate(origin = DEFAULT_SITE_ORIGIN): string {
+  const expiresAt = new Date(Date.now() + CONNECT_TEMPLATE_EXPIRY_DAYS * 86400_000).toISOString();
+  return buildConnectPrompt(origin, CONNECT_TEMPLATE_TOKEN, "read", expiresAt);
+}
+
+// "Connect your own AI" on the sign-in page: the same wording as the Home
+// and Settings blocks, the full prompt template to copy by hand, and the
+// existing sign-in flow with next=connect so the next screen after sign-in
+// lands on the connect block instead of in Settings.
+export function connectLoginSection(origin = DEFAULT_SITE_ORIGIN): string {
+  const template = connectPromptTemplate(origin);
+  return `<section class="connect-login" aria-labelledby="login-connect-title">
+<h2 id="login-connect-title">Connect your own AI</h2>
+<p>Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p>
+<p>The prompt below is the template. Sign in first: Immigrant OS fills in your personal token for you, so you never have to edit the token yourself. ${CONNECT_TEMPLATE_TOKEN} is a placeholder, not a real token, and the expiry date shown is a sample.</p>
+<textarea class="connect-template" readonly aria-label="Connect prompt template">${escapeHtml(template)}</textarea>
+<p class="connect-login-cta"><a class="primary" href="${loginHref({ next: "connect" })}">Sign in and open Connect</a></p>
+<p class="connect-login-note">Signing in takes you straight to the Connect block in your account, where one button copies a prompt that already carries your own token.</p>
+</section>`;
+}
+
 export type BrandedLoginPageOptions = {
   step?: "email" | "verify";
   email?: string;
@@ -290,6 +325,13 @@ export type BrandedLoginPageOptions = {
   error?: string;
   googleLogin?: boolean;
   next?: LoginNext;
+  // The site's own origin, used for the connect prompt template's server URL.
+  origin?: string;
+  // Offer the "Connect your own AI" shortcut. Callers turn it off when the
+  // sign-in request already carries a destination (next=...) or a rejected
+  // one, so the page never competes with the requested destination and never
+  // reflects a rejected next value.
+  connectShortcut?: boolean;
 };
 
 export function brandedLoginPage(options: BrandedLoginPageOptions = {}): string {
@@ -335,6 +377,7 @@ ${step === "email" ? `<div class="boundaries">
 <li><strong>It tracks, it does not judge.</strong> It displays dates you enter and app-generated planning references. It does not determine your legal filing deadline or eligibility. Verify dates and requirements against official sources.</li>
 </ul>
 </div>` : ""}
+${options.connectShortcut === false ? "" : connectLoginSection(options.origin)}
 </div></main>`, "Sign in to Immigrant OS with a one-time email sign-in code.", "en", loginHref({ next }));
 }
 

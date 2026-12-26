@@ -1,20 +1,8 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
-import { buildConnectPrompt } from "../lib/agent-onboarding";
-import { clearDateRemindersOnAuthError } from "../lib/native-notifications";
+import { ConnectPromptCard, tokensApi, type AgentToken, type ConnectSession } from "./connect-prompt-card";
 
-type Token = { id: string; label: string; scopes: "read" | "write"; createdAt: string; expiresAt: string; lastUsedAt: string | null; revokedAt: string | null };
-type ConnectSession = { tokenId: string; scopes: "read" | "write"; prompt: string };
-
-async function tokensApi(init?: RequestInit, query = "") {
-  const response = await fetch(`/api/agent-tokens${query}`, { ...init, cache: "no-store", headers: { "content-type": "application/json" } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    clearDateRemindersOnAuthError(response.status);
-    throw new Error(data.error ?? "Unable to manage tokens.");
-  }
-  return data;
-}
+export { makeConnectTokenLabel } from "./connect-prompt-card";
 
 export const formatTokenDate = (date: string) =>
   new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(date));
@@ -22,30 +10,17 @@ export const formatTokenDate = (date: string) =>
 export const formatTokenDateTime = (date: string) =>
   new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(date));
 
-export function makeConnectTokenLabel(existingLabels: Iterable<string>, now = new Date()): string {
-  const stamp = new Intl.DateTimeFormat("en-US", {
-    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
-  }).format(now);
-  const base = `One-click connect · ${stamp}`.slice(0, 80);
-  const used = new Set(existingLabels);
-  if (!used.has(base)) return base;
-  for (let suffix = 2; suffix < 1000; suffix++) {
-    const tag = ` (${suffix})`;
-    const candidate = `${base.slice(0, 80 - tag.length)}${tag}`;
-    if (!used.has(candidate)) return candidate;
-  }
-  return base;
-}
-
 // "Connect your own AI assistant" section, shown on the Settings page.
 // Tokens are account-wide (not per profile). The primary path is one-click:
 // copy a ready-made prompt, paste it into the user's own agent, and the agent
-// configures itself and verifies the connection (the Ashore pattern). Manual
-// token creation stays available under Advanced for agents that need the raw
-// token or connector settings directly.
+// configures itself and verifies the connection (the Ashore pattern). That
+// block is the shared ConnectPromptCard, which the signed-in Home page and
+// the sign-in page also use, so the wording and the flow never drift.
+// Manual token creation stays available under Advanced for agents that need
+// the raw token or connector settings directly.
 export default function AgentConnect() {
   const [now, setNow] = useState(() => Date.now());
-  const [tokens, setTokens] = useState<Token[]>([]);
+  const [tokens, setTokens] = useState<AgentToken[]>([]);
   const [label, setLabel] = useState("");
   const [scopes, setScopes] = useState("read");
   const [secret, setSecret] = useState<{ value: string; id: string } | null>(null);
@@ -53,8 +28,11 @@ export default function AgentConnect() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [connectScopes, setConnectScopes] = useState<"read" | "write">("read");
+  // The connect prompt session lives here so refreshing or revoking a token
+  // can drop a prompt whose token is no longer usable.
   const [connectSession, setConnectSession] = useState<ConnectSession | null>(null);
+  // Set while the shared card mints a connect prompt, so the token list
+  // controls stay disabled during that request.
   const [connectBusy, setConnectBusy] = useState(false);
 
   useEffect(() => {
@@ -64,50 +42,13 @@ export default function AgentConnect() {
     return () => { active = false; };
   }, []);
 
-  const activeConnect = connectSession && connectSession.scopes === connectScopes ? connectSession : null;
-
-  async function copyPromptToClipboard(prompt: string, reused: boolean) {
-    try {
-      await navigator.clipboard.writeText(prompt);
-      setMessage(
-        reused
-          ? "Connect prompt copied again using the token created in this session. Select Create new connect prompt to connect another agent."
-          : "Connect prompt copied. Now paste it into your own agent — it will set itself up and confirm the connection back to you.",
-      );
-    } catch {
-      setMessage(
-        reused
-          ? "Select the prompt text below and copy it manually."
-          : "The prompt is ready below. Select all of it and copy it, then paste it into your own agent.",
-      );
-    }
-  }
-
-  async function copyConnectPrompt({ forceNew = false } = {}) {
-    if (!forceNew && activeConnect) {
-      await copyPromptToClipboard(activeConnect.prompt, true);
-      return;
-    }
-    setConnectBusy(true); setMessage("");
-    try {
-      const tokenLabel = makeConnectTokenLabel(tokens.map((token) => token.label));
-      const data = await tokensApi({ method: "POST", body: JSON.stringify({ label: tokenLabel, scopes: connectScopes }) });
-      const prompt = buildConnectPrompt(window.location.origin, data.token, connectScopes, data.agentToken.expiresAt);
-      setConnectSession({ tokenId: data.agentToken.id, scopes: connectScopes, prompt });
-      setTokens((current) => [data.agentToken, ...current]);
-      setNow(Date.now());
-      await copyPromptToClipboard(prompt, false);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to create the connect prompt."); }
-    finally { setConnectBusy(false); }
-  }
-
   async function refreshTokens() {
     setRefreshing(true); setMessage("");
     try {
       const data = await tokensApi();
-      const loaded: Token[] = data.tokens;
+      const loaded: AgentToken[] = data.tokens;
       const refreshedAt = Date.now();
-      const isInactive = (token?: Token) => !token || Boolean(token.revokedAt) || new Date(token.expiresAt).getTime() <= refreshedAt;
+      const isInactive = (token?: AgentToken) => !token || Boolean(token.revokedAt) || new Date(token.expiresAt).getTime() <= refreshedAt;
       setTokens(loaded);
       setNow(refreshedAt);
       setReady(true);
@@ -154,27 +95,15 @@ export default function AgentConnect() {
     <p>Connect an AI assistant you already use (for example Claude) so you can ask it about your saved cases, dates and checklist. Agents that can edit their own configuration can use the setup prompt below. A connected assistant can see every profile in this account. Tokens expire after 90 days; revoke access here whenever you need to.</p>
     {message && <p role="status" className="agent-notice">{message}</p>}
 
-    <div className="connect-oneclick">
-      <h3>Copy a setup prompt</h3>
-      <p>Use this prompt with an agent that can edit its own configuration. Claude on the web or in Desktop chat cannot connect by pasting it into chat. Follow the <a href="/agents" target="_blank" rel="noreferrer">manual connector steps</a> instead.</p>
-      <div className="scope-toggle" role="radiogroup" aria-label="Permission for the new connection">
-        <label><input type="radio" name="connect-scopes" value="read" checked={connectScopes === "read"} onChange={() => setConnectScopes("read")} /><span><b>Read only (recommended)</b>The assistant can read cases, dates, tasks and document names — it cannot change anything.</span></label>
-        <label><input type="radio" name="connect-scopes" value="write" checked={connectScopes === "write"} onChange={() => setConnectScopes("write")} /><span><b>Read + write</b>It can also correct dates or case status, mark tasks done, and add receipts when you confirm.</span></label>
-      </div>
-      <div className="agent-buttons">
-        <button type="button" className="primary" disabled={!ready || connectBusy || busy || refreshing} onClick={() => void copyConnectPrompt()}>{connectBusy ? "Preparing…" : activeConnect ? "Copy connect prompt again" : "Copy connect prompt"}</button>
-        {activeConnect && <button type="button" className="secondary" disabled={!ready || connectBusy || busy || refreshing} onClick={() => void copyConnectPrompt({ forceNew: true })}>Create new connect prompt</button>}
-      </div>
-      <p className="agent-form-hint">{activeConnect
-        ? "This prompt contains the private token created in this session. Selecting Copy connect prompt again copies the same prompt without creating another token; select Create new connect prompt or switch permissions to mint a fresh token. Paste the prompt only into your own agent — treat it like a password, and do not share it publicly or with other people."
-        : "Copying creates a fresh private token and a prompt that contains it. Paste the prompt only into your own agent — treat it like a password, and do not share it publicly or with other people."}</p>
-      {activeConnect && <>
-        <textarea className="connect-prompt" readOnly rows={14} value={activeConnect.prompt} aria-label="Your connect prompt" onFocus={(event) => event.target.select()} />
-        <div className="agent-buttons">
-          <button type="button" className="secondary" disabled={!ready || connectBusy || busy || refreshing} onClick={() => void copyConnectPrompt()}>Copy again</button>
-        </div>
-      </>}
-    </div>
+    <ConnectPromptCard
+      tokens={tokens}
+      ready={ready}
+      session={connectSession}
+      onSessionChange={setConnectSession}
+      onTokenCreated={(token) => { setTokens((current) => [token, ...current]); setNow(Date.now()); }}
+      onBusyChange={setConnectBusy}
+      busy={busy || refreshing}
+    />
 
     <details className="agent-advanced">
       <summary>Advanced: create a token manually</summary>
