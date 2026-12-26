@@ -34,7 +34,9 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
   const checkPublicHeaders = (response) => {
     assert.match(response.headers.get("content-type"), /^text\/html/);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
-    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/);
+    const csp = response.headers.get("content-security-policy");
+    assert.match(csp, /(?:^|;\s*)default-src 'none'(?:;|$)/);
+    assert.match(csp, /(?:^|;\s*)img-src 'self'(?:;|$)/);
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.get("set-cookie"), null);
   };
@@ -124,6 +126,9 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
   await t.test("/agents is public and identical for signed-in users", async () => {
     const anonymous = await call("/agents");
     assert.equal(anonymous.status, 200);
+    const agentsCsp = anonymous.headers.get("content-security-policy");
+    assert.match(agentsCsp, /(?:^|;\s*)default-src 'none'(?:;|$)/);
+    assert.match(agentsCsp, /(?:^|;\s*)img-src 'self'(?:;|$)/);
     const anonymousHtml = await anonymous.text();
     assert.match(anonymousHtml, /Use with your AI agent/);
     assert.match(anonymousHtml, /https:\/\/app\.example\.test\/mcp/);
@@ -210,4 +215,27 @@ test("signed-out /agents and /delete-account app links go through strict sign-in
   const deletion = await page("/delete-account");
   assert.match(deletion, /<p>Ready now\? <a href="\/auth\/login\?next=settings">Sign in and open Settings<\/a>\.<\/p>/);
   assert.doesNotMatch(deletion, /href="\/#\/settings"/);
+});
+
+test("public page CSPs allow same-origin brand images while keeping default-src 'none'", async () => {
+  const DB = sqliteD1();
+  const env = { AUTH_MODE: "session", SESSION_SECRET: secret, BRANDED_LOGIN_ENABLED: "true", AGENT_MCP_ENABLED: "true", DB, BUCKET: {}, ASSETS: { fetch: () => new Response("Not found", { status: 404 }) } };
+  const routes = [
+    ["https://app.example.test/", 200],
+    ["https://app.example.test/privacy", 200],
+    ["https://app.example.test/support", 200],
+    ["https://app.example.test/delete-account", 200],
+    ["https://app.example.test/auth/login", 200],
+    ["https://app.example.test/agents", 200],
+    ["https://immigrantos.com/no-such-page", 404],
+  ];
+  for (const [url, expectedStatus] of routes) {
+    const response = await worker.fetch(new Request(url, { headers: { accept: "text/html" } }), env, context);
+    assert.equal(response.status, expectedStatus, url);
+    const csp = response.headers.get("content-security-policy");
+    assert.ok(csp, `${url} missing CSP`);
+    assert.match(csp, /(?:^|;\s*)default-src 'none'(?:;|$)/, `${url} CSP must keep default-src 'none'`);
+    assert.match(csp, /(?:^|;\s*)img-src 'self'(?:;|$)/, `${url} CSP must allow only img-src 'self'`);
+    assert.doesNotMatch(csp, /\b(?:script-src|connect-src)\b/i, `${url} CSP must not relax scripts or connections`);
+  }
 });

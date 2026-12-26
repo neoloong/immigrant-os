@@ -758,7 +758,7 @@ async function runChromeAudit(pages) {
     res.writeHead(status, {
       "content-type": "text/html; charset=utf-8",
       // Keep the real CSP — CDP Runtime.evaluate runs outside page CSP.
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     });
     res.end(html);
   });

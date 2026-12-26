@@ -1,9 +1,10 @@
 import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-data";
 import { loginHref, parseLoginNext, type LoginNext } from "./login-next";
 // Standalone public pages (landing at `/` for visitors without a valid
-// session, and `/privacy`). They contain no user data, load no app bundles,
-// third-party assets, scripts or images, so they can be exposed through an
-// Access bypass without exposing anything else.
+// session, and `/privacy`). They contain no user data and load only the
+// same-origin brand image (`/favicon.svg`), with no app bundles, third-party
+// assets or scripts (`default-src 'none'; img-src 'self'`), so they can be
+// exposed through an Access bypass without exposing anything else.
 
 // The owner confirms or replaces this address before launch.
 export const ACCESS_REQUEST_EMAIL = "neoloong@gmail.com";
@@ -27,21 +28,21 @@ export const PUBLIC_PAGE_HEADERS: Record<string, string> = {
   "content-type": "text/html; charset=utf-8",
   // `/` varies by sign-in state; never let a shared cache store either variant.
   "cache-control": "private, no-store",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
 };
 
 export const LOGIN_PAGE_HEADERS: Record<string, string> = {
   ...PUBLIC_PAGE_HEADERS,
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
 export const LANDING_PAGE_HEADERS: Record<string, string> = {
   ...PUBLIC_PAGE_HEADERS,
   // The landing page carries the waitlist form, so its own forms may post
   // back to this origin (the same relaxation the login pages use).
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
 export function publicPageResponse(request: Request, html: string): Response {

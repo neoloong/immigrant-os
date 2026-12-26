@@ -47,7 +47,8 @@ test("built support route serves both languages without authentication, storage 
     const response = await call(path);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
-    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|;\s*)default-src 'none'(?:;|$)/);
+    assert.match(response.headers.get("content-security-policy"), /(?:^|;\s*)img-src 'self'(?:;|$)/);
     const html = await response.text();
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     assert.doesNotMatch(html, /<script|_vinext/);
