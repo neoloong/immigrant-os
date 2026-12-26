@@ -14,7 +14,7 @@ The open beta is free. Sign up with your email on the home page for immediate ac
 
 ## What works today
 
-- Switch between family profiles in one account. Profile categories include F-1 / OPT, H-1B / H-4, green-card process, permanent residence (LPR), citizenship, and visitor (B1/B2). Each category is in beta and covers a limited set of administrative checks.
+- Switch between family profiles in one account. Profile categories include Student (F-1), H-1B / H-4, Green Card process, Green Card, Citizenship, and Visitor (B-1/B-2). Each category is in beta and covers a limited set of administrative checks.
 - Record dates, receipt numbers, and case status history. Store copies of documents as PDF, JPEG, or PNG files up to 10 MB each.
 - Build a checklist from the dates you enter, with links to official sources where available. Export open dated actions as an all-day `.ics` snapshot with calendar alarms and planning-window events where applicable. Alarms are handled by your calendar app after import; later edits do not auto-sync. Calendar export does not schedule app notifications. Supported app builds offer separate opt-in device reminders in Settings. For each due date, the file includes two alarms (`VALARM`), one on the morning seven days before and one on the morning of the due date. When a planning window has an opening date, the file includes a separate event for that date. Calendar apps may handle alarms differently. Imports into Apple Calendar and Google Calendar are unverified. Later edits do not sync to your calendar.
 - Ask the in-product Assistant about your saved records. It uses fixed rules, cites sources where available, and tells you when it cannot answer.
