@@ -87,7 +87,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 header{border-bottom:1px solid var(--line);background:#fff;padding-top:var(--sat)}
 header .wrap{display:flex;align-items:center;justify-content:space-between;min-height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.4px;text-decoration:none;color:var(--ink)}
-.brand-mark{width:31px;height:31px;border-radius:9px;overflow:hidden;background:#18275C}
+.brand-mark{width:31px;height:31px;border-radius:9px;overflow:hidden}
 .brand-mark img{width:100%;height:100%;display:block}
 .signin{font-size:15px;font-weight:600;text-decoration:none;padding:8px 16px;border:1px solid var(--control-border);border-radius:10px;background:#fff}
 .hero{padding:72px 0 48px}.eyebrow{font-size:14px;letter-spacing:.02em;color:var(--green-2);font-weight:750;margin:0 0 14px}
