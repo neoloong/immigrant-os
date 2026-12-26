@@ -164,7 +164,7 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
 
   // 8. A stored file, so the R2 scope is part of the loop.
   const form = new FormData();
-  form.set("file", new File(["synthetic upload"], "synthetic.pdf", { type: "application/pdf" }));
+  form.set("file", new File(["%PDF-1.4\nsynthetic upload"], "synthetic.pdf", { type: "application/pdf" }));
   const uploadResponse = await f.upload(cookie, form);
   assert.equal(uploadResponse.status, 201, await uploadResponse.clone().text());
   assert.equal(f.objects.size, 1);

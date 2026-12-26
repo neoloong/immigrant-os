@@ -140,7 +140,7 @@ test("API errors: cases preserve typed validation and missing-resource messages"
   ]) await expectError(call(env, path, method, body), status, message);
 });
 
-function upload(file = new File(["fake PDF"], "test.pdf", { type: "application/pdf" })) {
+function upload(file = new File(["%PDF-1.4\nfake PDF"], "test.pdf", { type: "application/pdf" })) {
   const form = new FormData();
   form.set("file", file);
   return form;
@@ -152,7 +152,7 @@ test("API errors: documents preserve validation and missing-resource messages", 
   for (const [path, method, body, status, message] of [
     ["documents", "POST", new FormData(), 400, "Choose a PDF, JPEG, or PNG file."],
     ["documents", "POST", upload(new File(["text"], "test.txt", { type: "text/plain" })), 400, "Only PDF, JPEG, and PNG files are supported."],
-    ["documents", "POST", upload(new File([], "test.pdf", { type: "application/pdf" })), 400, "File must be between 1 byte and 10 MB."],
+    ["documents", "POST", upload(new File([], "test.pdf", { type: "application/pdf" })), 400, "That file is empty. Choose a file with content and try again."],
     ["documents", "DELETE", undefined, 400, "Document id is required."],
     ["documents?download=missing", "GET", undefined, 404, "Document not found."],
     ["documents?id=missing", "DELETE", undefined, 404, "Document not found."],

@@ -26,6 +26,7 @@ import ExtensionView from "./extension-view";
 import { buildExtensionTimeline, extensionCalendarEvents } from "../lib/extension";
 import { calendarFile } from "../lib/calendar";
 import { familyColors, memberSummary, relationshipLabel, type MemberColor } from "../lib/family-members";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, apiFailureMessage } from "../lib/upload-limits";
 
 import { useViewRouter } from "./use-view-router";
 import type { View, NavigateOptions } from "../lib/ui-routes";
@@ -758,7 +759,7 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
 
     {groups.done.length ? <section className="section-block"><div className="section-heading"><div><h2>Completed</h2></div><span>{groups.done.length} done</span></div><div className="action-list">{groups.done.map(row)}</div></section> : null}
 
-    <section className="quick-grid"><button className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add your first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("cases")}><span className="quick-icon"><Icon name="case" /></span><div><small>USCIS receipts</small><strong>{cases.length ? `${cases.length} receipt${s(cases.length)} saved` : "Add a receipt number"}</strong><p>One entry for each filing</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button></section>
+    <section className="quick-grid"><button className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add your first document"}</strong><p>PDF, JPEG, or PNG · {MAX_UPLOAD_LABEL} max</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("cases")}><span className="quick-icon"><Icon name="case" /></span><div><small>USCIS receipts</small><strong>{cases.length ? `${cases.length} receipt${s(cases.length)} saved` : "Add a receipt number"}</strong><p>One entry for each filing</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button></section>
 
     <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
@@ -818,7 +819,7 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit 
 
     <section className="quick-grid home-quick">
       <button type="button" className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button>
-      <button type="button" className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add a first document"}</strong><p>PDF, JPEG, or PNG · 10 MB max</p></div><Icon name="arrow" /></button>
+      <button type="button" className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add a first document"}</strong><p>PDF, JPEG, or PNG · {MAX_UPLOAD_LABEL} max</p></div><Icon name="arrow" /></button>
     </section>
 
     <section className="home-card" aria-labelledby="home-connect">
@@ -968,7 +969,7 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
     if (fileRef.current) fileRef.current.value = "";
     if (!file) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      notify(`${file.name} is ${formatBytes(file.size)}. Files can be up to 10 MB; try a smaller scan or a PDF.`, "error");
+      notify(`${file.name} is ${formatBytes(file.size)}. Files can be up to ${MAX_UPLOAD_LABEL}; try a smaller scan or a PDF.`, "error");
       return;
     }
     setPending(file);
@@ -1033,14 +1034,14 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
           {cases.length ? <label><span>Link to a case (optional)</span><select value={linkCaseId} onChange={(event) => setLinkCaseId(event.target.value)}><option value="">No case</option>{cases.map((entry) => <option key={entry.id} value={entry.id}>{entry.receiptNumber}{entry.formType ? ` · ${entry.formType}` : ""}</option>)}</select></label> : null}
           <div className="pending-actions"><button type="button" className="secondary" disabled={uploading} onClick={cancel}>Cancel</button><button type="button" className="secondary" disabled={uploading} onClick={() => fileRef.current?.click()}>Pick another file</button><button className="primary" disabled={uploading || !kind}><Icon name="upload" /> {uploading ? "Saving…" : "Save document"}</button></div>
         </form>
-      : uploadOpen && documents.length ? <section className="upload-panel"><div className="upload-mark"><Icon name="upload" /></div><div><h2>Add a document</h2><p>Pick a PDF, JPEG, or PNG (up to 10 MB), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div><button className="primary" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Choose file</button></section> : null}
+      : uploadOpen && documents.length ? <section className="upload-panel"><div className="upload-mark"><Icon name="upload" /></div><div><h2>Add a document</h2><p>Pick a PDF, JPEG, or PNG (up to {MAX_UPLOAD_LABEL}), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div><button className="primary" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Choose file</button></section> : null}
 
     {!!visibleDocuments.length && <div className="section-heading document-heading"><h2>{searching ? "Documents" : `Other documents (${visibleDocuments.length})`}</h2></div>}
     {visibleDocuments.length ? <div className="document-list">{visibleDocuments.map((document) => {
       const linkedCase = cases.find((entry) => entry.id === document.caseId);
       const content = <><FileBadge mimeType={document.mimeType} filename={document.filename} /><div><h3>{documentKindLabel(document.kind)}</h3><p className="document-name">{document.filename}</p><p>{formatDateTime(document.uploadedAt)}{linkedCase ? ` · ${linkedCase.receiptNumber}` : ""}</p></div></>;
       return <article className="document-row" key={document.id}>{document.mimeType.startsWith("image/") ? <button type="button" className="document-open" onClick={() => setPreview(document)}>{content}</button> : <a className="document-open" href={downloadUrl(document)} download>{content}</a>}<a className="icon-action" href={downloadUrl(document)} download aria-label={`Download ${document.filename}`}><Icon name="download" /></a><button type="button" className="icon-action" onClick={() => setDeleteTarget(document)} aria-label={`Delete ${document.filename}`}><Icon name="trash" /></button></article>;
-    })}</div> : searching ? <EmptyState icon="file" title={query.trim() ? `No matches for “${query}”` : typeFilter ? "No documents match these filters" : "No documents linked to this case yet"} copy={`Search checks ${person.possessive} file names, document types and linked cases.`} action={<>{query.trim() && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}{(filter || typeFilter) && <button className="secondary" onClick={showAllDocuments}>Show all documents</button>}</>} /> : !documents.length && !pending ? <EmptyState icon="file" title="No documents yet" copy="Keep I-94s, USCIS notices and ID copies here. PDF, JPEG or PNG, up to 10 MB." action={<button className="primary" onClick={() => fileRef.current?.click()}>Choose a file</button>} /> : null}
+    })}</div> : searching ? <EmptyState icon="file" title={query.trim() ? `No matches for “${query}”` : typeFilter ? "No documents match these filters" : "No documents linked to this case yet"} copy={`Search checks ${person.possessive} file names, document types and linked cases.`} action={<>{query.trim() && <button className="secondary" onClick={() => setQuery("")}>Clear search</button>}{(filter || typeFilter) && <button className="secondary" onClick={showAllDocuments}>Show all documents</button>}</>} /> : !documents.length && !pending ? <EmptyState icon="file" title="No documents yet" copy={`Keep I-94s, USCIS notices and ID copies here. PDF, JPEG or PNG, up to ${MAX_UPLOAD_LABEL}.`} action={<button className="primary" onClick={() => fileRef.current?.click()}>Choose a file</button>} /> : null}
     {deleteTarget && <ActionSheet title="Delete this document?" onClose={() => { if (!deleting) setDeleteTarget(null); }}><p>{deleteTarget.filename} will be removed from Immigrant OS.</p><button className="primary destructive" disabled={deleting} onClick={() => void remove(deleteTarget)}>{deleting ? "Deleting…" : "Delete"}</button></ActionSheet>}
     <section className="security-strip"><Icon name="shield" /><div><strong>Use the minimum data needed.</strong><p>Do not upload Social Security cards, payment cards, or unrelated financial records. You can download or permanently delete each file.</p></div></section>
     {preview ? <DocPreviewDialog document={preview} profileParam={profileParam} downloadHref={downloadUrl(preview)} onClose={() => setPreview(null)} /> : null}
@@ -1521,7 +1522,7 @@ async function api<T = { ok: boolean }>(url: string, options?: RequestInit): Pro
   const payload = await response.json().catch(() => ({})) as T & { error?: string };
   if (!response.ok) {
     clearDateRemindersOnAuthError(response.status);
-    throw new ApiError(payload.error || `Request failed (${response.status}).`, response.status);
+    throw new ApiError(apiFailureMessage(response.status, payload.error), response.status);
   }
   return payload;
 }
@@ -1618,7 +1619,6 @@ function guessDocumentKind(filename: string) {
   if (/visa/.test(name)) return "Visa";
   return "";
 }
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 function formatBytes(bytes: number) { return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`; }
 function formatDateTime(value: string) { const date = new Date(value.endsWith("Z") ? value : `${value.replace(" ", "T")}Z`); return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date); }
 

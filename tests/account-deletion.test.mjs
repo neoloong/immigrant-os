@@ -165,7 +165,7 @@ test("deletion: blocks while upload is in flight; deletion lock rejects normal a
   const f = await fixture(t); const code = await f.code();
   let release; let began; const started = new Promise((resolve) => { began = resolve; });
   const original = f.BUCKET.put; f.BUCKET.put = async (...args) => { began(); await new Promise((resolve) => { release = resolve; }); return original(...args); };
-  const form = new FormData(); form.set("file", new File(["synthetic"], "synthetic.pdf", { type: "application/pdf" }));
+  const form = new FormData(); form.set("file", new File(["%PDF-1.4\nsynthetic"], "synthetic.pdf", { type: "application/pdf" }));
   const upload = worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
   await started; assert.equal((await deletion(f, code)).status, 409);
   release(); assert.equal((await upload).status, 201);
@@ -221,7 +221,7 @@ test("deletion: a session revoked during upload cannot strand the finished uploa
   const f = await fixture(t);
   let release; let began; const started = new Promise((resolve) => { began = resolve; });
   const put = f.BUCKET.put; f.BUCKET.put = async (...args) => { began(); await new Promise((resolve) => { release = resolve; }); return put(...args); };
-  const form = new FormData(); form.set("file", new File(["synthetic"], "late.pdf", { type: "application/pdf" }));
+  const form = new FormData(); form.set("file", new File(["%PDF-1.4\nsynthetic"], "late.pdf", { type: "application/pdf" }));
   const upload = worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
   await started;
   await f.DB.prepare("DELETE FROM sessions WHERE owner=?").bind(f.a.owner).run();
@@ -307,7 +307,7 @@ test("upload: expired marker rejects a late put and cleans its object without pu
     await f.DB.prepare("UPDATE document_uploads SET created_at=? WHERE owner=?").bind(ago(16), f.a.owner).run();
     return put(...args);
   };
-  const form = new FormData(); form.set("file", new File(["synthetic"], "late.pdf", { type: "application/pdf" }));
+  const form = new FormData(); form.set("file", new File(["%PDF-1.4\nsynthetic"], "late.pdf", { type: "application/pdf" }));
   const response = await worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
   assert.equal(response.status, 500);
   assert.equal((await f.counts(f.a.owner)).documents, 1);
@@ -317,7 +317,7 @@ test("upload: expired marker rejects a late put and cleans its object without pu
 test("upload: marker-release failure reports the saved file and deletion recovers after expiry", async (t) => {
   const f = await fixture(t);
   f.DB.exec("CREATE TRIGGER fail_marker_release BEFORE DELETE ON document_uploads BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END;");
-  const form = new FormData(); form.set("file", new File(["synthetic"], "saved.pdf", { type: "application/pdf" }));
+  const form = new FormData(); form.set("file", new File(["%PDF-1.4\nsynthetic"], "saved.pdf", { type: "application/pdf" }));
   const response = await worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
   assert.equal(response.status, 201); assert.equal((await response.json()).document.filename, "saved.pdf");
   assert.equal((await f.counts(f.a.owner)).documents, 2); assert.equal(f.objects.size, 7);
@@ -362,7 +362,7 @@ test("upload: a put finishing after stale-marker deletion cannot recreate accoun
   let release; let began; const started = new Promise((resolve) => { began = resolve; });
   const put = f.BUCKET.put;
   f.BUCKET.put = async (...args) => { began(); await new Promise((resolve) => { release = resolve; }); return put(...args); };
-  const form = new FormData(); form.set("file", new File(["synthetic"], "late.pdf", { type: "application/pdf" }));
+  const form = new FormData(); form.set("file", new File(["%PDF-1.4\nsynthetic"], "late.pdf", { type: "application/pdf" }));
   const upload = worker.fetch(new Request(origin + "/api/documents", { method: "POST", headers: { cookie: f.a.cookie, origin }, body: form }), f.env, ctx);
   await started;
   await f.DB.prepare("UPDATE document_uploads SET created_at=? WHERE owner=?").bind(ago(16), f.a.owner).run();

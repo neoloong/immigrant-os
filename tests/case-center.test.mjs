@@ -69,7 +69,7 @@ test("case center: categories, status history, family scope, document links", as
 
     await t.test("documents link to cases and unlink when the case is removed", async () => {
       const form = new FormData();
-      form.set("file", new File(["notice-bytes"], "receipt-notice.pdf", { type: "application/pdf" }));
+      form.set("file", new File(["%PDF-1.4\nnotice-bytes"], "receipt-notice.pdf", { type: "application/pdf" }));
       form.set("kind", "USCIS notice");
       form.set("caseId", gcCase.id);
       await json(a, "/api/documents", "POST", form);
@@ -79,7 +79,7 @@ test("case center: categories, status history, family scope, document links", as
       assert.equal(linked.caseId, gcCase.id);
 
       const badForm = new FormData();
-      badForm.set("file", new File(["x"], "bogus.pdf", { type: "application/pdf" }));
+      badForm.set("file", new File(["%PDF-1.4\nx"], "bogus.pdf", { type: "application/pdf" }));
       badForm.set("kind", "Other");
       badForm.set("caseId", "no-such-case");
       assert.equal((await call(a, "/api/documents", "POST", badForm)).status, 400);

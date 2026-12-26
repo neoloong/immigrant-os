@@ -21,7 +21,7 @@ test("account deletion commits atomically with actual local Miniflare D1 and R2 
     await DB.prepare("INSERT INTO sessions(id,owner,expires_at) VALUES(?,?,'2099-01-01')").bind(session, owner).run();
     const saved = await call("/api/profile", "PUT", { lifecycleStage: "F1", displayName: "Synthetic only", passportExpirationDate: "2027-04-15" });
     assert.equal(saved.status, 200); const profile = (await saved.json()).profile;
-    const form = new FormData(); form.set("file", new File(["synthetic only"], "synthetic.pdf", { type: "application/pdf" }));
+    const form = new FormData(); form.set("file", new File(["%PDF-1.4\nsynthetic only"], "synthetic.pdf", { type: "application/pdf" }));
     assert.equal((await call("/api/documents", "POST", form)).status, 201);
     assert.equal((await call("/api/cases", "POST", { receiptNumber: "IOE0000000000" })).status, 201);
     assert.equal((await call("/api/agent-tokens", "POST", { label: "Synthetic", scopes: "read" })).status, 201);

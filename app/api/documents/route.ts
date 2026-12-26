@@ -4,7 +4,14 @@ import { uploadMarkerCutoff } from "../../../lib/account-operation-limits";
 import { ensureDatabase, getDb } from "../../../db";
 import { documents, documentUploads } from "../../../db/schema";
 import { ownerFromRequest, unauthorized } from "../../../lib/auth";
+import { ALLOWED_UPLOAD_TYPES, sniffFileType } from "../../../lib/file-signatures";
 import { getRuntimeBindings } from "../../../lib/runtime-env";
+import {
+  MAX_UPLOAD_BYTES,
+  UPLOAD_CONTENTS_MISMATCH_MESSAGE,
+  UPLOAD_EMPTY_MESSAGE,
+  UPLOAD_TOO_LARGE_MESSAGE,
+} from "../../../lib/upload-limits";
 import {
   getDocument,
   listAllDocuments,
@@ -15,8 +22,7 @@ import {
   removeDocument,
 } from "../../../lib/workspace";
 
-const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
+const ALLOWED_TYPES = new Set(ALLOWED_UPLOAD_TYPES);
 
 function bucket() {
   return getRuntimeBindings().BUCKET;
@@ -75,8 +81,20 @@ export async function POST(request: Request) {
     if (!ALLOWED_TYPES.has(value.type)) {
       return Response.json({ error: "Only PDF, JPEG, and PNG files are supported." }, { status: 400 });
     }
-    if (value.size <= 0 || value.size > MAX_BYTES) {
-      return Response.json({ error: "File must be between 1 byte and 10 MB." }, { status: 400 });
+    if (value.size <= 0) {
+      return Response.json({ error: UPLOAD_EMPTY_MESSAGE }, { status: 400 });
+    }
+    if (value.size > MAX_UPLOAD_BYTES) {
+      return Response.json({ error: UPLOAD_TOO_LARGE_MESSAGE }, { status: 400 });
+    }
+
+    // The type the browser declared proves nothing: any client can claim
+    // image/jpeg and send anything. Read the bytes once, check them against
+    // the format signatures, and reuse the same bytes for the R2 upload.
+    const bytes = new Uint8Array(await value.arrayBuffer());
+    const sniffedType = sniffFileType(bytes);
+    if (!sniffedType || sniffedType !== value.type) {
+      return Response.json({ error: UPLOAD_CONTENTS_MISMATCH_MESSAGE }, { status: 400 });
     }
 
     const formProfileId = formData.get("profileId");
@@ -108,8 +126,8 @@ export async function POST(request: Request) {
     // serialized by D1; deletion refuses while an unexpired upload is in progress.
     await getDb().insert(documentUploads).values({ id, owner, objectKey, createdAt: new Date().toISOString() });
     try {
-      await bucket().put(objectKey, await value.arrayBuffer(), {
-        httpMetadata: { contentType: value.type },
+      await bucket().put(objectKey, bytes.buffer, {
+        httpMetadata: { contentType: sniffedType },
         customMetadata: { ownerDigest, documentId: id },
       });
       const db = getDb();
@@ -121,7 +139,7 @@ export async function POST(request: Request) {
           THEN 'true' ELSE 'upload expired' END)` }).from(sql`(SELECT 1)`),
         db.insert(documents).values({
           id, owner, profileId: targetProfileId, kind, caseId,
-          filename: value.name.slice(0, 180), mimeType: value.type,
+          filename: value.name.slice(0, 180), mimeType: sniffedType,
           sizeBytes: value.size, objectKey,
         }),
       ]);

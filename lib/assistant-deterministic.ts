@@ -2,6 +2,7 @@ import { visitorGateMessage } from "./extension";
 import type { AssistantSnapshot } from "./assistant-context";
 import { formatDate, itemSources, segmentPlan, SOURCES, type PlanItem, type PlanResult, type Source } from "./rules";
 import { GREEN_CARD_EXPIRATION_DATE_LABEL, GREEN_CARD_SINCE_DATE_LABEL } from "./status-labels";
+import { MAX_UPLOAD_LABEL } from "./upload-limits";
 
 export type AssistantReply = {
   answer: string;
@@ -166,7 +167,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   } else if (/(?:how|where).*(?:family|member)|怎么.*(?:家人|家庭)|如何.*(?:家人|家庭)/.test(q)) {
     answer = choose("Open the family switcher, choose Manage family members, then Add family member. Save their details, then select them in the switcher to view their records.", "打开家庭切换菜单，选择管理家庭成员，然后添加家庭成员。保存后在切换菜单中选择此人以查看其记录。");
   } else if (/(?:how|where).*(?:upload|document)|怎么.*上传|如何.*上传/.test(q)) {
-    answer = choose("Select the person in the family switcher, open Documents, choose a PDF, JPEG or PNG up to 10 MB, select its type, and upload it. Dates are not read from files.", "先选择家庭成员，再打开文件页面，选择不超过 10 MB 的 PDF、JPEG 或 PNG，选择类型并上传。系统不会读取文件中的日期。");
+    answer = choose(`Select the person in the family switcher, open Documents, choose a PDF, JPEG or PNG up to ${MAX_UPLOAD_LABEL}, select its type, and upload it. Dates are not read from files.`, `先选择家庭成员，再打开文件页面，选择不超过 ${MAX_UPLOAD_LABEL} 的 PDF、JPEG 或 PNG，选择类型并上传。系统不会读取文件中的日期。`);
   } else if (/export|calendar|导出|日历/.test(q)) {
     answer = choose("Open Action plan and export the calendar file. It contains open dated tasks as all-day events on their plan dates, plus planning-window events where applicable. It is a snapshot with calendar alarms handled by your calendar app after import; later edits do not auto-sync. Calendar export does not schedule app notifications. Supported app builds offer separate opt-in device reminders in Settings.", "在行动计划页面导出日历文件。未完成且有日期的事项会作为对应日期的全天事件导出，并在适用时包含规划窗口开启事件。这是包含日历闹钟的快照；导入后由你的日历应用处理闹钟，后续修改不会自动同步。导出日历不会安排应用通知。支持此功能的应用版本可在设置中另行开启设备本地提醒。");
   } else if (/connect.*(?:agent|assistant)|连接.*(?:助手|agent|ai)/.test(q)) {
