@@ -162,7 +162,7 @@ test("Home shows a permanent Connect your own AI block with the one-paste card",
   assert.match(block, /Ask your own AI about the cases, dates and tasks you saved here\./);
   // The shared card is rendered inline: the copy button, the permission choice
   // and the private-token warning are on the Home page, not behind a link.
-  assert.match(block, /Paste this into Codex, Claude Code or Google Antigravity/);
+  assert.match(block, /Copy to your personal agent/);
   assert.equal((block.match(/<svg /g) ?? []).length, 3);
   assert.match(block, /Use an app that can add its own connectors. Pasting into a regular chat window will not connect./);
   assert.match(block, /Product names and logos belong to their owners. Immigrant OS is not affiliated with them./);
@@ -179,9 +179,11 @@ test("Home shows a permanent Connect your own AI block with the one-paste card",
   assert.doesNotMatch(block, /\shidden\b/);
   assert.equal((block.match(/<svg [^>]*aria-hidden="true"/g) ?? []).length, 3);
   assert.doesNotMatch(block.replace(/<svg [^>]*>/g, ""), /aria-hidden="true"/);
-  for (const [app, brand] of [["Codex", "ChatGPT"], ["Claude Code", "Claude"], ["Google Antigravity", "Gemini"]]) {
-    assert.ok(block.includes(`<strong>${app}</strong>${brand}`));
-  }
+  const apps = block.match(/<ul class="connect-apps"[^>]*>(.*?)<\/ul>/s)[1];
+  assert.deepEqual([...apps.matchAll(/<li>(.*?)<\/li>/gs)].map(([_, item]) => item.replace(/<[^>]+>/g, "")),
+    ["Muse", "ChatGPT", "Claude", "Gemini"]);
+  assert.ok(apps.startsWith("<li><strong>Muse</strong></li>"));
+  assert.doesNotMatch(apps, /<(a|button)\b/);
   assert.doesNotMatch(block, /display:\s*none/i);
 
   // It sits between the quick grid and the legal note, on the Home page.
@@ -195,7 +197,7 @@ test("Settings keeps the whole AgentConnect section: one-click, Advanced and the
 
   // One-click connect (the shared card).
   assert.match(html, /Connect your own AI assistant/);
-  assert.match(html, /Paste this into Codex, Claude Code or Google Antigravity/);
+  assert.match(html, /Copy to your personal agent/);
   assert.match(html, />Copy setup message</);
   assert.match(html, /name="connect-scopes"[^>]*value="read"/);
   assert.match(html, /treat it like a password/i);
@@ -219,7 +221,7 @@ test("the connect block has one implementation, shared by Home and Settings", ()
   for (const marker of ["Copy setup message", "Create new setup message", "Copy again", "treat it like a password", "makeConnectTokenLabel", "buildConnectPrompt", "/api/agent-tokens"]) {
     assert.ok(cardSource.includes(marker), `the shared card must hold ${marker}`);
   }
-  for (const marker of ["Copy setup message", "Create new setup message", "Copy again", "Paste this into Codex, Claude Code or Google Antigravity"]) {
+  for (const marker of ["Copy setup message", "Create new setup message", "Copy again", "Copy to your personal agent"]) {
     assert.ok(!pageSource.includes(marker), `the Home page must not re-implement ${marker}`);
     assert.ok(!agentSettingsSource.includes(marker), `Settings must not re-implement ${marker}`);
   }
