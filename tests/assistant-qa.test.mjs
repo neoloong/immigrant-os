@@ -139,11 +139,25 @@ test("answer checks: accept grounded answers, reject everything else", () => {
 test("provider config: off by default, Haiku-tier model, 50/500 limits, 12s timeout", () => {
   const config = llm.assistantConfigFromEnv({});
   assert.deepEqual(config, {
-    enabled: false, provider: "anthropic", model: "claude-haiku-5-5", apiKey: undefined,
+    enabled: false, provider: "anthropic", model: "claude-haiku-5-5", apiKey: undefined, baseUrl: undefined,
     userDailyLimit: 50, globalDailyLimit: 500, timeoutMs: 12000, mockBehavior: "answer",
   });
   assert.equal(llm.assistantConfigFromEnv({ ASSISTANT_LLM_ENABLED: "TRUE" }).enabled, false, "only the exact string enables it");
   assert.equal(llm.assistantConfigFromEnv({ ASSISTANT_USER_DAILY_LIMIT: "-4" }).userDailyLimit, 50);
+});
+
+test("provider config normalizes the optional Anthropic base URL", async () => {
+  const url = "https://api.minimax.io/anthropic";
+  assert.equal(llm.assistantConfigFromEnv({}).baseUrl, undefined);
+  assert.equal(llm.assistantConfigFromEnv({ ANTHROPIC_BASE_URL: "  " }).baseUrl, undefined);
+  assert.equal(llm.assistantConfigFromEnv({ ANTHROPIC_BASE_URL: url }).baseUrl, url);
+  const config = llm.assistantConfigFromEnv({ ANTHROPIC_BASE_URL: `  ${url}/// `, ANTHROPIC_API_KEY: "test-key" });
+  assert.equal(config.baseUrl, url);
+  const provider = llm.providerFor(config, async (endpoint) => {
+    assert.equal(endpoint, `${url}/v1/messages`);
+    return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "{}" }] });
+  });
+  await provider.generateAnswer({ system: "SYS", messages: [] });
 });
 
 test("anthropic provider: request shape via injected fetch; never calls without a key", async () => {

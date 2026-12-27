@@ -20,6 +20,7 @@ export type AssistantEnv = {
   ASSISTANT_PROVIDER?: string;
   ASSISTANT_MODEL?: string;
   ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_BASE_URL?: string;
   ASSISTANT_USER_DAILY_LIMIT?: string;
   ASSISTANT_GLOBAL_DAILY_LIMIT?: string;
   ASSISTANT_TIMEOUT_MS?: string;
@@ -31,6 +32,7 @@ export type AssistantConfig = {
   provider: "anthropic" | "mock";
   model: string;
   apiKey?: string;
+  baseUrl?: string;
   userDailyLimit: number;
   globalDailyLimit: number;
   timeoutMs: number;
@@ -52,6 +54,7 @@ export function assistantConfigFromEnv(env: AssistantEnv): AssistantConfig {
     enabled: env.ASSISTANT_LLM_ENABLED === "true",
     provider: env.ASSISTANT_PROVIDER === "mock" ? "mock" : "anthropic",
     model: env.ASSISTANT_MODEL?.trim() || DEFAULT_ASSISTANT_MODEL,
+    baseUrl: env.ANTHROPIC_BASE_URL?.trim().replace(/\/+$/, "") || undefined,
     apiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
     userDailyLimit: positiveInt(env.ASSISTANT_USER_DAILY_LIMIT, DEFAULT_USER_DAILY_LIMIT),
     globalDailyLimit: positiveInt(env.ASSISTANT_GLOBAL_DAILY_LIMIT, DEFAULT_GLOBAL_DAILY_LIMIT),
@@ -143,7 +146,7 @@ export function mockProvider(behavior = "answer"): LlmProvider {
 
 export function providerFor(config: AssistantConfig, fetchImpl?: typeof fetch): LlmProvider {
   if (config.provider === "mock") return mockProvider(config.mockBehavior);
-  return anthropicProvider({ apiKey: config.apiKey, model: config.model, fetchImpl });
+  return anthropicProvider({ apiKey: config.apiKey, model: config.model, baseUrl: config.baseUrl, fetchImpl });
 }
 
 // Runs one provider call with a hard timeout; the caller falls back to the

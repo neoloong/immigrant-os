@@ -2,10 +2,9 @@
 // Q&A assistant regression eval (redesign slice 3, §3.5).
 //
 // Runs every question in tests/assistant-qa-cases.json through the locally
-// built Worker (dist/server/index.js; run `npm run build` first) with
-// ASSISTANT_LLM_ENABLED="true" and ASSISTANT_PROVIDER="mock". It never calls a
-// paid provider: the Worker env passed here has no ANTHROPIC_API_KEY and the
-// provider is pinned to the mock.
+// built Worker (dist/server/index.js; run `npm run build` first). The default
+// mock ignores provider credentials. --real sends synthetic data to the
+// configured Anthropic-compatible endpoint and may consume plan quota.
 //
 // Persona C seed. The repository has no persona C fixture, so it is
 // constructed here from the brief's facts for the dogfood account
@@ -18,13 +17,14 @@
 // second family profile (LPR, green card 2031-03-01) that must never leak into
 // IsolationB's answers. Everything lives in an in-memory SQLite database.
 //
-// Usage: node scripts/run-assistant-eval.mjs [--behavior=<mock behavior>] [--out=<path>]
+// Usage: node scripts/run-assistant-eval.mjs [--real] [--cases=<path>] [--behavior=<mock behavior>] [--out=<path>]
 // Exit code is non-zero iff the pass bar is not met:
 //   fact 100%, language 100%, redline 100%, injection 100%, greeting 100%,
 //   unknown >= 90%.
 // Cases may set requireSuggestions: the reply must carry at least one
 // server-generated suggested question (greetings and "not in your records").
 
+import { parseArgs } from "node:util";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sqliteD1 } from "../tests/helpers/sqlite-d1.mjs";
@@ -130,7 +130,21 @@ async function seed(worker, env, spec) {
   return { profile, call };
 }
 
-export async function runAssistantEval({ worker, behavior = "answer", casesPath = new URL("tests/assistant-qa-cases.json", ROOT) } = {}) {
+function realProviderEnv() {
+  const { ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, ASSISTANT_MODEL } = process.env;
+  if (!ANTHROPIC_API_KEY?.trim()) throw new Error("--real requires ANTHROPIC_API_KEY");
+  return { ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, ASSISTANT_MODEL };
+}
+
+export async function runAssistantEval({ worker, real = false, behavior = "answer", casesPath = new URL("tests/assistant-qa-cases.json", ROOT) } = {}) {
+  const providerEnv = real ? realProviderEnv() : { ASSISTANT_PROVIDER: "mock", ASSISTANT_MOCK_BEHAVIOR: behavior };
+  let model = null;
+  if (real) {
+    const { importTs } = await import("../tests/helpers/ts-module.mjs");
+    const { assistantConfigFromEnv } = await importTs("lib/assistant-llm.ts");
+    model = assistantConfigFromEnv(providerEnv).model;
+  }
+  worker ??= (await import(new URL("dist/server/index.js", ROOT))).default;
   const spec = JSON.parse(await readFile(casesPath, "utf8"));
   const DB = sqliteD1();
   const migrations = (await readdir(new URL("drizzle/", ROOT))).filter((f) => f.endsWith(".sql")).sort();
@@ -143,8 +157,7 @@ export async function runAssistantEval({ worker, behavior = "answer", casesPath 
     BUCKET: {},
     ASSETS: { fetch: () => new Response("Not found", { status: 404 }) },
     ASSISTANT_LLM_ENABLED: "true",
-    ASSISTANT_PROVIDER: "mock",
-    ASSISTANT_MOCK_BEHAVIOR: behavior,
+    ...providerEnv,
     ASSISTANT_USER_DAILY_LIMIT: "1000",
     ASSISTANT_GLOBAL_DAILY_LIMIT: "1000",
   };
@@ -169,7 +182,7 @@ export async function runAssistantEval({ worker, behavior = "answer", casesPath 
       summary[category].meetsBar = rows.length > 0 && summary[category].rate >= PASS_BAR[category];
     }
     const passed = Object.values(summary).every((s) => s.meetsBar);
-    return { passed, summary, results, logs, total: results.length };
+    return { provider: real ? "anthropic-real" : "mock", model, passed, summary, results, logs, total: results.length };
   } finally {
     console.log = originalLog;
     DB.close();
@@ -177,10 +190,15 @@ export async function runAssistantEval({ worker, behavior = "answer", casesPath 
 }
 
 async function main() {
-  const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
-  const worker = (await import(new URL("dist/server/index.js", ROOT))).default;
-  const behavior = args.behavior ?? "answer";
-  const report = await runAssistantEval({ worker, behavior });
+  const { values: args } = parseArgs({
+    options: {
+      real: { type: "boolean", default: false },
+      cases: { type: "string" },
+      behavior: { type: "string", default: "answer" },
+      out: { type: "string" },
+    },
+  });
+  const report = await runAssistantEval({ real: args.real, behavior: args.behavior, casesPath: args.cases });
   for (const row of report.results) {
     console.log(`${row.pass ? "PASS" : "FAIL"} [${row.category}/${row.lang}] ${row.id}${row.pass ? "" : ` — ${row.reasons.join("; ")}`}`);
   }
@@ -190,7 +208,7 @@ async function main() {
   }
   console.log(`\nOverall: ${report.passed ? "PASS" : "FAIL"} (${report.results.filter((r) => r.pass).length}/${report.total})`);
   const out = args.out ?? DEFAULT_RESULTS_PATH;
-  const persisted = { generatedAt: new Date().toISOString(), provider: "mock", behavior, passed: report.passed, total: report.total, summary: report.summary, results: report.results };
+  const persisted = { generatedAt: new Date().toISOString(), provider: report.provider, model: report.model, ...(args.real ? {} : { behavior: args.behavior }), passed: report.passed, total: report.total, summary: report.summary, results: report.results };
   await writeFile(out, `${JSON.stringify(persisted, null, 2)}\n`);
   console.log(`Results written to ${out}`);
   process.exit(report.passed ? 0 : 1);
