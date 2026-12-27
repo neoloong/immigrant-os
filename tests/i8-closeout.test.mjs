@@ -1299,7 +1299,7 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
   // Initial state: warnings intact, button is "Copy setup message".
   assert.match(text(tree), /treat it like a password/i);
   assert.match(text(tree), /do not share it publicly/i);
-  assert.ok(text(tree).includes("Copy to your personal agent"));
+  assert.ok(text(tree).includes("Copy this to your agent"));
   assert.ok(button(tree, "Copy setup message"));
   assert.equal(button(tree, "Create new setup message"), undefined);
 
