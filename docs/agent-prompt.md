@@ -1,6 +1,6 @@
-# Immigrant OS agent starter prompt
+# Immigrant OS starter message
 
-Paste this into your connected agent. This starter prompt contains no token; if you instead use the one-click connect prompt generated in the app, that one carries a fresh token minted for your own agent - keep it private and never share it in public.
+Paste this into your connected agent. This starter message contains no token; if you instead use the one-click setup message generated in the app, that one carries a fresh token minted for your own agent - keep it private and never share it in public.
 
 ```text
 Use my Immigrant OS connector to help maintain my saved immigration records.

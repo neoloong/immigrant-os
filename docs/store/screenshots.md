@@ -28,7 +28,7 @@ Use the actual `buildPlan` with those records and the real UI. Existing `tests/u
 | `outputs/store/iphone-plan-1206x2622.png` | Action plan | Show a real action's official-source link and existing limitation copy; expand the item if necessary |
 | `outputs/store/iphone-family-1206x2622.png` | Open family switcher | Alex and Sam; selected person clear; switcher is actual interactive state |
 | `outputs/store/iphone-cases-1206x2622.png` | Cases, Alex | Synthetic receipt and manual status provenance; no “live sync” framing |
-| `outputs/store/iphone-connect-1206x2622.png` | Settings → Connect | Read-only option, scope caveat; **no generated setup prompt or token** |
+| `outputs/store/iphone-connect-1206x2622.png` | Settings → Connect | Read-only option, scope caveat; **no generated setup message or token** |
 | `outputs/store/iphone-delete-1206x2622.png` | Settings → Review account deletion | Scope and confirmation controls, no real code/email |
 | `outputs/store/iphone-reminders-1206x2622.png` | New native shell Settings | Genuine plugin and opt-in state, not a mocked bridge or old TestFlight build |
 

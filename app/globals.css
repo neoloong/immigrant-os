@@ -712,7 +712,22 @@ button.case-copy:hover:not(:disabled){border-color:#b9c4bd;background:var(--surf
 /* Inline variant: the same block inside another card (the Home page), so it
    drops its own card chrome instead of nesting a box in a box. */
 .connect-oneclick-inline{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:12px 0 0}
-.connect-oneclick h3{margin:0 0 4px}
+.connect-oneclick h3{margin:0 0 4px;font-size:22px;font-weight:680}
+.connect-apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;margin:16px 0;padding:0;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r)}
+.connect-apps li{display:flex;align-items:center;gap:14px;padding:16px 18px;color:var(--ink)}
+.connect-apps li+li{border-left:1px solid var(--line)}
+.connect-apps svg{width:28px;height:28px;flex:none;fill:currentColor}
+.connect-apps span{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.connect-apps strong{display:block;color:var(--ink);font-size:16px;font-weight:650}
+.connect-oneclick .agent-buttons button{min-height:48px}
+@media(max-width:600px){
+  .connect-oneclick h3{font-size:20px}
+  .connect-apps{grid-template-columns:1fr}
+  .connect-apps li{padding:12px 14px;min-height:60px}
+  .connect-apps li+li{border-left:0;border-top:1px solid var(--line)}
+  .connect-oneclick .agent-buttons button{width:100%}
+  .connect-oneclick .agent-buttons .secondary{min-height:44px}
+}
 .scope-toggle{display:grid;gap:8px;margin:12px 0}
 .scope-toggle label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--control-border);border-radius:var(--r);padding:10px 12px;cursor:pointer;font-size:var(--fs-sm);font-weight:500}
 .scope-toggle input{margin-top:3px;flex:none}

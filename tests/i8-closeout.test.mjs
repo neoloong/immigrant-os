@@ -1296,40 +1296,41 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
   await flush();
   let tree = view.render();
 
-  // Initial state: warnings intact, button is "Copy connect prompt".
+  // Initial state: warnings intact, button is "Copy setup message".
   assert.match(text(tree), /treat it like a password/i);
   assert.match(text(tree), /do not share it publicly/i);
-  assert.ok(button(tree, "Copy connect prompt"));
-  assert.equal(button(tree, "Create new connect prompt"), undefined);
+  assert.ok(button(tree, "Copy setup message"));
+  assert.equal(button(tree, "Create new setup message"), undefined);
 
   // 1. First click mints one read token with a timestamped label.
-  await button(tree, "Copy connect prompt").props.onClick();
+  await button(tree, "Copy setup message").props.onClick();
   await flush();
   tree = view.render();
   assert.equal(postBodies.length, 1);
   assert.equal(postBodies[0].scopes, "read");
   assert.match(postBodies[0].label, /^One-click connect · .*\d{1,2}:\d{2}/);
   assert.equal(b.clipboardCopies.length, 1);
-  assert.ok(button(tree, "Copy connect prompt again"));
-  assert.ok(button(tree, "Create new connect prompt"));
+  assert.ok(button(tree, "Copy setup message again"));
+  assert.ok(button(tree, "Create new setup message"));
+  assert.ok(text(tree).includes("Copying again reuses the same token. To create a new token now, select Create new setup message. For different permissions, change your selection, then select Copy setup message."));
   assert.equal(button(tree, "Copy again").props.disabled, false);
   assert.match(text(tree), /treat it like a password/i);
 
   // 2. Repeated click on primary button copies again WITHOUT minting a duplicate token.
-  await button(tree, "Copy connect prompt again").props.onClick();
+  await button(tree, "Copy setup message again").props.onClick();
   await flush();
   tree = view.render();
   assert.equal(postBodies.length, 1, "repeated click must not mint a duplicate token");
   assert.equal(b.clipboardCopies.length, 2);
   assert.equal(b.clipboardCopies[1], b.clipboardCopies[0]);
 
-  // 3. While "Create new connect prompt" is in flight (busy), "Copy again" is disabled; once settled, a distinct token is minted without revoking the first.
+  // 3. While "Create new setup message" is in flight (busy), "Copy again" is disabled; once settled, a distinct token is minted without revoking the first.
   let releasePost;
   holdFetch = new Promise((resolve) => { releasePost = resolve; });
-  const pendingCreate = button(tree, "Create new connect prompt").props.onClick();
+  const pendingCreate = button(tree, "Create new setup message").props.onClick();
   tree = view.render();
   assert.equal(button(tree, "Copy again").props.disabled, true, "Copy again must be disabled while connectBusy");
-  assert.equal(button(tree, "Create new connect prompt").props.disabled, true);
+  assert.equal(button(tree, "Create new setup message").props.disabled, true);
   holdFetch = null;
   releasePost();
   await pendingCreate;
@@ -1344,10 +1345,10 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
   const writeRadio = find(tree, (n) => n.type === "input" && n.props?.name === "connect-scopes" && n.props?.value === "write");
   writeRadio.props.onChange();
   tree = view.render();
-  assert.ok(button(tree, "Copy connect prompt"), "scope switch restores Copy connect prompt");
+  assert.ok(button(tree, "Copy setup message"), "scope switch restores Copy setup message");
   assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "old read-scope prompt is hidden when write is selected");
 
-  await button(tree, "Copy connect prompt").props.onClick();
+  await button(tree, "Copy setup message").props.onClick();
   await flush();
   tree = view.render();
   assert.equal(postBodies.length, 3);
@@ -1371,11 +1372,11 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
   await flush();
   tree = view.render();
   assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "Refresh list must clear stale prompt revoked elsewhere");
-  assert.ok(button(tree, "Copy connect prompt"));
+  assert.ok(button(tree, "Copy setup message"));
   assert.match(text(tree), /Cleared an inactive token from this page\./);
 
   // 7. Refresh list also clears an expired connect session prompt AND an expired/revoked manual secret.
-  await button(tree, "Copy connect prompt").props.onClick(); // tok-4
+  await button(tree, "Copy setup message").props.onClick(); // tok-4
   await flush();
   tree = view.render();
   assert.ok(find(tree, (n) => n.type === "textarea"));
@@ -1401,7 +1402,7 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
   assert.match(text(tree), /Cleared an inactive token from this page\./);
 
   // 8. Revoking the active session token directly clears its connect prompt box.
-  await button(tree, "Copy connect prompt").props.onClick(); // tok-6
+  await button(tree, "Copy setup message").props.onClick(); // tok-6
   await flush();
   tree = view.render();
   const revokeBtn = find(tree, (n) => n.type === "button" && text(n).startsWith("Revoke") && text(n).includes(postBodies.at(-1).label));
@@ -1410,11 +1411,11 @@ test("D5c: AgentConnect avoids accidental duplicate minting, disables Copy again
   await flush();
   tree = view.render();
   assert.equal(find(tree, (n) => n.type === "textarea"), undefined, "revoking active token clears prompt textarea");
-  assert.ok(button(tree, "Copy connect prompt"));
+  assert.ok(button(tree, "Copy setup message"));
 
   // 9. Non-session 403 (Origin/CSRF) on POST /api/agent-tokens and DELETE /api/agent-tokens preserves native reminders (D3).
   nextStatus = 403;
-  await button(tree, "Copy connect prompt").props.onClick();
+  await button(tree, "Copy setup message").props.onClick();
   await flush();
   tree = view.render();
   assert.deepEqual(b.nativeCalls, [], "403 on POST /api/agent-tokens must preserve native reminders");

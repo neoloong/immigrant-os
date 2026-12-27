@@ -36,12 +36,12 @@ A collapsed section describes the White House **Help with a Federal Agency** for
 1. **Sign up and create a profile in the web app.** MCP needs an existing profile. [Open Immigrant OS](https://immigrantos.com)
 2. **Open the connection settings and choose a token scope.** Go to **Settings → Connect your own AI assistant**. The **Connect your own AI** button on the **Assistant** page takes you to the same section. A read-only token gives access to seven read tools. A read+write token gives access to all twelve tools, including tools to update profile dates, mark actions complete, and add, update, or delete case records. Tokens are stored as hashes, expire after 90 days, and can be revoked.
 3. **Configure your client.** The remote Streamable HTTP endpoint is `https://immigrantos.com/mcp`. Your client must support remote MCP with a custom `Authorization: Bearer <token>` header. OAuth-only connectors cannot connect.
-   - For an agent that can configure its own MCP connections, **Copy connect prompt** creates a fresh token and copies a prompt to paste into your agent. You may need to start a new session or restart the client to load the connection. [Agent prompt reference](docs/agent-prompt.md)
+   - For an agent that can configure its own MCP connections, **Copy setup message** creates a fresh token and copies a message to paste into your agent. You may need to start a new session or restart the client to load the connection. [Starter message reference](docs/agent-prompt.md)
    - For Claude web or Desktop, follow the manual setup guide for your connector dialog and enter the static Authorization header. The manual setup paths for Claude web and Desktop have yet to be walkthrough-tested. [Connection guide](https://immigrantos.com/agents) · [MCP reference](docs/agent-mcp.md)
 
 The protocol and SDK tests pass. On December 11, 2026, two separate checks ran against production.
 
-- In the browser, a new synthetic account went through sign-up, one-time email code sign-in, profile creation, and **Copy connect prompt**. The fresh token went unused for MCP and was revoked in the UI.
+- In the browser, a new synthetic account went through sign-up, one-time email code sign-in, profile creation, and **Copy setup message** (then labeled differently). The fresh token went unused for MCP and was revoked in the UI.
 - In a separate Claude Code session, an existing test account used its existing token to connect to the production MCP endpoint. All 12 tools appeared, and the read-only calls `list_profiles` and `list_cases` succeeded.
 
 Signed-in end-to-end testing of the case wait panel in production with a synthetic account is pending. Testing on physical devices is pending.

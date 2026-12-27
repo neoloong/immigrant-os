@@ -310,11 +310,11 @@ export function connectLoginSection(origin = DEFAULT_SITE_ORIGIN): string {
   const template = connectPromptTemplate(origin);
   return `<section class="connect-login" aria-labelledby="login-connect-title">
 <h2 id="login-connect-title">Connect your own AI</h2>
-<p>Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p>
-<p>The prompt below is the template. Sign in first: Immigrant OS fills in your personal token for you, so you never have to edit the token yourself. ${CONNECT_TEMPLATE_TOKEN} is a placeholder, not a real token, and the expiry date shown is a sample.</p>
-<textarea class="connect-template" readonly aria-label="Connect prompt template">${escapeHtml(template)}</textarea>
+<p>Ask your own AI about the cases, dates and tasks you saved here. If your app can add its own connectors, paste your setup message into Codex, Claude Code or Google Antigravity. Pasting into a regular chat window will not connect.</p>
+<p>The setup message below is a sample. Sign in first: Immigrant OS fills in your personal token for you, so you never have to edit the token yourself. ${CONNECT_TEMPLATE_TOKEN} is a placeholder, not a real token, and the expiry date shown is a sample.</p>
+<textarea class="connect-template" readonly aria-label="Sample setup message">${escapeHtml(template)}</textarea>
 <p class="connect-login-cta"><a class="primary" href="${loginHref({ next: "connect" })}">Sign in and open Connect</a></p>
-<p class="connect-login-note">Signing in takes you straight to the Connect block in your account, where one button copies a prompt that already carries your own token.</p>
+<p class="connect-login-note">Signing in takes you straight to the Connect block in your account, where one button copies a setup message that already carries your own token.</p>
 </section>`;
 }
 
@@ -414,7 +414,7 @@ ${toggle}<h1>帮助</h1>
 <h2>手机上有提醒吗？</h2>
 <p>支持通知的应用版本可在设置中选择开启护照和签证到期日期的本地提醒。这与日历导出是分开的。修改日期后请刷新提醒；提醒不会自动同步，也不保证送达。旧版应用和网页浏览器没有此项设置。</p>
 <h2>可以连接自己的 AI 助手吗？</h2>
-<p>在设置（Settings）中的“Connect your own AI assistant”区域，您可以选择授予只读或读写权限，访问账户中的所有成员资料。支持 MCP 的助手可按<a href="/agents">连接指南</a>操作。请保密设置提示词和令牌。在设置中撤销令牌可阻止后续访问，但不会删除服务提供方已经收到的副本。内置助手根据已保存的记录提供固定回答。连接自己的 AI 是可选的。</p>
+<p>在设置（Settings）中的“Connect your own AI assistant”区域，您可以选择授予只读或读写权限，访问账户中的所有成员资料。支持 MCP 的助手可按<a href="/agents">连接指南</a>操作。请像保管密码一样保管设置文字和令牌。在设置中撤销令牌可阻止后续访问，但不会删除服务提供方已经收到的副本。内置助手根据已保存的记录提供固定回答。连接自己的 AI 是可选的。</p>
 <h2>如何删除账户？</h2>
 <p>打开设置（Settings）中的“Delete account”。您需要查看删除范围，接收新的邮件验证码，并输入指定的英文确认文字 <code>DELETE</code>。这会删除整个账户，包括所有家庭成员资料。<a href="/delete-account">删除账户页面</a>为网页和应用用户提供相同的步骤，也说明了无法登录时如何寻求帮助。</p>
 <h2>如何处理我的数据？</h2>
@@ -434,7 +434,7 @@ ${toggle}<h1>Support</h1>
 <p>In a case card’s Waiting too long? panel, you can also choose your own re-check date and download a single calendar event. This is your choice, not a USCIS date or a legal deadline. The app does not know when USCIS will act or whether an inquiry is available. Check the <a href="https://egov.uscis.gov/processing-times/">official USCIS processing-times tool</a>.</p>
 <h2>Are there phone reminders?</h2><p>App builds with notification support offer optional local reminders for passport and visa expiry dates in Settings. This is separate from calendar export. Refresh reminders after editing dates; they do not sync automatically and delivery is not guaranteed. Older app builds and web browsers do not have this control.</p>
 <h2>Can I connect my own AI assistant?</h2>
-<p>Settings → Connect your own AI assistant offers optional read-only or read/write access to every profile in your account. Follow the <a href="/agents">connection guide</a> for an assistant that supports MCP. Keep the setup prompt and token private. Revoke a token in Settings to stop future access; this does not erase copies the provider already received. The built-in assistant gives fixed responses based on saved records. Connecting your own AI is optional.</p>
+<p>Settings → Connect your own AI assistant offers optional read-only or read/write access to every profile in your account. Follow the <a href="/agents">connection guide</a> for an assistant that supports MCP. Keep the setup message and token private, like a password. Revoke a token in Settings to stop future access; this does not erase copies the provider already received. The built-in assistant gives fixed responses based on saved records. Connecting your own AI is optional.</p>
 <h2>How do I delete my account?</h2>
 <p>Open Settings → Delete account. You will review what is removed, receive a fresh email code and type DELETE. This deletes the whole account, including all family profiles. The <a href="/delete-account">deletion page</a> gives the same steps for web and app users, including help if you cannot sign in.</p>
 <h2>How is my data handled?</h2>

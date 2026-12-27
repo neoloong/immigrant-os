@@ -98,14 +98,14 @@ export function ConnectPromptCard({
       await navigator.clipboard.writeText(prompt);
       setMessage(
         reused
-          ? "Connect prompt copied again using the token created in this session. Select Create new connect prompt to connect another agent."
-          : "Connect prompt copied. Now paste it into your own agent — it will set itself up and confirm the connection back to you.",
+          ? "Setup message copied again, with the same token. To connect another AI, select Create new setup message."
+          : "Setup message copied. Now paste it into Codex, Claude Code or Google Antigravity. Your AI will try to set itself up, then tell you whether it connected.",
       );
     } catch {
       setMessage(
         reused
-          ? "Select the prompt text below and copy it manually."
-          : "The prompt is ready below. Select all of it and copy it, then paste it into your own agent.",
+          ? "Copying did not work. Select the setup message below and copy it yourself."
+          : "Your setup message is ready below. Select all of it, copy it, then paste it into Codex, Claude Code or Google Antigravity.",
       );
     }
   }
@@ -123,27 +123,33 @@ export function ConnectPromptCard({
       onSessionChange({ tokenId: data.agentToken.id, scopes, prompt });
       onTokenCreated?.(data.agentToken);
       await copyPromptToClipboard(prompt, false);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to create the connect prompt."); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to create the setup message."); }
     finally { setConnectBusy(false); onBusyChange?.(false); }
   }
 
   return <div className={variant === "inline" ? "connect-oneclick connect-oneclick-inline" : "connect-oneclick"}>
-    <h3>Copy a setup prompt</h3>
-    <p>Use this prompt with an agent that can edit its own configuration. Claude on the web or in Desktop chat cannot connect by pasting it into chat. Follow the <a href="/agents" target="_blank" rel="noreferrer">manual connector steps</a> instead.</p>
+    <h3>Paste this into Codex, Claude Code or Google Antigravity</h3>
+    <p>Use an app that can add its own connectors. Pasting into a regular chat window will not connect.</p>
+    <ul className="connect-apps" aria-label="Apps to paste into">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg><span><strong>Codex</strong>ChatGPT</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z"/></svg><span><strong>Claude Code</strong>Claude</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg><span><strong>Google Antigravity</strong>Gemini</span></li>
+    </ul>
+    <p>Using Claude on the web or in Desktop chat? Follow the <a href="/agents" target="_blank" rel="noreferrer">manual connector steps</a> instead. Product names and logos belong to their owners. Immigrant OS is not affiliated with them.</p>
     {message && <p role="status" className="agent-notice">{message}</p>}
     <div className="scope-toggle" role="radiogroup" aria-label="Permission for the new connection">
-      <label><input type="radio" name={scopeGroup} value="read" checked={scopes === "read"} onChange={() => setScopes("read")} /><span><b>Read only (recommended)</b>The assistant can read cases, dates, tasks and document names — it cannot change anything.</span></label>
+      <label><input type="radio" name={scopeGroup} value="read" checked={scopes === "read"} onChange={() => setScopes("read")} /><span><b>Read only (recommended)</b>Your AI can read cases, dates, tasks and document names. It cannot change anything.</span></label>
       <label><input type="radio" name={scopeGroup} value="write" checked={scopes === "write"} onChange={() => setScopes("write")} /><span><b>Read + write</b>It can also correct dates or case status, mark tasks done, and add receipts when you confirm.</span></label>
     </div>
     <div className="agent-buttons">
-      <button type="button" className="primary" disabled={disabled} onClick={() => void copyConnectPrompt()}>{connectBusy ? "Preparing…" : activeConnect ? "Copy connect prompt again" : "Copy connect prompt"}</button>
-      {activeConnect && <button type="button" className="secondary" disabled={disabled} onClick={() => void copyConnectPrompt({ forceNew: true })}>Create new connect prompt</button>}
+      <button type="button" className="primary" disabled={disabled} onClick={() => void copyConnectPrompt()}>{connectBusy ? "Preparing…" : activeConnect ? "Copy setup message again" : "Copy setup message"}</button>
+      {activeConnect && <button type="button" className="secondary" disabled={disabled} onClick={() => void copyConnectPrompt({ forceNew: true })}>Create new setup message</button>}
     </div>
     <p className="agent-form-hint">{activeConnect
-      ? "This prompt contains the private token created in this session. Selecting Copy connect prompt again copies the same prompt without creating another token; select Create new connect prompt or switch permissions to mint a fresh token. Paste the prompt only into your own agent — treat it like a password, and do not share it publicly or with other people."
-      : "Copying creates a fresh private token and a prompt that contains it. Paste the prompt only into your own agent — treat it like a password, and do not share it publicly or with other people."}</p>
+      ? "Copying again reuses the same token. To create a new token now, select Create new setup message. For different permissions, change your selection, then select Copy setup message. The token expires after 90 days. Paste the message only into your own AI — treat it like a password, and do not share it publicly or with other people."
+      : "For your first setup message, no token is created until you select Copy setup message. The setup message then carries a new private token that expires after 90 days. Paste it only into your own AI — treat it like a password, and do not share it publicly or with other people."}</p>
     {activeConnect && <>
-      <textarea className="connect-prompt" readOnly rows={14} value={activeConnect.prompt} aria-label="Your connect prompt" onFocus={(event) => event.target.select()} />
+      <textarea className="connect-prompt" readOnly rows={14} value={activeConnect.prompt} aria-label="Your setup message" onFocus={(event) => event.target.select()} />
       <div className="agent-buttons">
         <button type="button" className="secondary" disabled={disabled} onClick={() => void copyConnectPrompt()}>Copy again</button>
       </div>

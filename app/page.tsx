@@ -629,7 +629,7 @@ function SettingsPage({ memberCount, onManageFamily, onConnect, notificationProf
     </section>
     <NotificationSettings profiles={notificationProfiles} />
     <AccountDeletion />
-    <section id="connect"><p>Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p><AgentConnect /></section>
+    <section id="connect"><p>Ask your own AI about the cases, dates and tasks you saved here.</p><AgentConnect /></section>
     <p className="legal-note">Immigrant OS provides general administrative information, not legal advice. It does not determine eligibility or replace a DSO, employer counsel, accredited representative, or immigration attorney.</p>
   </div>;
 }
@@ -824,7 +824,7 @@ function HomeView({ profile, person, plan, documents, cases, onNavigate, onEdit 
 
     <section className="home-card" aria-labelledby="home-connect">
       <div className="home-card-head"><h2 id="home-connect">Connect your own AI</h2></div>
-      <p className="home-connect-note">Use Claude or another AI assistant with your Immigrant OS data. Copy one prompt to connect.</p>
+      <p className="home-connect-note">Ask your own AI about the cases, dates and tasks you saved here.</p>
       <ConnectPromptPanel variant="inline" />
     </section>
 
