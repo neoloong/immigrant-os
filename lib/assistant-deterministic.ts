@@ -140,8 +140,59 @@ const MISSING_ZH: Record<string, string> = {
 const LEGAL_SOURCE: Source = { label: "USCIS: Find legal services", url: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/legal-services", ruleVersion: "Official reference · check current instructions" };
 const CASE_SOURCE: Source = { label: "USCIS: Check case status", url: "https://egov.uscis.gov/", ruleVersion: "Official reference · check current instructions" };
 
+// Questions about the assistant itself, the selected person, or document
+// numbers. The first two match the whole question (after polite lead-ins), so
+// a longer question that merely mentions a model or a name keeps its own intent.
+type MetaIntent = "identity" | "who-am-i" | "passport-number" | "green-card-number" | "other-number";
+
+const AI_NAME = "(?:chat ?gpt|gpt[\\w.-]*|openai|claude|anthropic|gemini|copilot|deepseek|llama|grok|qwen|minimax)";
+const AI_KIND = `(?:ai|bot|robot|chat ?bot|llm|(?:large )?language model|human|(?:real )?person|real|${AI_NAME})`;
+const IDENTITY_EN = [
+  /^(?:who|what)(?: exactly)? are you(?: exactly| really)?$/,
+  /^(?:what is|what's) your name$/,
+  /^(?:who|what) is this (?:assistant|ai|bot|chat ?bot)$/,
+  /^(?:what|which)(?: is|'s)?(?: the| your| kind of| type of| underlying| large| language| ai)* (?:model|llm|ai|chat ?bot)(?: model| version)?(?: (?:(?:that )?(?:are you|you are|you're)(?: using| running(?: on)?| based on| built on| powered by)?|is this|(?:do )?you (?:use|run on)|does (?:this|the) (?:app|assistant) use|(?:is )?(?:behind|powers|powering) (?:you|this(?: app| assistant)?|the assistant)))?$/,
+  new RegExp(`^(?:are you|is this|do you use|do you run on)(?: just| really| actually| an?| using| based on| built on| powered by| running on)* ${AI_KIND}(?: assistant| model| bot)?(?: or [\\w .-]{1,24})?$`),
+];
+const IDENTITY_ZH = [
+  /^[你您](?:到底|究竟)?(?:是谁|叫什么(?:名字)?|是什么(?:东西|ai|人工智能|助手|机器人)?|是(?:做|干)什么的)$/,
+  /^[你您](?:到底|究竟|现在|目前|背后)*(?:是|在)?(?:用|使用|基于|运行)?(?:的|了)?(?:是)?(?:什么|哪个|哪种|哪一个|哪款)(?:ai|人工智能|大|语言)*(?:模型|ai)(?:的)?$/,
+  new RegExp(`^[你您](?:到底|究竟)?(?:是不是|是|用的是|用的)(?:一个|个)?(?:ai|人工智能|机器人|真人|人类?|${AI_NAME})(?:助手|模型|机器人)?$`),
+];
+const WHO_AM_I_EN = /^(?:who (?:am i|i am)(?: here| signed in as| logged in as| viewing| looking at)?|(?:what is|what's) my name|(?:whose|who's|which) profile (?:is this|is selected|am i (?:on|in|using|viewing|looking at)))$/;
+const WHO_AM_I_ZH = /^(?:我是谁|我(?:的名字)?叫什么(?:名字)?|我的名字(?:是什么)?|(?:这|现在|当前)是谁的(?:档案|资料))$/;
+const NUMBER_EN = "(?:number|num\\b|no\\.|no(?=[\\s?!.]*$)|#)";
+const PASSPORT_NUMBER = new RegExp(`\\bpassport(?:'s)? ?${NUMBER_EN}|\\bnumber (?:on|of|in|for) (?:my |the |your )?passport\\b|护照(?:的)?(?:号|编号)`);
+const GREEN_CARD_NUMBER = new RegExp(`\\bgreen card(?:'s)? ?${NUMBER_EN}(?!s)|\\bnumber (?:on|of) (?:my |the )?green card\\b|绿卡(?:的)?(?:号|编号|卡号)`);
+const OTHER_NUMBER = /\ba-(?:number|no\b|#)|\b(?:my|the) a (?:number|#)|\ba#|\balien (?:registration )?(?:number|no\b|#)|\bssn\b|\bsocial security (?:number|no\b|#)|(?<![a-z])a[- ]?号|外国人(?:登记|注册)号|(?:社会安全|社安|社保)(?:的)?(?:号|卡号)/;
+// How to obtain a number is a different question from what it is.
+const OBTAIN_NUMBER = /\bhow\b.*\b(?:get|apply|request|obtain|replace)\b|\bi need\b|申请|办理|补办|需要/;
+
+function metaIntent(question: string): MetaIntent | undefined {
+  const q = question.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ").trim();
+  const en = q
+    .replace(/\bwhats\b/g, "what's")
+    .replace(/\b(?:are|r) (?:you|u)\b/g, "are you")
+    .replace(/^(?:(?:hi|hello|hey|ok|okay|so|and|please)\b[ ,.!]*)+/, "")
+    .replace(/^(?:(?:can|could) you (?:please )?tell me|(?:please )?tell me|do you know) /, "")
+    .replace(/[ ?!.]+$/, "")
+    .replace(/ (?:right now|now|currently|today)$/, "");
+  const zh = q
+    .replace(/[\s，。！？、,.!?]+/g, "")
+    .replace(/^(?:你好|您好|嗨|请问|请告诉我|告诉我|[你您]知道(?=我))+/, "")
+    .replace(/[吗嘛呢啊呀吧]+$/, "");
+  if (IDENTITY_EN.some((p) => p.test(en)) || IDENTITY_ZH.some((p) => p.test(zh))) return "identity";
+  if (WHO_AM_I_EN.test(en) || WHO_AM_I_ZH.test(zh)) return "who-am-i";
+  if (OBTAIN_NUMBER.test(q)) return undefined;
+  if (PASSPORT_NUMBER.test(q)) return "passport-number";
+  if (GREEN_CARD_NUMBER.test(q)) return "green-card-number";
+  if (OTHER_NUMBER.test(q)) return "other-number";
+  return undefined;
+}
+
 // Intent order is deliberate: legal judgments, product usage, cases/documents,
-// specific saved dates, then plan questions. A generic 'status' or 'expire'
+// saved dates, questions about the assistant, person or document numbers, then
+// plan questions. A generic 'status' or 'expire'
 // never selects unrelated dates. Snapshot data stays within one profile.
 export function deterministicAnswer(question: string, historyCount: number, plan: PlanResult, snapshot?: AssistantSnapshot): AssistantReply {
   const zh = isChineseQuestion(question);
@@ -155,6 +206,7 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   let sources: Source[] = [];
   let answer: string;
   let suggestions: string[] | undefined;
+  const meta = metaIntent(question);
   const missingAnswer = () => missing
     ? choose(`Missing saved information: ${missing}. Open Family members, choose this person, and edit their details. Enter only dates from their records.`, `尚未保存：${missing}。请在家庭成员页面选择此人，编辑资料并填写其记录上的日期。`)
     : choose("No required date fields are missing for the supported checks. This does not mean your documents are complete or that you are eligible for anything.", "现有检查所需的日期字段已填写。这不代表文件齐全，也不是资格判定。");
@@ -186,6 +238,22 @@ export function deterministicAnswer(question: string, historyCount: number, plan
   } else if (/dates.*saved|saved dates|保存.*日期|日期.*保存/.test(q)) {
     answer = Object.keys(dates).length ? choose("Dates you saved: ", "已保存的日期：") + Object.entries(dates).map(([key, value]) => `${DATE_LABELS[key]?.[zh ? 1 : 0] ?? key}: ${displayDate(value)}`).join("; ")
       : choose("No saved dates are available for this profile. ", "此档案没有可用的已保存日期。") + missingAnswer();
+  } else if (meta === "identity") {
+    answer = choose("I am the assistant built into Immigrant OS. I answer from your saved records using fixed rules. I am not a general chat AI.", "我是 Immigrant OS 内置的助手，按固定规则根据你保存的记录回答，不是通用聊天 AI。");
+  } else if (meta === "who-am-i") {
+    const person = snapshot?.profile;
+    if (!person) answer = choose("Your profile is unavailable in this answer. Open Family members to create or select a profile.", "此回答无法读取你的档案。请在家庭成员页面创建或选择档案。");
+    else if (!person.display_name.trim()) answer = choose(`The selected profile has no saved name — ${person.stage_label}. Open Family members to add a name, or to create or select another profile.`, `当前选择的档案没有保存姓名：${person.stage_label}。请在家庭成员页面添加姓名，或创建、选择其他档案。`);
+    else if (person.display_name_instruction_like) answer = choose(`You are viewing the selected profile — ${person.stage_label}. Profile name omitted.`, `你正在查看当前选择的档案：${person.stage_label}。档案姓名已省略。`);
+    else answer = choose(`You are viewing ${person.display_name}’s profile — ${person.stage_label}.`, `你正在查看 ${person.display_name} 的档案：${person.stage_label}。`);
+  } else if (meta) {
+    answer = choose("Immigrant OS does not store document numbers such as passport, A-number, Green Card or Social Security numbers. It stores only the dates you save from those documents.", "Immigrant OS 不保存护照号、A 号码、绿卡号或社会安全号等证件号码，只保存你填写的证件日期。");
+    const key = meta === "passport-number" ? "passport_expiration_date" : meta === "green-card-number" ? "green_card_expiration_date" : undefined;
+    if (key) {
+      const label = DATE_LABELS[key][zh ? 1 : 0];
+      answer += dates[key] ? choose(` Saved ${label}: ${displayDate(dates[key])}.`, `已保存的${label}：${displayDate(dates[key])}。`)
+        : choose(` No ${label} is saved. Edit this person’s details in Family members to add it from their records.`, `尚未保存${label}。请在家庭成员页面编辑此人资料，填写其记录上的日期。`);
+    }
   } else if (/next|接下来|下一步|该做|做什么/.test(q)) {
     const groups = segmentPlan(open, snapshot?.today ?? plan.generatedAt.slice(0, 10));
     relevant = [...groups.attention, ...groups.coming].slice(0, 3);
