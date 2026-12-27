@@ -3,7 +3,7 @@ import { ensureDatabase, getDb } from "../db";
 import { accountDeletionCodes, agentTokens, assistantUsage, caseStatusEvents, completedActions, documents, documentUploads, loginCodes, profiles, sessions, trackedCases, waitlist } from "../db/schema";
 import { getAuthConfig, hmacSha256, ownerFromSessionCookie, sessionCookieFromRequest, timingSafeEqual, unauthorized } from "./auth";
 import { CODE_TTL_MS, generateSixDigitCode, isCrossSite, MAX_VERIFY_ATTEMPTS } from "./branded-login";
-import { createMailer, type MailerEnv } from "./mailer";
+import { createMailer, type DeletionConfirmation, type MailerEnv } from "./mailer";
 import { prefillCookie } from "./login-prefill";
 import { getRuntimeBindings } from "./runtime-env";
 import { deletionLockCutoff, uploadMarkerCutoff } from "./account-operation-limits";
@@ -67,7 +67,29 @@ async function eraseAccount({ owner, id, claimedAt }: DeletionClaim) {
   ]);
 }
 
-export async function handleAccountDeletion(request: Request, env: MailerEnv): Promise<Response> {
+// Read before erasure: afterwards no record of the name remains. A failed lookup
+// only drops the greeting; it must not stop someone deleting their account.
+async function accountDisplayName(owner: string): Promise<string> {
+  try {
+    const [row] = await getDb().select({ name: profiles.displayName }).from(profiles)
+      .where(and(eq(profiles.owner, owner), eq(profiles.isPrimary, true))).limit(1);
+    return row?.name ?? "";
+  } catch { return ""; }
+}
+
+// Called only after the deletion transaction commits. Never rejects: the account
+// is already gone, so a mail failure is logged and cannot change the outcome.
+// The log has no address or name, because those were just deleted.
+async function confirmDeletion(env: MailerEnv, owner: string, details: DeletionConfirmation): Promise<void> {
+  try { await createMailer(env).sendDeletionConfirmation(owner, details); }
+  catch (error) {
+    const status = error instanceof Error ? /failed with status (\d{3})$/.exec(error.message)?.[1] : undefined;
+    const reason = status ? `status_${status}` : error instanceof Error ? error.name : "unknown";
+    console.error(`account_deletion_confirmation_mail_failed completed_at=${details.completedAt.toISOString()} reason=${reason}`);
+  }
+}
+
+export async function handleAccountDeletion(request: Request, env: MailerEnv, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
   if (isCrossSite(request)) return reply({ error: "Invalid request origin." }, 403);
   // Require a browser session even in dispatch mode. Neither MCP bearer tokens
@@ -131,11 +153,16 @@ export async function handleAccountDeletion(request: Request, env: MailerEnv): P
     )).returning({ id: accountDeletionCodes.id });
     if (!claim) return reply({ error: "An upload or deletion is already in progress. Wait for it to finish, then try again. If it stays blocked, contact support." }, 409);
     claimed = { owner, id: row.id, claimedAt };
-    // Prepare cookies before the irreversible step; nothing fallible follows
-    // successful D1 deletion except constructing the response.
+    // Prepare cookies and the greeting name before the irreversible step;
+    // nothing after successful D1 deletion may turn it into a reported failure.
     const prefill = await prefillCookie(request);
+    const displayName = await accountDisplayName(owner);
     await eraseAccount(claimed);
     claimed = undefined;
+    // The recipient is the session's own account address, never request input.
+    // waitUntil keeps the send alive without delaying the response.
+    const confirmation = confirmDeletion(env, owner, { displayName, completedAt: new Date() });
+    try { ctx.waitUntil(confirmation); } catch { /* already started; never report a finished deletion as failed */ }
     const response = reply({ ok: true, message: "Your account and its active server data have been deleted." });
     response.headers.append("set-cookie", `${getAuthConfig().sessionCookieName}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`);
     response.headers.append("set-cookie", prefill);

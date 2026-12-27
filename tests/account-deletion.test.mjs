@@ -12,7 +12,10 @@ globalThis.fetch = async (url, options) => {
 const { default: worker } = await import("../dist/server/index.js");
 const secret = "synthetic-deletion-session-secret-only".repeat(2);
 const origin = "https://immigrantos.com";
-const ctx = { waitUntil() {}, passThroughOnException() {} };
+const background = [];
+const ctx = { waitUntil(promise) { background.push(promise); }, passThroughOnException() {} };
+const settle = () => Promise.all(background.splice(0));
+const confirmations = (sent) => sent.filter((mail) => mail.subject === "Immigrant OS account deleted");
 const prefix = (owner) => createHash("sha256").update(owner).digest("hex") + "/";
 const accountTables = ["profiles", "documents", "tracked_cases", "case_status_events", "sessions", "completed_actions", "agent_tokens", "assistant_usage", "account_deletion_codes", "document_uploads"];
 
@@ -370,4 +373,94 @@ test("upload: a put finishing after stale-marker deletion cannot recreate accoun
   release(); assert.equal((await upload).status, 500);
   for (const count of Object.values(await f.counts(f.a.owner))) assert.equal(count, 0);
   assert.equal(f.objects.size, 3, "late upload cleanup preserves only the other owner's objects");
+});
+
+test("deletion email: one confirmation to the account address, after commit, with completion time and scope", async (t) => {
+  const f = await fixture(t); await settle();
+  await f.DB.prepare("UPDATE profiles SET display_name=? WHERE owner=?").bind("Synthetic <b>&\r\nName", f.a.owner).run();
+  const code = await f.code(); let rowsAtSend;
+  const record = deliver;
+  deliver = async (body) => { rowsAtSend = await f.counts(f.a.owner); return record(body); };
+  const started = Math.floor(Date.now() / 60_000) * 60_000;
+  assert.equal((await deletion(f, code)).status, 200); await settle();
+  const mails = confirmations(f.sent); assert.equal(mails.length, 1); assert.equal(f.sent.length, 2, "code email plus one confirmation");
+  const [mail] = mails; assert.deepEqual(mail.to, [f.a.owner]); assert.equal(mail.cc ?? mail.bcc, undefined);
+  for (const [table, count] of Object.entries(rowsAtSend)) assert.equal(count, 0, `${table} was already erased when the email was sent`);
+  const time = /completed on (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC/.exec(mail.text); assert.ok(time);
+  const completed = Date.parse(`${time[1]}T${time[2]}:00Z`); assert.ok(completed >= started && completed <= Date.now());
+  for (const body of [mail.text, mail.html]) {
+    assert.ok(body.includes(time[0]));
+    for (const phrase of [/account has been deleted/, /profiles, cases, documents and agent tokens/, /All family profiles/, /Cases, receipt numbers/, /Uploaded files/, /AI connection tokens/, /cannot be undone/, /did not delete this account/, /https:\/\/immigrantos\.com\/support/, /No legal advice/]) assert.match(body, phrase);
+    assert.doesNotMatch(body, /eligib|you (?:should|must) file|uscis/i);
+  }
+  assert.match(mail.text, /^Hello Synthetic <b>& Name,\n/);
+  assert.ok(mail.html.includes("Hello Synthetic &#60;b&#62;&#38; Name,")); assert.ok(!mail.html.includes("<b>"));
+  assert.equal((await deletion(f, code)).status, 401); await settle();
+  assert.equal(confirmations(f.sent).length, 1, "a replay sends nothing");
+});
+
+test("deletion email: an unnamed account gets a plain greeting", async (t) => {
+  const f = await fixture(t); await settle();
+  assert.equal((await deletion(f, await f.code())).status, 200); await settle();
+  assert.match(confirmations(f.sent)[0].text, /^Hello,\n/);
+});
+
+for (const failure of ["rejected", "network"]) test(`deletion email: ${failure} send leaves deletion complete and a log entry without personal data`, async (t) => {
+  const f = await fixture(t); await settle(); const code = await f.code();
+  const logs = []; t.mock.method(console, "error", (...args) => logs.push(args.join(" ")));
+  let attempts = 0;
+  deliver = async () => { attempts++; if (failure === "network") throw new TypeError(`synthetic failure for ${f.a.owner}`); return new Response(null, { status: 500 }); };
+  const response = await deletion(f, code); await settle();
+  assert.equal(response.status, 200); assert.equal((await response.json()).ok, true);
+  assert.match(response.headers.get("set-cookie"), /immigrant_session=;.*Max-Age=0/);
+  for (const [table, count] of Object.entries(await f.counts(f.a.owner))) assert.equal(count, 0, table);
+  assert.equal([...f.objects.keys()].filter((key) => key.startsWith(prefix(f.a.owner))).length, 0);
+  assert.equal(attempts, 1); assert.equal(logs.length, 1);
+  assert.match(logs[0], /^account_deletion_confirmation_mail_failed completed_at=\d{4}-\d\d-\d\dT[\d:.]+Z reason=/);
+  assert.ok(logs[0].endsWith(failure === "network" ? "reason=TypeError" : "reason=status_500"));
+  assert.ok(!logs[0].includes(f.a.owner));
+});
+
+test("deletion email: a slow send does not delay the deletion response", async (t) => {
+  const f = await fixture(t); await settle(); const code = await f.code();
+  let release; deliver = () => new Promise((resolve) => { release = () => resolve(Response.json({})); });
+  assert.equal((await deletion(f, code)).status, 200);
+  assert.equal(typeof release, "function", "the send is still pending after the response"); release(); await settle();
+});
+
+test("deletion email: nothing is sent without a completed deletion, and no request can choose the recipient", async (t) => {
+  const f = await fixture(t); await settle(); const code = await f.code();
+  const attacker = "attacker@example.test"; const statuses = [];
+  const attempt = async (path, options) => { statuses.push((await f.call(path, options)).status); };
+  const valid = { code, confirmation: "DELETE" };
+  await attempt("/api/account-deletion", { who: null, body: valid });
+  await attempt("/api/account-deletion", { who: null, body: valid, headers: { "oai-authenticated-user-email": f.a.owner } });
+  await attempt("/api/account-deletion", { who: null, body: valid, headers: { authorization: `Bearer ${f.a.token}` } });
+  await attempt("/api/account-deletion", { who: { cookie: "immigrant_session=forged.signature" }, body: valid });
+  await attempt("/api/account-deletion", { body: valid, headers: { origin: "https://evil.example" } });
+  for (const key of ["email", "to", "recipient", "owner"]) await attempt("/api/account-deletion", { body: { ...valid, [key]: attacker } });
+  await attempt("/api/account-deletion", { body: { code: code === "000000" ? "000001" : "000000", confirmation: "DELETE" } });
+  await attempt("/api/account-deletion", { who: f.b, body: valid });
+  assert.deepEqual(statuses, [401, 401, 401, 401, 403, 400, 400, 400, 400, 400, 400]);
+  for (const path of ["/api/account-deletion/confirmation", "/api/account-deletion/email"]) {
+    const response = await f.call(path, { body: { email: attacker } }); assert.notEqual(response.status, 200);
+  }
+  f.fail("list"); assert.equal((await deletion(f, code)).status, 503, "an unfinished deletion"); f.fail("");
+  f.DB.exec("CREATE TRIGGER fail_deletion BEFORE DELETE ON profiles BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END;");
+  assert.equal((await deletion(f, code)).status, 503, "a rolled-back deletion"); f.DB.exec("DROP TRIGGER fail_deletion");
+  await settle();
+  assert.equal(confirmations(f.sent).length, 0); assert.equal((await f.counts(f.a.owner)).profiles, 1);
+  // Query and header values cannot redirect the email of a real deletion.
+  const response = await f.call(`/api/account-deletion?email=${attacker}`, { body: valid, headers: { "oai-authenticated-user-email": attacker } });
+  assert.equal(response.status, 200); await settle();
+  assert.deepEqual(confirmations(f.sent).map((mail) => mail.to), [[f.a.owner]]);
+  assert.ok(!JSON.stringify(f.sent).includes(attacker));
+});
+
+test("deletion email: /privacy and /delete-account promise exactly what is sent", async (t) => {
+  const f = await fixture(t);
+  for (const path of ["/privacy", "/delete-account"]) {
+    const html = await (await f.call(path, { who: null, method: "GET" })).text();
+    assert.match(html, /we try to send one confirmation email to your sign-in address, with the time it finished and what was removed\. If that email cannot be delivered, your account is still deleted\./, path);
+  }
 });

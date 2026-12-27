@@ -1,4 +1,4 @@
-import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE } from "./account-data";
+import { ACCOUNT_DELETION_BOUNDARIES, ACCOUNT_DELETION_SCOPE, DELETION_CONFIRMATION_NOTE } from "./account-data";
 import { loginHref, parseLoginNext, type LoginNext } from "./login-next";
 import { STAGE_LABELS } from "./status-labels";
 import { buildConnectPrompt } from "./connect-prompt";
@@ -235,8 +235,9 @@ ${accessBodyHtml}
 export function privacyPage(): string {
   return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
-<p>Effective December 21, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
-<p><strong>What changed:</strong> This note now lists the daily Assistant usage counts we already store when AI answers are enabled, with no change to how we handle your data.</p>
+<p>Effective December 27, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
+<p><strong>What changed:</strong> We now send one confirmation email after an account is deleted. It goes only to the sign-in address of that account.</p>
+<p><strong>December 21, 2026 update:</strong> This note now lists the daily Assistant usage counts we already store when AI answers are enabled, with no change to how we handle your data.</p>
 <p><strong>December 17, 2026 update:</strong> We explain the account-change marker saved by the website and app, even when reminders are off or unavailable. Deletion now tries to clear that marker in the browser or app where you delete it. If storage blocks this, clear site or app data. Markers on other devices remain until their site or app data is cleared.</p>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
 <h2>What is stored</h2>
@@ -278,6 +279,7 @@ export function privacyPage(): string {
 <h2>Deleting your data</h2>
 <p>You can edit saved profile and case records and delete uploaded documents and cases in the app. To delete your whole account, open Settings → Delete account, review the scope, request a fresh email deletion code, and enter it with the word DELETE.</p>
 <p>This removes every family profile, saved date, case and status event, completed task, uploaded file, AI token, account-specific assistant usage record, sign-in session and verification code, plus the signup record for your sign-in email. Tokens stop working when their records are removed. If deletion fails, it does not report success; some files may already be removed, and you can retry.</p>
+<p>${DELETION_CONFIRMATION_NOTE} The email greets you by your profile nickname if you saved one.</p>
 <p>${ACCOUNT_DELETION_BOUNDARIES}</p>
 <p>For help or correction requests, email <a href="${PRIVACY_HELP_HREF}">${ACCESS_REQUEST_EMAIL}</a> from your sign-in address. See <a href="/delete-account">account deletion steps</a> and <a href="/support">support</a>.</p>
 <p><a class="back" href="/">Back to Immigrant OS</a></p>
@@ -388,6 +390,7 @@ export function deleteAccountPage(): string {
 <p>You can delete your account yourself in the app or in a web browser. You do not need to reinstall the app. This removes the whole account, including all family members’ records, and cannot be undone.</p>
 <h2>Steps</h2>
 <ol><li><a href="${SIGN_IN_HREF}">Sign in</a> with the email address for the account you want to delete.</li><li>Open Settings using the gear button, then find Delete account.</li><li>Select Review account deletion and read the scope. Finish any uploads and close other tabs.</li><li>Select Email deletion code. Enter the fresh code we send to your sign-in email, then type DELETE.</li><li>Select Permanently delete my account. After successful deletion you are signed out and returned to this page. If you see an error in Settings, deletion has not finished; some files may already be removed. Retry, requesting a new code if needed.</li></ol>
+<p>${DELETION_CONFIRMATION_NOTE}</p>
 <p>Ready now? <a href="${loginHref({ next: "settings" })}">Sign in and open Settings</a>.</p>
 <h2>What is removed from active storage</h2><ul>${ACCOUNT_DELETION_SCOPE.map((item) => `<li>${item}</li>`).join("")}</ul>
 <h2 id="device-reminders">Device reminders</h2><p>If the app could not clear this device’s reminders, turn them off in the device’s notification settings. Clear reminders on any other devices separately. Web account deletion cannot reach a phone’s local notifications. These reminders contain generic text, but can remain scheduled after server data is removed.</p>

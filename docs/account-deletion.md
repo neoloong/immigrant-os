@@ -6,7 +6,7 @@ Implemented locally, not deployed. `/delete-account` and `/support` are public s
 
 `POST /api/account-deletion/code` and `POST /api/account-deletion` require the signed, database-backed browser session. Dispatch headers alone and MCP bearer tokens cannot delete an account. The owner comes only from that session. Extra fields (including owner/email) are rejected. The Worker keeps its existing Access gate; deployment must preserve the audience and existing auth configuration.
 
-Deletion uses its own `account_deletion_codes` table, HMAC namespace and email wording. Codes expire after ten minutes, allow five atomic verification attempts, and are bound to the requesting session. Database-backed limits allow five sends in fifteen minutes and require a minute between sends; failed mail delivery invalidates the code without resetting the throttle. A code never authenticates a sign-in. The final request also requires the exact word `DELETE`. JSON-only requests use the existing branded-login origin check (including its same-origin fetch-metadata handling for `Origin: null`). No code, token, email address or internal exception is logged by this feature.
+Deletion uses its own `account_deletion_codes` table, HMAC namespace and email wording. Codes expire after ten minutes, allow five atomic verification attempts, and are bound to the requesting session. Database-backed limits allow five sends in fifteen minutes and require a minute between sends; failed mail delivery invalidates the code without resetting the throttle. A code never authenticates a sign-in. The final request also requires the exact word `DELETE`. JSON-only requests use the existing branded-login origin check (including its same-origin fetch-metadata handling for `Origin: null`). No code, token, email address or raw exception message is logged by this feature.
 
 ## Scope inventory
 
@@ -26,6 +26,12 @@ Deletion uses its own `account_deletion_codes` table, HMAC namespace and email w
 | document_uploads | owner: upload markers; deletion refuses while an unexpired marker exists |
 
 R2: list every page under `SHA256(owner) + '/'`, merge keys with all owner document metadata, and delete keys in batches of at most 1000. This catches orphaned uploads left without a database row. Already absent objects are harmless. An unexpected key outside that prefix fails closed rather than risking another account's file. No other R2 object-key format is written by current code.
+
+## Confirmation email (added December 27, 2026)
+
+After the final D1 transaction commits, the Worker sends one confirmation to the deleted account's own sign-in address: completion time in UTC, the shared deletion scope list, that it cannot be undone, and `/support`. The address comes from the session that authorized the deletion; the primary profile nickname is read before erasure for the greeting. No request field or separate route can trigger or redirect it. The send runs in `waitUntil`, so it neither delays nor changes the deletion response.
+
+There is one attempt and no automatic retry. A failure writes `account_deletion_confirmation_mail_failed completed_at=<ISO time> reason=<status or error type>` to the Worker error log, deliberately without the address or name, since retaining them would keep data the user just deleted. If the Worker is terminated mid-send, neither the email nor the log line is guaranteed. `wrangler.jsonc` does not enable persisted Workers Logs, so check the live retention setting before relying on this trace.
 
 ## Failure and concurrent work
 

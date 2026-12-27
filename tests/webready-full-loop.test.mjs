@@ -205,10 +205,12 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
   }
   assert.equal(f.objects.size, 0, "the stored file is gone from the bucket");
 
-  // 12. Nothing left the process and nothing was printed: the only two mails
-  //     are the sign-in code and the deletion code, and no code, token, cookie
+  // 12. Nothing left the process and nothing was printed: the only three
+  //     mails are the two codes and the deletion confirmation, and no code, token, cookie
   //     or secret reached the console.
-  assert.equal(mail.length, 2, "only the sign-in code and the deletion code were produced");
+  assert.equal(mail.length, 3, "only the sign-in code, the deletion code and the deletion confirmation were produced");
+  assert.equal(mail[2].subject, "Immigrant OS account deleted");
+  assert.deepEqual(mail[2].to, [owner]);
   assert.deepEqual(mailErrors, [], "the local mailer stub saw no failure");
   assertNoConsoleOutput([signInCode, deletionCode, token, cookie, secret]);
 });
