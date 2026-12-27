@@ -94,7 +94,7 @@ const worker = {
     if (url.pathname === "/api/waitlist-approvals") return handleWaitlistApprovals(request, env);
     const authResponse = await handleAccessAuth(request, env);
     if (authResponse) return authResponse;
-    if (url.pathname === "/api/account-deletion" || url.pathname === "/api/account-deletion/code") return handleAccountDeletion(request, env);
+    if (url.pathname === "/api/account-deletion" || url.pathname === "/api/account-deletion/code") return handleAccountDeletion(request, env, ctx);
     return withAccountWriteGuard(request, async () => {
     if (url.pathname === "/api/agent-tokens") {
       const response = await handleAgentTokens(request, agentsEnabled);

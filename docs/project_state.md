@@ -2,6 +2,8 @@
 
 ## Active assignments
 
+- 2026-12-27 I19 deletion confirmation email — Claude Code sole writer in `/Users/chao/Projects/immigrant-os` (M6-1), branch `feat/deletion-confirmation-email`, base `7f4b27a`; assignment cleared. A completed account deletion now sends one confirmation (subject “Immigrant OS account deleted”) to the session’s own sign-in address after the D1 transaction commits, with UTC completion time, the shared deletion scope, irreversibility and `/support`. The send runs in `waitUntil`, has one attempt, and cannot change the deletion result; failure logs `account_deletion_confirmation_mail_failed` without address or name. No new route, secret or migration. `/privacy` (effective date now December 27, 2026) and `/delete-account` describe the email. `npm ci`, `npm test` 786/786, `npx tsc --noEmit` and `git diff --check` passed. Not deployed (no Cloudflare login on M6-1); the production email check is deferred to the full-surface deletion leg, and Worker log retention is not configured in `wrangler.jsonc`.
+
 - I23 IMPL4 assignment cleared — Codex sole writer for Muse icon, tests and this entry on i23-muse-icon-2026-12-27. Official muse.ai SVG replaces the Meta glyph. npm ci, npm test (779/779) and TypeScript passed. No deployment.
 
 - I23 final2 assignment cleared — Codex sole writer for Connect UI, guide, tests and this entry on i23-chao-final2-2026-12-27. npm ci, npm test (779/779) and TypeScript passed. No deployment.
