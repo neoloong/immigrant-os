@@ -26,11 +26,11 @@ export function agentGuide(origin: string, enabled: boolean) {
   <p class="lead">This lets an AI assistant you already use, such as Claude, read the dates, tasks and USCIS receipts saved in your Immigrant OS account, so you can ask it questions about them. It can see every family profile in your account. It never sees the contents of your uploaded files.</p>
   <p class="notice"><strong>Open beta:</strong> ${enabled ? "Agent connections are enabled on this site." : "Agent connections are not enabled yet. The operator must enable them before you can connect."} Anyone can join from the home page. Dates, tasks and official sources only. This is not legal advice.</p>
   <p>Ready to connect? <a class="standalone-link" href="${connectSignInHref}">Sign in and open Connect in Settings</a>.</p>
-  <h2>Paste this into Codex, Claude Code or Google Antigravity</h2>
-  <p>Use an app that can add its own connectors. Pasting into a regular chat window will not connect.</p><ol>
+  <h2>Copy to your personal agent</h2>
+  <p><small>Use an app that can add its own connectors. Pasting into a regular chat window will not connect.</small></p><ol>
   <li>Sign in to Immigrant OS and open the <strong>Settings</strong> page.</li>
   <li>Under <strong>Connect your own AI assistant</strong>, choose Read only (recommended) or Read + write, then click <strong>Copy setup message</strong>. This creates a fresh token that expires after 90 days and copies a ready-made setup message.</li>
-  <li>Paste the setup message into one of the apps above. It gives your AI the server address and your token, and asks it to set itself up, verify the connection by calling <code>list_profiles</code> and <code>list_cases</code>, and report back what it can see.</li></ol>
+  <li>Paste the setup message into your connector-capable app. It gives your AI the server address and your token, and asks it to set itself up, verify the connection by calling <code>list_profiles</code> and <code>list_cases</code>, and report back what it can see.</li></ol>
   <p>Treat the setup message like a password: it carries a fresh token made for your account alone. Paste it only into your own AI. Never post it in a public place or share it with anyone else.</p>
   <p>Claude on the web or in Desktop chat cannot be connected by pasting this into chat; use the manual connector steps below. You can't connect by pasting this into ChatGPT on the web or the Gemini app. The starter message further down is already included at the end of the setup message.</p>
   <h2>Before you start: which assistants work</h2>
