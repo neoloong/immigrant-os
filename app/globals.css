@@ -826,8 +826,8 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
   .bottom-nav button span{overflow:visible}.bottom-nav button svg{width:24px;height:24px;stroke-width:1.75}.bottom-nav button.active{background:transparent;font-weight:600}.bottom-nav button.active svg{stroke-width:2.25}
   .toast{bottom:calc(var(--tabbar-h) + var(--sab) + 12px);left:max(12px,var(--sal));right:max(12px,var(--sar));max-width:none}
   .switcher-panel{padding:6px max(10px,var(--sar)) calc(12px + var(--sab)) max(10px,var(--sal));max-height:calc(100vh - var(--sat) - 24px);max-height:calc(100dvh - var(--sat) - 24px)}
-  .case-form>[data-form-action]{width:100%;height:44px}
-  .case-form>.primary{height:48px}
+  .case-form>[data-form-action]{width:100%;min-height:44px}
+  .case-form>.primary{min-height:48px}
   .action-sheet{inset:auto 0 0;margin:0;max-width:none;width:100%;left:0;right:0;padding-top:16px}
   .dialog-backdrop{padding:0 max(0px,var(--sar)) 0 max(0px,var(--sal));place-items:end center}
   .profile-dialog{padding-bottom:calc(20px + var(--sab));max-height:calc(100vh - var(--sat) - 12px);max-height:calc(100dvh - var(--sat) - 12px)}
