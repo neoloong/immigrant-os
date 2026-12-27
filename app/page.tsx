@@ -712,26 +712,6 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
   return <div className="page plan-page">
     <section className="page-intro"><div><h1>Action plan<span className="visually-hidden"> for {person.name}</span></h1><p>{subtitle}</p></div><div className="intro-actions"><button className="secondary" onClick={onEdit}><Icon name="edit" /> Edit details</button><button className="secondary" onClick={exportCalendar}><Icon name="download" /> Export calendar</button><button className="icon-action" onClick={() => window.print()} aria-label="Print action plan" title="Print action plan"><Icon name="print" /></button></div></section>
 
-    {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
-      <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>
-      <div className="family-case-rows" id={moreCasesId}>
-        {familyCases.map((item, index) => {
-          const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
-          const collapsed = index >= 2 && !showAllCases ? " family-case-collapsed" : "";
-          return <div className={`case-summary-row${collapsed}`} key={item.id}>
-            <button type="button" className={`family-case-row${collapsed}`} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
-              <span className="fc-title">{item.nickname || item.formType || (item.category ? caseCategoryLabel(item.category) : "USCIS case")}</span>
-              {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
-              <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
-              <span className="fc-status"><span className="fc-receipt">Receipt ···{item.receiptNumber.slice(-4)}</span>{isStale(item) || item.lastCheckedAt ? " · " : ""}{isStale(item) && <span className="tag soon">{statusAge(item)}</span>}{item.lastCheckedAt ? <>{isStale(item) ? " " : ""}{item.statusText}</> : null}</span>
-            </button>
-            <CopyCaseNumber number={item.receiptNumber} />
-          </div>;
-        })}
-      </div>
-      {familyCases.length > 2 && <button type="button" className="text-button family-case-toggle" aria-expanded={showAllCases} aria-controls={moreCasesId} onClick={() => setShowAllCases((value) => !value)}>{showAllCases ? "Show fewer cases" : `Show all ${familyCases.length} cases (${familyCases.length - 2} more)`}</button>}
-    </section> : null}
-
     {hero ? <>
       <section className={`next-action ${timing(hero).tone}`} aria-labelledby="next-action-title"><div className="next-date">{hero.dueDate ? <><span>{month(hero.dueDate)}</span><strong>{day(hero.dueDate)}</strong><small>{year(hero.dueDate)}</small></> : <span className="no-date">No fixed date</span>}</div><div className="next-copy"><p className="next-label">Next up</p><TagRow item={hero} /><h2 id="next-action-title">{hero.title}</h2><p>{hero.description}</p><div className="basis"><span>Based on</span>{hero.basis.map((value) => <b key={value}>{value}</b>)}</div>{sourceLinks(hero)}</div><button className="secondary complete-button" disabled={busy === hero.id} onClick={() => toggle(hero)}><Icon name="check" /> Mark done</button></section>
       {missingCard}
@@ -758,6 +738,26 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     {ongoingReviews.length ? <section className="section-block"><details className="ongoing-details"><summary>Ongoing reviews · {ongoingReviews.length}</summary><div className="action-list">{ongoingReviews.map(row)}</div></details></section> : null}
 
     {groups.done.length ? <section className="section-block"><div className="section-heading"><div><h2>Completed</h2></div><span>{groups.done.length} done</span></div><div className="action-list">{groups.done.map(row)}</div></section> : null}
+
+    {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
+      <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>
+      <div className="family-case-rows" id={moreCasesId}>
+        {familyCases.map((item, index) => {
+          const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
+          const collapsed = index >= 2 && !showAllCases ? " family-case-collapsed" : "";
+          return <div className={`case-summary-row${collapsed}`} key={item.id}>
+            <button type="button" className={`family-case-row${collapsed}`} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
+              <span className="fc-title">{item.nickname || item.formType || (item.category ? caseCategoryLabel(item.category) : "USCIS case")}</span>
+              {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
+              <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
+              <span className="fc-status"><span className="fc-receipt">Receipt ···{item.receiptNumber.slice(-4)}</span>{isStale(item) || item.lastCheckedAt ? " · " : ""}{isStale(item) && <span className="tag soon">{statusAge(item)}</span>}{item.lastCheckedAt ? <>{isStale(item) ? " " : ""}{item.statusText}</> : null}</span>
+            </button>
+            <CopyCaseNumber number={item.receiptNumber} />
+          </div>;
+        })}
+      </div>
+      {familyCases.length > 2 && <button type="button" className="text-button family-case-toggle" aria-expanded={showAllCases} aria-controls={moreCasesId} onClick={() => setShowAllCases((value) => !value)}>{showAllCases ? "Show fewer cases" : `Show all ${familyCases.length} cases (${familyCases.length - 2} more)`}</button>}
+    </section> : null}
 
     <section className="quick-grid"><button className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add your first document"}</strong><p>PDF, JPEG, or PNG · {MAX_UPLOAD_LABEL} max</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("cases")}><span className="quick-icon"><Icon name="case" /></span><div><small>USCIS receipts</small><strong>{cases.length ? `${cases.length} receipt${s(cases.length)} saved` : "Add a receipt number"}</strong><p>One entry for each filing</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button></section>
 
@@ -931,7 +931,6 @@ function StageTabs({ draft, setDraft }: { draft: ImmigrationProfile; setDraft: (
 function DocumentsView({ profileId, profile, person, documents, cases, caseFilter, onFilterConsumed, onChanged, notify }: { profileId?: string; profile: ImmigrationProfile; person: Person; documents: SavedDocument[]; cases: TrackedCase[]; caseFilter: string | null; onFilterConsumed: () => void; onChanged: () => Promise<void>; notify: Notify }) {
   const [query, setQuery] = useState("");
   const [selectedType, setSelectedType] = useState("");
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SavedDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -991,7 +990,7 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
       if (profileId) form.set("profileId", profileId);
       await api("/api/documents", { method: "POST", body: form });
       const name = pending.name;
-      cancel(); setUploadOpen(false);
+      cancel();
       await onChanged();
       notify(`${name} saved to ${person.possessive} documents.`);
     } catch (error) {
@@ -1014,7 +1013,7 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
 
   const picker = <input ref={fileRef} className="visually-hidden" type="file" accept="application/pdf,image/jpeg,image/png" tabIndex={-1} aria-hidden="true" onChange={(event) => pick(event.target.files?.[0])} />;
 
-  return <div className="page"><section className="page-intro with-add"><div><h1>Documents<span className="visually-hidden"> for {person.name}</span></h1><p>Key documents are pinned first. Files are visible only in your account. Only you can download or delete them.</p></div>{!!documents.length && <button type="button" className="secondary" onClick={() => setUploadOpen(!uploadOpen)}>+ Add</button>}</section>
+  return <div className="page"><section className="page-intro with-add"><div><h1>Documents<span className="visually-hidden"> for {person.name}</span></h1><p>Key documents are pinned first. Files are visible only in your account. Only you can download or delete them.</p></div>{!!documents.length && <button type="button" className="secondary" onClick={() => fileRef.current?.click()}>+ Add</button>}</section>
     {picker}
     {documents.length >= 5 && <SearchField value={query} onChange={setQuery} label="Search documents" />}
     {showTypes && <div className="filter-chips" role="group" aria-label="Document type">{["", ...types].map((type) => <button type="button" key={type} aria-pressed={typeFilter === type} onClick={() => setSelectedType(type)}>{type ? documentKindLabel(type) : "All"}</button>)}</div>}
@@ -1029,12 +1028,12 @@ function DocumentsView({ profileId, profile, person, documents, cases, caseFilte
     {pending
       ? <form className="upload-panel pending" onSubmit={(event) => void upload(event)} aria-labelledby="pending-title">
           <FileBadge mimeType={pending.type} filename={pending.name} />
-          <div className="pending-file"><h2 id="pending-title">What is this document?</h2><p><b>{pending.name}</b> · {formatBytes(pending.size)}</p></div>
+          <div className="pending-file"><h2 id="pending-title">What is this document?</h2><p><b>{pending.name}</b> · {formatBytes(pending.size)}</p><p>Pick a PDF, JPEG, or PNG (up to {MAX_UPLOAD_LABEL}), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div>
           <label><span>Document type</span><select ref={typeRef} value={kind} required onChange={(event) => setKind(event.target.value)}><option value="" disabled>Choose a type…</option>{DOCUMENT_KIND_OPTIONS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
           {cases.length ? <label><span>Link to a case (optional)</span><select value={linkCaseId} onChange={(event) => setLinkCaseId(event.target.value)}><option value="">No case</option>{cases.map((entry) => <option key={entry.id} value={entry.id}>{entry.receiptNumber}{entry.formType ? ` · ${entry.formType}` : ""}</option>)}</select></label> : null}
           <div className="pending-actions"><button type="button" className="secondary" disabled={uploading} onClick={cancel}>Cancel</button><button type="button" className="secondary" disabled={uploading} onClick={() => fileRef.current?.click()}>Pick another file</button><button className="primary" disabled={uploading || !kind}><Icon name="upload" /> {uploading ? "Saving…" : "Save document"}</button></div>
         </form>
-      : uploadOpen && documents.length ? <section className="upload-panel"><div className="upload-mark"><Icon name="upload" /></div><div><h2>Add a document</h2><p>Pick a PDF, JPEG, or PNG (up to {MAX_UPLOAD_LABEL}), then say what it is. Dates are not read from files, so also enter them in Edit details.</p></div><button className="primary" onClick={() => fileRef.current?.click()}><Icon name="upload" /> Choose file</button></section> : null}
+      : null}
 
     {!!visibleDocuments.length && <div className="section-heading document-heading"><h2>{searching ? "Documents" : `Other documents (${visibleDocuments.length})`}</h2></div>}
     {visibleDocuments.length ? <div className="document-list">{visibleDocuments.map((document) => {
@@ -1139,7 +1138,7 @@ function CasesView({ profileId, person, cases, documents, navigation, onChanged,
     } finally { setSaving(false); }
   };
 
-  return <div className="page"><section className="page-intro with-add"><div><h1>Cases<span className="visually-hidden"> for {person.name}</span></h1><p>Check each case on the official USCIS site, then record the status you saw.</p></div><button type="button" className="secondary" onClick={() => openForm()}>+ Add</button></section>
+  return <div className="page"><section className="page-intro with-add"><div><h1>Cases<span className="visually-hidden"> for {person.name}</span></h1><p>Check each case on the official USCIS site, then record the status you saw.</p></div><button type="button" className="secondary" disabled={showForm} onClick={() => openForm()}>+ Add</button></section>
     {cases.length >= 4 && <SearchField value={query} onChange={setQuery} label="Search cases" />}
     {query.trim() && <p className="search-count" role="status">{visibleCases.length} of {cases.length} cases</p>}
     {showForm ? <form className="case-form" data-keyboard-actions onSubmit={submit} noValidate>
