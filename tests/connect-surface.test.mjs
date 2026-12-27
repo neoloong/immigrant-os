@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -184,7 +185,12 @@ test("Home shows a permanent Connect your own AI block with the one-paste card",
     ["Muse", "ChatGPT", "Claude", "Gemini"]);
   assert.equal(block.split("Works with these agents").length, 2);
   assert.match(block, /<small class="connect-apps-label">Works with these agents<\/small>\s*<ul class="connect-apps"/);
-  assert.match(apps, /^<li><svg [^>]*><path d="M6\.915 4\.03c[^"]+"[^>]*>.*?<\/svg><strong>Muse<\/strong><\/li>/);
+  const muse = apps.split("</li>")[0];
+  assert.match(muse, /^<li><svg viewBox="0 0 100 100"[^>]*>.*<\/svg><strong>Muse<\/strong>$/s);
+  const [, path, gradient] = muse.match(/<path d="([^"]+)" fill="url\(#([^)]+)\)"/);
+  assert.equal(createHash("sha256").update(path).digest("hex"), "2931eaf95e2b87ce146b337282d675721602743f4eb840850692470dbd68f74c");
+  assert.ok(muse.includes(`<linearGradient id="${gradient}"`));
+  assert.deepEqual([...muse.matchAll(/stop-color="(#[A-F0-9]+)"/g)].map(m => m[1]), ["#0082FB", "#0064E0", "#0040DC"]);
   assert.doesNotMatch(apps, /<(a|button)\b/);
   assert.doesNotMatch(block, /display:\s*none/i);
 
