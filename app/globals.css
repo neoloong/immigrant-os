@@ -939,12 +939,14 @@ button,.key-doc-card,.document-open{transition:transform .14s ease-out,backgroun
 .action-row{transition:background .18s ease-out,border-color .18s ease-out}
 .action-row .action-copy,.action-row .action-date{transition:opacity .18s ease-out}
 @media(hover:hover) and (pointer:fine){.quick-card:hover,.member-row:hover,.key-doc-card:hover{border-color:var(--line-strong);box-shadow:var(--shadow)}.profile-card.clickable:hover{border-color:var(--green-2);box-shadow:var(--shadow)}}
-@media(prefers-reduced-motion:no-preference){:where(button,a.primary,a.secondary,.profile-card.clickable,a.key-doc-card,a.document-open):not(:disabled):active{transform:scale(.98)}:is(.icon-action,.switcher-close,.check-button,.composer-input>button):not(:disabled):active{transform:scale(.95)}.search-field>.icon-action:not(:disabled):active{transform:translateY(-50%) scale(.95)}}
+@media(prefers-reduced-motion:no-preference){
+:where(button,a.primary,a.secondary,.profile-card.clickable,a.key-doc-card,a.document-open):not(:disabled):active{transform:scale(.98)}:is(.icon-action,.switcher-close,.check-button,.composer-input>button):not(:disabled):active{transform:scale(.95)}.search-field>.icon-action:not(:disabled):active{transform:translateY(-50%) scale(.95)}
 .switcher-panel,details[open]>:not(summary),.case-history,.case-nudge,.case-return,.estimate-note,.status-form,.case-form,.upload-panel,.agent-secret,.paste-notes,[role=status]{animation:mp-in .18s ease-out}
 .switcher-backdrop,.action-sheet::backdrop,.dialog-backdrop,.doc-preview{animation:mp-fade .18s ease-out}
 .action-sheet,.profile-dialog,.doc-preview-box,.toast{animation:mp-pop .18s ease-out}
 .workspace>.page{animation:mp-view .2s ease-out}
 @media(max-width:860px){.switcher-panel{animation-name:mp-pop}.workspace>.assistant-page{animation-name:mp-fade}}
+}
 button.case-copy[aria-label=Copied]:not(:disabled){background:var(--green-soft);border-color:var(--green-2);color:var(--green)}
 .skeleton{border-radius:var(--r-sm);background:linear-gradient(90deg,var(--line) 25%,var(--surface-2) 50%,var(--line) 75%);background-size:200% 100%;animation:mp-shimmer 1.2s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.action-sheet::backdrop,.skeleton{animation:none!important}}
