@@ -145,3 +145,27 @@ test("new intents do not capture existing ones", () => {
     assert.doesNotMatch(answer, META, q);
   }
 });
+
+test("OBTAIN_NUMBER narrows to obtain questions without blocking direct lookups", () => {
+  const DOC_NUM = /does not store document numbers|不保存护照号/;
+  const passport = c.ask("I need my passport number");
+  assert.equal(passport.answer, PASSPORT_EN);
+  assert.doesNotMatch(passport.answer, /\d{5,}/);
+  assert.equal(passport.limitations, limitationsText(false));
+
+  const ssn = c.ask("I need my SSN");
+  assert.equal(ssn.answer, NO_NUMBERS_EN);
+  assert.doesNotMatch(ssn.answer, /\d{5,}/);
+  assert.equal(ssn.limitations, limitationsText(false));
+
+  const zhPassport = c.ask("我需要我的护照号");
+  assert.match(zhPassport.answer, /不保存护照号.*护照到期日期：2032年6月30日/);
+  assert.doesNotMatch(zhPassport.answer, /\d{5,}/);
+  assert.equal(zhPassport.limitations, limitationsText(true));
+
+  for (const q of ["how do I get an SSN?", "I need an SSN", "I need to get an SSN", "I need a passport", "我需要申请一个护照", "我需要申请社安号"]) {
+    const { answer } = c.ask(q);
+    assert.match(answer, REFUSAL, q);
+    assert.doesNotMatch(answer, DOC_NUM, q);
+  }
+});
