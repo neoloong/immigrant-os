@@ -655,6 +655,7 @@ dialog.native-modal::backdrop{background:transparent}
 .case-summary-row>.family-case-row,.case-summary-row>.home-case-link{flex:1;min-width:0;border-top:none}
 .family-case-rows>.case-summary-row+.case-summary-row{border-top:1px solid var(--line)}
 button.case-copy{width:auto;min-height:40px;padding:0 12px;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;border:1px solid var(--control-border);border-radius:var(--r-pill);background:#fff;color:var(--green);font-size:var(--fs-sm);font-weight:600;line-height:1;text-align:center;white-space:nowrap;flex:none;transition:background .15s,border-color .15s,box-shadow .15s}
+button.case-copy{min-height:44px}
 button.case-copy svg{flex:none}
 button.case-copy:hover:not(:disabled){border-color:#b9c4bd;background:var(--surface-2)}
 @media print{button.case-copy{display:none!important}}
@@ -782,6 +783,7 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .search-count{font-size:14px;color:var(--muted);margin:0 0 12px}
 .empty-state .primary,.empty-state .secondary{margin-top:16px}
 .action-sheet{position:fixed;inset:0;margin:auto;width:min(460px,calc(100% - 32px));height:max-content;max-height:calc(100vh - var(--sat) - var(--sab) - 32px);max-height:calc(100dvh - var(--sat) - var(--sab) - 32px);padding:20px;z-index:100}
+.action-sheet :is(.danger-text,.destructive),.action-sheet :is(.danger-text,.destructive)+button{margin-top:16px}
 .action-sheet::backdrop{background:rgba(16,28,22,.4)}
 .action-sheet h2{font-size:20px;margin:0 0 12px}.action-sheet p{font-size:14px;overflow-wrap:anywhere}
 .action-sheet button{width:100%;margin-top:8px;white-space:normal;min-height:44px}.action-sheet .destructive{background:var(--red);border-color:var(--red);color:#fff}
@@ -789,7 +791,7 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .home-card>.primary{margin-top:12px}
 .key-doc-grid{display:flex;flex-direction:column}.key-doc-card{width:100%;text-align:left;color:var(--ink);text-decoration:none;align-items:center;padding:12px}
 .key-doc-card .document-icon{width:40px}.key-doc-card p{white-space:normal;overflow:visible}.key-doc-card .document-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.key-doc-card>svg{flex:none}
-.document-list .document-row{grid-template-columns:minmax(0,1fr) 44px 44px;gap:8px}
+.document-list .document-row{grid-template-columns:minmax(0,1fr) 56px 44px;gap:8px}
 .document-open{display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;text-align:left;border:0;background:transparent;text-decoration:none;padding:0;color:var(--ink)}
 .document-open>div{min-width:0;flex:1}.document-open p{overflow-wrap:anywhere}
 .doc-filter-chip{flex-wrap:wrap}.doc-filter-chip span{overflow-wrap:anywhere}
@@ -824,7 +826,9 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
   .bottom-nav button span{overflow:visible}.bottom-nav button svg{width:24px;height:24px;stroke-width:1.75}.bottom-nav button.active{background:transparent;font-weight:600}.bottom-nav button.active svg{stroke-width:2.25}
   .toast{bottom:calc(var(--tabbar-h) + var(--sab) + 12px);left:max(12px,var(--sal));right:max(12px,var(--sar));max-width:none}
   .switcher-panel{padding:6px max(10px,var(--sar)) calc(12px + var(--sab)) max(10px,var(--sal));max-height:calc(100vh - var(--sat) - 24px);max-height:calc(100dvh - var(--sat) - 24px)}
-  .action-sheet{inset:auto 0 0;margin:0;width:100%;padding-top:16px}
+  .case-form>[data-form-action]{width:100%;height:44px}
+  .case-form>.primary{height:48px}
+  .action-sheet{inset:auto 0 0;margin:0;max-width:none;width:100%;left:0;right:0;padding-top:16px}
   .dialog-backdrop{padding:0 max(0px,var(--sar)) 0 max(0px,var(--sal));place-items:end center}
   .profile-dialog{padding-bottom:calc(20px + var(--sab));max-height:calc(100vh - var(--sat) - 12px);max-height:calc(100dvh - var(--sat) - 12px)}
   .onboarding-shell{padding:calc(20px + var(--sat)) max(16px,var(--sar)) calc(24px + var(--sab)) max(16px,var(--sal))}
@@ -919,6 +923,7 @@ summary,.mini-link,.ext-source,.ext-inline-link,.ext-source-list a,.missing-card
 .settings-actions form{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:100%}
 .settings-stack p[role=status],.settings-actions p[role=status]{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;color:var(--ink)}
 .account-deletion{border-color:#efc7c1}
+.account-deletion>p a{display:inline-flex;align-items:center;min-height:44px}
 .account-deletion h2{color:var(--red)}
 .account-deletion h3{font-size:var(--fs-base);font-weight:650;margin:4px 0 0;color:var(--ink)}
 .account-deletion ul{list-style:disc;margin:0;padding-left:20px;display:grid;gap:6px;font-size:var(--fs-sm);line-height:1.55;color:var(--muted);max-width:720px}
