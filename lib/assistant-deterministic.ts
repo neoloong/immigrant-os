@@ -166,7 +166,7 @@ const PASSPORT_NUMBER = new RegExp(`\\bpassport(?:'s)? ?${NUMBER_EN}|\\bnumber (
 const GREEN_CARD_NUMBER = new RegExp(`\\bgreen card(?:'s)? ?${NUMBER_EN}(?!s)|\\bnumber (?:on|of) (?:my |the )?green card\\b|绿卡(?:的)?(?:号|编号|卡号)`);
 const OTHER_NUMBER = /\ba-(?:number|no\b|#)|\b(?:my|the) a (?:number|#)|\ba#|\balien (?:registration )?(?:number|no\b|#)|\bssn\b|\bsocial security (?:number|no\b|#)|(?<![a-z])a[- ]?号|外国人(?:登记|注册)号|(?:社会安全|社安|社保)(?:的)?(?:号|卡号)/;
 // How to obtain a number is a different question from what it is.
-const OBTAIN_NUMBER = /\bhow\b.*\b(?:get|apply|request|obtain|replace)\b|\bi need\b|申请|办理|补办|需要/;
+const OBTAIN_NUMBER = /\bhow\b.*\b(?:get|apply|request|obtain|replace)\b|\bi need (?:an?|to (?:get|apply|obtain))\b|申请|办理|补办|需要(?:申请|办理|补办)/;
 
 function metaIntent(question: string): MetaIntent | undefined {
   const q = question.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ").trim();
