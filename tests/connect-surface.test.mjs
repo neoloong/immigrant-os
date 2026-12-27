@@ -159,11 +159,14 @@ test("Home shows a permanent Connect your own AI block with the one-paste card",
   const block = homeConnectBlock(html);
 
   assert.match(block, /<h2 id="home-connect">Connect your own AI<\/h2>/);
-  assert.match(block, /Use Claude or another AI assistant with your Immigrant OS data\. Copy one prompt to connect\./);
+  assert.match(block, /Ask your own AI about the cases, dates and tasks you saved here\./);
   // The shared card is rendered inline: the copy button, the permission choice
   // and the private-token warning are on the Home page, not behind a link.
-  assert.match(block, /Copy a setup prompt/);
-  assert.match(block, />Copy connect prompt</);
+  assert.match(block, /Paste this into Codex, Claude Code or Google Antigravity/);
+  assert.equal((block.match(/<svg /g) ?? []).length, 3);
+  assert.match(block, /Use an app that can add its own connectors. Pasting into a regular chat window will not connect./);
+  assert.match(block, /Product names and logos belong to their owners. Immigrant OS is not affiliated with them./);
+  assert.match(block, />Copy setup message</);
   assert.match(block, /name="connect-scopes"[^>]*value="read"/);
   assert.match(block, /name="connect-scopes"[^>]*value="write"/);
   assert.match(block, /Read only \(recommended\)/);
@@ -174,7 +177,11 @@ test("Home shows a permanent Connect your own AI block with the one-paste card",
   // Always visible: never collapsed, never hidden, never a menu.
   assert.doesNotMatch(block, /<details/i);
   assert.doesNotMatch(block, /\shidden\b/);
-  assert.doesNotMatch(block, /aria-hidden="true"/);
+  assert.equal((block.match(/<svg [^>]*aria-hidden="true"/g) ?? []).length, 3);
+  assert.doesNotMatch(block.replace(/<svg [^>]*>/g, ""), /aria-hidden="true"/);
+  for (const [app, brand] of [["Codex", "ChatGPT"], ["Claude Code", "Claude"], ["Google Antigravity", "Gemini"]]) {
+    assert.ok(block.includes(`<strong>${app}</strong>${brand}`));
+  }
   assert.doesNotMatch(block, /display:\s*none/i);
 
   // It sits between the quick grid and the legal note, on the Home page.
@@ -188,8 +195,8 @@ test("Settings keeps the whole AgentConnect section: one-click, Advanced and the
 
   // One-click connect (the shared card).
   assert.match(html, /Connect your own AI assistant/);
-  assert.match(html, /Copy a setup prompt/);
-  assert.match(html, />Copy connect prompt</);
+  assert.match(html, /Paste this into Codex, Claude Code or Google Antigravity/);
+  assert.match(html, />Copy setup message</);
   assert.match(html, /name="connect-scopes"[^>]*value="read"/);
   assert.match(html, /treat it like a password/i);
   // Advanced manual token creation and the token list stay in Settings.
@@ -209,10 +216,10 @@ test("Settings keeps the whole AgentConnect section: one-click, Advanced and the
 test("the connect block has one implementation, shared by Home and Settings", () => {
   // The copy-one-paste wording and the minting path live in the shared
   // component only, so the two surfaces cannot drift apart.
-  for (const marker of ["Copy connect prompt", "Create new connect prompt", "Copy again", "treat it like a password", "makeConnectTokenLabel", "buildConnectPrompt", "/api/agent-tokens"]) {
+  for (const marker of ["Copy setup message", "Create new setup message", "Copy again", "treat it like a password", "makeConnectTokenLabel", "buildConnectPrompt", "/api/agent-tokens"]) {
     assert.ok(cardSource.includes(marker), `the shared card must hold ${marker}`);
   }
-  for (const marker of ["Copy connect prompt", "Create new connect prompt", "Copy again", "Copy a setup prompt"]) {
+  for (const marker of ["Copy setup message", "Create new setup message", "Copy again", "Paste this into Codex, Claude Code or Google Antigravity"]) {
     assert.ok(!pageSource.includes(marker), `the Home page must not re-implement ${marker}`);
     assert.ok(!agentSettingsSource.includes(marker), `Settings must not re-implement ${marker}`);
   }
@@ -268,10 +275,10 @@ test("the Home copy button mints a token and copies the finished prompt", async 
   await flush();
   let tree = view.render();
 
-  assert.ok(button(tree, "Copy connect prompt"), "the Home block offers the copy button");
+  assert.ok(button(tree, "Copy setup message"), "the Home block offers the copy button");
   assert.equal(posts.length, 0, "nothing is minted before the user asks");
 
-  await button(tree, "Copy connect prompt").props.onClick();
+  await button(tree, "Copy setup message").props.onClick();
   await flush();
   tree = view.render();
 
@@ -284,6 +291,7 @@ test("the Home copy button mints a token and copies the finished prompt", async 
   // The full prompt is shown in the block, not only on the clipboard.
   const textarea = find(tree, (node) => node.type === "textarea");
   assert.ok(textarea, "the finished prompt is shown in the block");
+  assert.equal(textarea.props["aria-label"], "Your setup message");
   assert.ok(String(textarea.props.value).includes(token), "the shown prompt carries the fresh token");
   assert.ok(String(textarea.props.value).includes("https://app.example.test/mcp"));
 });
@@ -311,10 +319,10 @@ test("the sign-in page offers the connect prompt template and a next=connect sho
   const html = await response.text();
   assert.doesNotMatch(html, /<script/i);
   assert.match(html, /<h2 id="login-connect-title">Connect your own AI<\/h2>/);
-  assert.match(html, /Use Claude or another AI assistant with your Immigrant OS data\. Copy one prompt to connect\./);
+  assert.match(html, /Ask your own AI about the cases, dates and tasks you saved here\./);
   // The prompt template is shown in a read-only textarea with an obvious
   // placeholder instead of a real token.
-  const template = html.match(/<textarea class="connect-template" readonly aria-label="Connect prompt template">([\s\S]*?)<\/textarea>/);
+  const template = html.match(/<textarea class="connect-template" readonly aria-label="Sample setup message">([\s\S]*?)<\/textarea>/);
   assert.ok(template, "the sign-in page shows the prompt template");
   assert.match(template[1], /Bearer YOUR PERSONAL TOKEN/);
   assert.match(template[1], /https:\/\/app\.example\.test\/mcp/);
@@ -345,7 +353,7 @@ test("the sign-in page connect section is the same prompt the app builds", async
 
   const section = connectLoginSection("https://app.example.test");
   assert.match(section, /class="connect-login"/);
-  const template = section.match(/<textarea class="connect-template" readonly aria-label="Connect prompt template">([\s\S]*?)<\/textarea>/);
+  const template = section.match(/<textarea class="connect-template" readonly aria-label="Sample setup message">([\s\S]*?)<\/textarea>/);
   assert.ok(template);
   assert.match(template[1], /Bearer YOUR PERSONAL TOKEN/);
   assert.match(template[1], /https:\/\/app\.example\.test\/mcp/);

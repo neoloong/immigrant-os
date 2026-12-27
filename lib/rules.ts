@@ -332,7 +332,7 @@ export function buildPlan(profile: ImmigrationProfile, completedKeys: string[] =
       add({
         id: "green-card-holder-note",
         title: "The Visa Bulletin review is not shown for this profile",
-        description: `This profile already records a ${STAGE_LABELS.LPR}, so the applicant-only Visa Bulletin and priority-date prompt is not shown. If that is wrong, check the stage and the dates you saved: pick the ${STAGE_LABELS.GREEN_CARD} stage and your Current step if you are still applying, or pick the ${STAGE_LABELS.LPR} stage and enter the card dates there (${GREEN_CARD_SINCE_LABEL}, ${GREEN_CARD_EXPIRES_LABEL}).`,
+        description: `This profile already records a ${STAGE_LABELS.LPR}, so the applicant-only Visa Bulletin and priority-date task is not shown. If that is wrong, check the stage and the dates you saved: pick the ${STAGE_LABELS.GREEN_CARD} stage and your Current step if you are still applying, or pick the ${STAGE_LABELS.LPR} stage and enter the card dates there (${GREEN_CARD_SINCE_LABEL}, ${GREEN_CARD_EXPIRES_LABEL}).`,
         dueDate: null,
         severity: "info",
         confidence: "needs-review",

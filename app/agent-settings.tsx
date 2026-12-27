@@ -92,7 +92,7 @@ export default function AgentConnect() {
   }
   return <section className="section-block agent-settings" aria-labelledby="connect-agent-title">
     <div className="section-heading"><div><p className="eyebrow">Your own AI assistant</p><h2 id="connect-agent-title">Connect your own AI assistant</h2></div></div>
-    <p>Connect an AI assistant you already use (for example Claude) so you can ask it about your saved cases, dates and checklist. Agents that can edit their own configuration can use the setup prompt below. A connected assistant can see every profile in this account. Tokens expire after 90 days; revoke access here whenever you need to.</p>
+    <p>If your AI app can add connectors for itself, copy the setup message below into it. A connected assistant can see every profile in this account. Tokens expire after 90 days; revoke access here whenever you need to.</p>
     {message && <p role="status" className="agent-notice">{message}</p>}
 
     <ConnectPromptCard
@@ -125,10 +125,10 @@ export default function AgentConnect() {
       <h3>Your tokens</h3>
       <button type="button" className="secondary" disabled={refreshing || busy || connectBusy} onClick={() => void refreshTokens()}>{refreshing ? "Refreshing…" : "Refresh list"}</button>
     </div>
-    {ready && !tokens.length && <p>No assistants connected yet. Copy a connect prompt above to connect your first one.</p>}
+    {ready && !tokens.length && <p>No assistants connected yet. Copy a setup message above to connect your first one.</p>}
     <div className="agent-token-list">{tokens.map((token) => <article key={token.id}>
       <div><h4>{token.label}</h4><p>{token.scopes === "write" ? "Read + write" : "Read only"} · {token.revokedAt ? "Revoked" : new Date(token.expiresAt).getTime() <= now ? "Expired" : "Active"}</p>
-      <p>Last used: {token.lastUsedAt ? formatTokenDateTime(token.lastUsedAt) : "Never"}<br />Created: {formatTokenDateTime(token.createdAt)}<br />Expires: {formatTokenDate(token.expiresAt)}</p>{!token.revokedAt && new Date(token.expiresAt).getTime() <= now && <p>Expired. Copy a fresh connect prompt above to replace it.</p>}</div>
+      <p>Last used: {token.lastUsedAt ? formatTokenDateTime(token.lastUsedAt) : "Never"}<br />Created: {formatTokenDateTime(token.createdAt)}<br />Expires: {formatTokenDate(token.expiresAt)}</p>{!token.revokedAt && new Date(token.expiresAt).getTime() <= now && <p>Expired. Create a new setup message above to replace it.</p>}</div>
       {!token.revokedAt && <button type="button" className="secondary" disabled={busy} onClick={() => void revoke(token.id)}>Revoke<span className="visually-hidden"> {token.label}</span></button>}
     </article>)}</div>
   </section>;
