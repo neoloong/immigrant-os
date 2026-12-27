@@ -310,7 +310,7 @@ export function connectLoginSection(origin = DEFAULT_SITE_ORIGIN): string {
   const template = connectPromptTemplate(origin);
   return `<section class="connect-login" aria-labelledby="login-connect-title">
 <h2 id="login-connect-title">Connect your own AI</h2>
-<p>Ask your own AI about the cases, dates and tasks you saved here. If your app can add its own connectors, paste your setup message into Codex, Claude Code or Google Antigravity. Pasting into a regular chat window will not connect.</p>
+<p>Ask your own AI about the cases, dates and tasks you saved here. If your app can add its own connectors, paste your setup message into your agent. Pasting into a regular chat window will not connect.</p>
 <p>The setup message below is a sample. Sign in first: Immigrant OS fills in your personal token for you, so you never have to edit the token yourself. ${CONNECT_TEMPLATE_TOKEN} is a placeholder, not a real token, and the expiry date shown is a sample.</p>
 <textarea class="connect-template" readonly aria-label="Sample setup message">${escapeHtml(template)}</textarea>
 <p class="connect-login-cta"><a class="primary" href="${loginHref({ next: "connect" })}">Sign in and open Connect</a></p>

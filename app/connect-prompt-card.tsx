@@ -100,13 +100,13 @@ export function ConnectPromptCard({
       setMessage(
         reused
           ? "Setup message copied again, with the same token. To connect another AI, select Create new setup message."
-          : "Setup message copied. Now paste it into Codex, Claude Code or Google Antigravity. Your AI will try to set itself up, then tell you whether it connected.",
+          : "Setup message copied. Now paste it into your agent. Your AI will try to set itself up, then tell you whether it connected.",
       );
     } catch {
       setMessage(
         reused
           ? "Copying did not work. Select the setup message below and copy it yourself."
-          : "Your setup message is ready below. Select all of it, copy it, then paste it into Codex, Claude Code or Google Antigravity.",
+          : "Your setup message is ready below. Select all of it, copy it, then paste it into your agent.",
       );
     }
   }
