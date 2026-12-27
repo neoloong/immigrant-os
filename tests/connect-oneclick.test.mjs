@@ -66,7 +66,7 @@ test("one-click connect: minted token self-checks over MCP, guide teaches the on
       assert.doesNotMatch(html, /\bprompts?\b/i);
       assert.ok(html.includes("You can't connect by pasting this into ChatGPT on the web or the Gemini app."));
       assert.ok(html.includes("Copy setup message"), "guide names the one-click button");
-      assert.ok(html.includes("Copy to your personal agent"), "guide has the one-paste section");
+      assert.ok(html.includes("Copy this to your agent"), "guide has the one-paste section");
       assert.ok(html.includes("Manual setup"), "manual path remains documented");
       assert.ok(html.includes("Use my Immigrant OS connector to help maintain my saved immigration records."), "starter prompt still embedded");
     });

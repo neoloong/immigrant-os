@@ -714,7 +714,8 @@ button.case-copy:hover:not(:disabled){border-color:#b9c4bd;background:var(--surf
 .connect-oneclick-inline{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:12px 0 0}
 .connect-oneclick h3{margin:0 0 4px;font-size:22px;font-weight:680}
 .connect-oneclick h3+p{font-size:14px}
-.connect-apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;margin:16px 0;padding:0;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r)}
+.connect-apps-label{display:block;margin-top:16px;font-size:14px;color:var(--muted)}
+.connect-apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;margin:6px 0 16px;padding:0;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r)}
 .connect-apps li{display:flex;align-items:center;justify-content:center;gap:8px;padding:16px 6px;color:var(--ink)}
 .connect-apps li+li{border-left:1px solid var(--line)}
 .connect-apps svg{width:28px;height:28px;flex:none;fill:currentColor}
