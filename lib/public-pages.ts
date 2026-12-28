@@ -5,7 +5,8 @@ import { buildConnectPrompt } from "./connect-prompt";
 // Standalone public pages (landing at `/` for visitors without a valid
 // session, and `/privacy`). They contain no user data and load only the
 // same-origin brand image (`/favicon.svg`), with no app bundles, third-party
-// assets or scripts (`default-src 'none'; img-src 'self'`), so they can be
+// assets or executable scripts (`default-src 'none'; img-src 'self'`; the
+// landing page's JSON-LD is an inert data block), so they can be
 // exposed through an Access bypass without exposing anything else.
 
 // The owner confirms or replaces this address before launch.
@@ -141,10 +142,31 @@ input,select,textarea{font-size:16px}button,a.signin,.brand,.actions>a,.login-li
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation-duration:.01ms!important;transition:none!important}}
 `;
 
-export function publicPage(title: string, body: string, description = "A personal tracker for your and your family's US immigration dates, receipts and documents.", language: "en" | "zh-CN" = "en", signInHref = SIGN_IN_HREF): string {
+const DEFAULT_DESCRIPTION = "A personal tracker for your and your family's US immigration dates, receipts and documents.";
+const LANDING_TITLE = "Immigrant OS · Personal tracker for immigration dates and documents";
+const OG_IMAGE_URL = "https://immigrantos.com/og-image.png";
+
+// Machine-readable facts about the live web app only. Keep ratings, user
+// counts, downloads and price tiers out: none of them exist to be stated.
+const LANDING_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Immigrant OS",
+  url: "https://immigrantos.com",
+  description: DEFAULT_DESCRIPTION,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Web",
+  image: OG_IMAGE_URL,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+};
+
+// Head metadata for the landing page only; other public pages do not get it.
+const LANDING_HEAD = `<meta property="og:title" content="${LANDING_TITLE}"><meta property="og:description" content="${DEFAULT_DESCRIPTION}"><meta property="og:image" content="${OG_IMAGE_URL}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${OG_IMAGE_URL}"><script type="application/ld+json">${JSON.stringify(LANDING_JSON_LD).replace(/</g, "\\u003c")}</script>`;
+
+export function publicPage(title: string, body: string, description = DEFAULT_DESCRIPTION, language: "en" | "zh-CN" = "en", signInHref = SIGN_IN_HREF, head = ""): string {
   const zh = language === "zh-CN";
   const mainBody = body.includes('id="main-content"') ? body : body.replace(/<main\b([^>]*)>/i, '<main$1 id="main-content" tabindex="-1">');
-  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}"><style>${STYLE}</style></head><body>
+  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="same-origin"><meta name="theme-color" content="#ffffff"><title>${title}</title><meta name="description" content="${description}">${head}<style>${STYLE}</style></head><body>
 <a class="skip-link" href="#main-content">${zh ? "跳到主要内容" : "Skip to main content"}</a>
 <header><div class="wrap"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt=""></span>Immigrant OS</a><a class="signin" href="${signInHref}">${zh ? "登录" : "Sign in"}</a></div></header>
 ${mainBody}
@@ -195,7 +217,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <button class="btn-submit" type="submit">Join open beta</button>
 </form>
 <p class="access-links">Already have access? <a href="${SIGN_IN_HREF}">Sign in</a> · <a href="/privacy">Read the privacy note</a> · If you cannot sign in, <a href="/support">contact support</a>.</p>`;
-  return publicPage("Immigrant OS · Personal tracker for immigration dates and documents", `<main class="wrap">
+  return publicPage(LANDING_TITLE, `<main class="wrap">
 <section class="hero">
 <p class="eyebrow">Open beta</p>
 <h1>Your family's immigration dates, receipts and documents, in one place.</h1>
@@ -229,7 +251,7 @@ export function landingPage(options: LandingPageOptions = {}): string {
 <h2 id="access">Join open beta</h2>
 ${accessBodyHtml}
 </section>
-</main>`);
+</main>`, undefined, undefined, undefined, LANDING_HEAD);
 }
 
 export function privacyPage(): string {

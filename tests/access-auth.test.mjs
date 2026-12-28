@@ -175,7 +175,7 @@ test("Access creates owner-scoped sessions, checks every request, and revokes on
         assert.equal(response.headers.get("set-cookie"), null);
         const html = await response.text();
         assert.match(html, /Join open beta/);
-        assert.doesNotMatch(html, /a@example\.test|_vinext|<script/i);
+        assert.doesNotMatch(html.replace(/<script type="application\/ld\+json">[^<]*<\/script>/, ""), /a@example\.test|_vinext|<script/i);
       }
     });
     await t.test("a different Access owner cannot use the old cookie", async () => {

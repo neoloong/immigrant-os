@@ -189,7 +189,7 @@ test("public waitlist intake: storage, dedupe, abuse controls, and login eligibi
     assert.match(html, /id="waitlist-email"[^>]*value="bad&quot;&lt;x&gt;@"/);
     assert.match(html, /id="waitlist-name"[^>]*value="Ana &amp; &quot;Bo&quot; &lt;b&gt;"/);
     assert.match(html, /id="waitlist-note"[^>]*value="F-1 &lt;script&gt;alert\(1\)&lt;\/script&gt;"/);
-    assert.doesNotMatch(html, /<script|<b>/);
+    assert.doesNotMatch(html.replace(/<script type="application\/ld\+json">[^<]*<\/script>/, ""), /<script|<b>/);
     assert.doesNotMatch(html, /access is open for the email address/);
     assert.doesNotMatch(html, /name="website"[^>]*value=/, "the honeypot is never refilled");
     assert.equal(await waitlistCount('bad"<x>@'), 0);
