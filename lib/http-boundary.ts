@@ -13,7 +13,7 @@ const CANONICAL_HOST = "immigrantos.com";
 // their TLS state cannot be proven from this repository.
 const CANONICAL_HSTS = "max-age=15768000";
 const DEFAULT_HSTS = "max-age=86400";
-const EXACT_ROUTES = new Set(["/", "/agents", "/llms.txt", "/privacy", "/support", "/delete-account", "/waitlist", "/mcp", "/api", "/auth", "/manifest.webmanifest", "/icon", "/window.svg", "/globe.svg", "/file.svg", "/signin-with-chatgpt", "/signout-with-chatgpt"]);
+const EXACT_ROUTES = new Set(["/", "/agents", "/llms.txt", "/privacy", "/support", "/delete-account", "/waitlist", "/mcp", "/api", "/auth", "/manifest.webmanifest", "/icon", "/window.svg", "/globe.svg", "/file.svg", "/og-image.png", "/signin-with-chatgpt", "/signout-with-chatgpt"]);
 const ROUTE_PREFIXES = ["/api/", "/auth/", "/_vinext/", "/_next/", "/assets/", "/cdn-cgi/"];
 const endpointError = "Incorrect MCP endpoint. Use https://immigrantos.com/mcp exactly (no trailing slash, not /sse).";
 

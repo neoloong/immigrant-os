@@ -73,7 +73,12 @@ test("public landing, privacy and agent guide; app and data stay behind the sess
       assert.doesNotMatch(html, /invite-only|invitation/i);
       const badge = '<span class="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt=""></span>';
       assert.ok(html.includes(badge + "Immigrant OS"));
-      assert.doesNotMatch(html.replace(badge, ""), /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
+      // Also set aside the two head additions tests/landing-metadata.test.mjs
+      // locks exactly: the inert JSON-LD block and the og-image meta URLs.
+      const rest = html.replace(badge, "")
+        .replace(/<script type="application\/ld\+json">[^<]*<\/script>/, "")
+        .replace(/<meta (?:property="og:image"|name="twitter:image") content="https:\/\/immigrantos\.com\/og-image\.png">/g, "");
+      assert.doesNotMatch(rest, /SecretNickname|owner@example\.test|2027-03-31|<script|_vinext|<img|https?:\/\//i);
     }
     assert.equal(errors.mock.callCount(), logged, "anonymous landing views are not logged as Access rejections");
     const head = await call("/", {}, "HEAD");
