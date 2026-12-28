@@ -47,6 +47,6 @@ Fresh independent registration/sign-in requests remain separate account-creation
 
 ## Boundaries and release checks
 
-Browser drafts/localStorage, downloads, calendar imports and connected-AI copies require separate cleanup. No backup retention or erasure timetable is asserted. Privacy retains its December 12, 2026 effective date.
+Browser drafts/localStorage, downloads, calendar imports and connected-AI copies require separate cleanup. No backup retention or erasure timetable is asserted. The privacy policy took effect on December 27, 2026.
 
 Migration `0011_account_deletion.sql` and matching schema/lazy initialization create two tables, including `claimed_at` and required upload `created_at`. This edit assumes 0011 has not been applied anywhere, as specified for the fix round. Existing disposable local databases made from the earlier 0011 must be recreated; an unexpected applied database needs a separately reviewed additive migration, not a claim that `CREATE TABLE IF NOT EXISTS` upgrades columns. No remote migrations ran. Deploy schema and Worker together only after operator authorization. Validate actual mail delivery, two synthetic accounts, physical-device Settings, interrupted-operation recovery and existing auth mode before release. Credentials and real records are unnecessary for the local suite.

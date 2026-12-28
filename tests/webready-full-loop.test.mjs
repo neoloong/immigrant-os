@@ -35,7 +35,8 @@ assertMailerStubCaptured();
 
 const secret = "synthetic-full-loop-session-secret-value-only".repeat(2);
 const origin = "https://immigrantos.com";
-const ctx = { waitUntil() {}, passThroughOnException() {} };
+const background = [];
+const ctx = { waitUntil(promise) { background.push(promise); }, passThroughOnException() {} };
 const owner = "synthetic-loop@example.test";
 const receipt = "IOE0000000001";
 
@@ -191,6 +192,7 @@ test("full loop: registration, code sign-in, profile, case, pasted status, MCP t
   assert.equal(deletionResponse.status, 200, await deletionResponse.clone().text());
   assert.equal((await deletionResponse.json()).ok, true);
 
+  await Promise.all(background.splice(0));
   // 11. The session, the token and the data are gone.
   assert.equal((await f.call("/api/profile", { cookie })).status, 401, "the dead session no longer opens the workspace");
   const afterDeletion = await f.rpc(token, "tools/call", { name: "list_cases", arguments: {} });

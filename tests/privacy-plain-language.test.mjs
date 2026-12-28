@@ -28,7 +28,7 @@ test("privacy effective date reflects the December 27 deletion confirmation emai
   assert.doesNotMatch(html, /Effective December (14|16|17|21), 2026/);
   const intro = html.slice(0, html.indexOf("<h2>What is stored</h2>"));
   includesAll(intro, [
-    "What changed:</strong> We now send one confirmation email after an account is deleted. It goes only to the sign-in address of that account.",
+    "What changed:</strong> We now try to send one confirmation email after an account is deleted. It goes only to the sign-in address of that account.",
     "<strong>December 21, 2026 update:</strong> This note now lists the daily Assistant usage counts we already store when AI answers are enabled, with no change to how we handle your data.",
     "<strong>December 17, 2026 update:</strong>",
     "account-change marker saved by the website and app, even when reminders are off or unavailable",

@@ -20,6 +20,7 @@ const prefix = (owner) => createHash("sha256").update(owner).digest("hex") + "/"
 const accountTables = ["profiles", "documents", "tracked_cases", "case_status_events", "sessions", "completed_actions", "agent_tokens", "assistant_usage", "account_deletion_codes", "document_uploads"];
 
 async function fixture(t) {
+  t.after(settle);
   const DB = sqliteD1(); t.after(() => DB.close());
   for (const file of (await readdir(new URL("../drizzle", import.meta.url))).filter((f) => f.endsWith(".sql")).sort()) DB.exec(await readFile(new URL(`../drizzle/${file}`, import.meta.url), "utf8"));
   const objects = new Map(); const sent = []; let failure = "";
@@ -376,7 +377,7 @@ test("upload: a put finishing after stale-marker deletion cannot recreate accoun
 });
 
 test("deletion email: one confirmation to the account address, after commit, with completion time and scope", async (t) => {
-  const f = await fixture(t); await settle();
+  const f = await fixture(t);
   await f.DB.prepare("UPDATE profiles SET display_name=? WHERE owner=?").bind("Synthetic <b>&\r\nName", f.a.owner).run();
   const code = await f.code(); let rowsAtSend;
   const record = deliver;
@@ -390,7 +391,7 @@ test("deletion email: one confirmation to the account address, after commit, wit
   const completed = Date.parse(`${time[1]}T${time[2]}:00Z`); assert.ok(completed >= started && completed <= Date.now());
   for (const body of [mail.text, mail.html]) {
     assert.ok(body.includes(time[0]));
-    for (const phrase of [/account has been deleted/, /profiles, cases, documents and agent tokens/, /All family profiles/, /Cases, receipt numbers/, /Uploaded files/, /AI connection tokens/, /cannot be undone/, /did not delete this account/, /https:\/\/immigrantos\.com\/support/, /No legal advice/]) assert.match(body, phrase);
+    for (const phrase of [/account has been deleted/, /profiles, cases, documents and AI connection tokens/, /All family profiles/, /Cases, receipt numbers/, /Uploaded files/, /AI connection tokens and account-specific assistant usage records/, /Sign-in sessions, verification codes and the signup record for your sign-in email/, /cannot be undone/, /did not delete this account/, /https:\/\/immigrantos\.com\/support/, /No legal advice/]) assert.match(body, phrase);
     assert.doesNotMatch(body, /eligib|you (?:should|must) file|uscis/i);
   }
   assert.match(mail.text, /^Hello Synthetic <b>& Name,\n/);
@@ -400,13 +401,15 @@ test("deletion email: one confirmation to the account address, after commit, wit
 });
 
 test("deletion email: an unnamed account gets a plain greeting", async (t) => {
-  const f = await fixture(t); await settle();
+  const f = await fixture(t);
   assert.equal((await deletion(f, await f.code())).status, 200); await settle();
   assert.match(confirmations(f.sent)[0].text, /^Hello,\n/);
 });
 
 for (const failure of ["rejected", "network"]) test(`deletion email: ${failure} send leaves deletion complete and a log entry without personal data`, async (t) => {
-  const f = await fixture(t); await settle(); const code = await f.code();
+  const f = await fixture(t); const code = await f.code();
+  const displayName = "Synthetic Private Name";
+  await f.DB.prepare("UPDATE profiles SET display_name=? WHERE owner=?").bind(displayName, f.a.owner).run();
   const logs = []; t.mock.method(console, "error", (...args) => logs.push(args.join(" ")));
   let attempts = 0;
   deliver = async () => { attempts++; if (failure === "network") throw new TypeError(`synthetic failure for ${f.a.owner}`); return new Response(null, { status: 500 }); };
@@ -419,17 +422,24 @@ for (const failure of ["rejected", "network"]) test(`deletion email: ${failure} 
   assert.match(logs[0], /^account_deletion_confirmation_mail_failed completed_at=\d{4}-\d\d-\d\dT[\d:.]+Z reason=/);
   assert.ok(logs[0].endsWith(failure === "network" ? "reason=TypeError" : "reason=status_500"));
   assert.ok(!logs[0].includes(f.a.owner));
+  assert.ok(!logs[0].includes(displayName));
 });
 
 test("deletion email: a slow send does not delay the deletion response", async (t) => {
-  const f = await fixture(t); await settle(); const code = await f.code();
+  const f = await fixture(t); const code = await f.code();
   let release; deliver = () => new Promise((resolve) => { release = () => resolve(Response.json({})); });
-  assert.equal((await deletion(f, code)).status, 200);
-  assert.equal(typeof release, "function", "the send is still pending after the response"); release(); await settle();
+  try {
+    assert.equal((await deletion(f, code)).status, 200);
+    assert.equal(typeof release, "function", "the send is still pending after the response");
+    assert.equal(background.length, 1);
+  } finally {
+    release?.();
+  }
+  await settle();
 });
 
 test("deletion email: nothing is sent without a completed deletion, and no request can choose the recipient", async (t) => {
-  const f = await fixture(t); await settle(); const code = await f.code();
+  const f = await fixture(t); const code = await f.code();
   const attacker = "attacker@example.test"; const statuses = [];
   const attempt = async (path, options) => { statuses.push((await f.call(path, options)).status); };
   const valid = { code, confirmation: "DELETE" };
@@ -461,6 +471,7 @@ test("deletion email: /privacy and /delete-account promise exactly what is sent"
   const f = await fixture(t);
   for (const path of ["/privacy", "/delete-account"]) {
     const html = await (await f.call(path, { who: null, method: "GET" })).text();
+    if (path === "/privacy") assert.ok(html.includes("The email greets you by your profile nickname if you saved one."));
     assert.match(html, /we try to send one confirmation email to your sign-in address, with the time it finished and what was removed\. If that email cannot be delivered, your account is still deleted\./, path);
   }
 });

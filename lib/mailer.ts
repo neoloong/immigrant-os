@@ -71,7 +71,7 @@ function deletionConfirmationContent({ displayName, completedAt }: DeletionConfi
   const greeting = name ? `Hello ${name},` : "Hello,";
   const completed = `${completedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
   const done = `Your Immigrant OS account has been deleted. Deletion was completed on ${completed}.`;
-  const scope = "Your profiles, cases, documents and agent tokens were removed from active storage. This covers:";
+  const scope = "Your profiles, cases, documents and AI connection tokens were removed from active storage. This covers:";
   const permanent = "This cannot be undone. We cannot restore the account or its records.";
   const help = "If you did not delete this account, get help here:";
   const footer = "Immigrant OS · Open beta · Not a law firm · No legal advice";

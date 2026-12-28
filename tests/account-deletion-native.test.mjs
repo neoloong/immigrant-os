@@ -5,6 +5,7 @@ import { Miniflare } from "miniflare";
 import worker from "../dist/server/index.js";
 
 test("account deletion commits atomically with actual local Miniflare D1 and R2 bindings", async (t) => {
+  const background = [];
   const mf = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('synthetic only'); } }", d1Databases: ["DB"], r2Buckets: ["BUCKET"] });
   try {
     const DB = await mf.getD1Database("DB"), BUCKET = await mf.getR2Bucket("BUCKET");
@@ -15,7 +16,7 @@ test("account deletion commits atomically with actual local Miniflare D1 and R2 
     const call = (path, method = "GET", input) => worker.fetch(new Request(`https://local.example.test${path}`, {
       method, headers: { cookie: `immigrant_session=${signed}`, origin: "https://local.example.test", ...(input instanceof FormData ? {} : { "content-type": "application/json" }) },
       body: input === undefined ? undefined : input instanceof FormData ? input : JSON.stringify(input),
-    }), env, { waitUntil() {}, passThroughOnException() {} });
+    }), env, { waitUntil(promise) { background.push(promise); }, passThroughOnException() {} });
     // A signed but absent session initializes only the local schema, then fails.
     assert.equal((await call("/api/profile")).status, 401);
     await DB.prepare("INSERT INTO sessions(id,owner,expires_at) VALUES(?,?,'2099-01-01')").bind(session, owner).run();
@@ -50,6 +51,8 @@ test("account deletion commits atomically with actual local Miniflare D1 and R2 
       assert.equal((await DB.prepare("SELECT display_name FROM profiles WHERE owner=?").bind(owner).first()).display_name, "Recovered synthetic");
       // Leave the stale busy claim for the deletion below to reclaim.
     });
+    const logs = [];
+    t.mock.method(console, "error", (...args) => logs.push(args.join(" ")));
     const response = await call("/api/account-deletion", "POST", { code, confirmation: "DELETE" });
     assert.equal(response.status, 200, await response.clone().text()); assert.equal((await response.json()).ok, true);
     for (const table of ["profiles", "documents", "tracked_cases", "case_status_events", "sessions", "completed_actions", "agent_tokens", "assistant_usage", "account_deletion_codes", "document_uploads", "login_codes", "waitlist"]) {
@@ -60,5 +63,12 @@ test("account deletion commits atomically with actual local Miniflare D1 and R2 
     assert.equal(await (await BUCKET.get(otherKey)).text(), "synthetic other");
     assert.equal((await DB.prepare("SELECT count(*) AS n FROM profiles WHERE owner=?").bind(other).first()).n, 1);
     assert.equal((await call("/api/profile")).status, 401);
-  } finally { await mf.dispose(); }
+    await Promise.all(background);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /^account_deletion_confirmation_mail_failed completed_at=\d{4}-\d\d-\d\dT[\d:.]+Z reason=Error$/);
+    assert.ok(!logs[0].includes(owner) && !logs[0].includes("Recovered synthetic"));
+  } finally {
+    await Promise.allSettled(background);
+    await mf.dispose();
+  }
 });

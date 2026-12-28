@@ -258,7 +258,7 @@ export function privacyPage(): string {
   return publicPage("Privacy · Immigrant OS", `<main class="wrap prose">
 <h1>Privacy note</h1>
 <p>Effective December 27, 2026. Immigrant OS is operated by its independent developer, reachable at <a href="mailto:${ACCESS_REQUEST_EMAIL}">${ACCESS_REQUEST_EMAIL}</a>. Changes will be posted on this page with an updated effective date; material changes will be summarized here.</p>
-<p><strong>What changed:</strong> We now send one confirmation email after an account is deleted. It goes only to the sign-in address of that account.</p>
+<p><strong>What changed:</strong> We now try to send one confirmation email after an account is deleted. It goes only to the sign-in address of that account.</p>
 <p><strong>December 21, 2026 update:</strong> This note now lists the daily Assistant usage counts we already store when AI answers are enabled, with no change to how we handle your data.</p>
 <p><strong>December 17, 2026 update:</strong> We explain the account-change marker saved by the website and app, even when reminders are off or unavailable. Deletion now tries to clear that marker in the browser or app where you delete it. If storage blocks this, clear site or app data. Markers on other devices remain until their site or app data is cleared.</p>
 <p>This is a short, factual description of how Immigrant OS handles your information.</p>
