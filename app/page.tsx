@@ -267,7 +267,9 @@ export default function Home() {
       const data = await loadWorkspace(nextProfileId, lastWorkspace.current);
       if (data.profile?.id !== nextProfileId) throw new Error("A different profile was returned.");
       applyWorkspace(data);
-      setAnnouncement(`Now viewing ${chosenLabel}.`);
+      const loadedIndex = data.profiles.findIndex((item) => item.id === nextProfileId);
+      const loadedLabel = data.profile.displayName.trim() || (loadedIndex >= 0 ? profileLabel(data.profiles[loadedIndex], loadedIndex) : chosenLabel);
+      setAnnouncement(`Now viewing ${loadedLabel}.`);
       return true;
     } catch (error) {
       if (isAuthFailure(error)) {
@@ -1090,6 +1092,8 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
   const showForm = formOpen;
   const [query, setQuery] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [memberError, setMemberError] = useState("");
+  const memberRef = useRef<HTMLInputElement>(null);
   const receiptRef = useRef<HTMLInputElement>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const visibleCases = cases.filter((item) => matchesCase(item, query, caseCategoryLabel(item.category)));
@@ -1097,7 +1101,7 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
     setOwnerId(item ? item.profileId || receiptOwner(item.receiptNumber) || profileId : profileId);
     setMemberName(""); setRelationship("other");
     setReceiptNumber(item?.receiptNumber ?? ""); setFormType(item?.formType ?? ""); setNickname(item?.nickname ?? ""); setCategory(item?.category ?? ""); setFiledDate(item?.filedDate ?? "");
-    setSaveError(""); setFormOpen(true);
+    setMemberError(""); setSaveError(""); setFormOpen(true);
     requestAnimationFrame(() => ownerRef.current?.focus());
   };
   useEffect(() => {
@@ -1108,9 +1112,16 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
     return () => cancelAnimationFrame(frame);
   }, [navigation]);
 
+  const revealField = (target: HTMLElement | null) => {
+    requestAnimationFrame(() => {
+      target?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); target?.focus({ preventScroll: true });
+      target?.dispatchEvent(new Event("formfocusreveal", { bubbles: true }));
+    });
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setSaveError("");
+    setMemberError(""); setSaveError("");
     if (!/^[A-Z]{3}\d{10}$/.test(receiptNumber)) {
       setSaveError("Receipt numbers are 3 letters and 10 digits, like IOE1234567890.");
       requestAnimationFrame(() => {
@@ -1120,7 +1131,8 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
       return;
     }
     if (ownerId === "new" && !memberName.trim()) {
-      setSaveError("Enter the family member’s name.");
+      setMemberError("Enter the family member’s name.");
+      revealField(memberRef.current);
       return;
     }
     setSaving(true);
@@ -1150,10 +1162,7 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
       if (ownerId === "new" && !added) return;
       if (detailsRef.current) detailsRef.current.open = true;
       const target = /filed|date/i.test(message) ? document.getElementById("case-filed") : /category/i.test(message) ? document.getElementById("case-category") : receiptRef.current;
-      requestAnimationFrame(() => {
-        target?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); target?.focus({ preventScroll: true });
-        target?.dispatchEvent(new Event("formfocusreveal", { bubbles: true }));
-      });
+      revealField(target);
       return;
     } finally { setSaving(false); }
     setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false); setQuery("");
@@ -1178,7 +1187,9 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
         </select>
       </div>
       {ownerId === "new" && <>
-        <div><label htmlFor="case-member">Name</label><input id="case-member" required maxLength={100} value={memberName} onChange={(event) => setMemberName(event.target.value)} /></div>
+        <div><label htmlFor="case-member">Name</label><input ref={memberRef} id="case-member" aria-invalid={!!memberError} aria-describedby={memberError ? "case-member-error" : undefined} required maxLength={100} value={memberName} onChange={(event) => { setMemberName(event.target.value); setMemberError(""); }} />
+          {memberError && <p className="form-error" role="alert" id="case-member-error">{memberError}</p>}
+        </div>
         <div><label htmlFor="case-relationship">Relationship to you</label>
           <select id="case-relationship" value={relationship} onChange={(event) => setRelationship(event.target.value)}>
             {RELATIONSHIPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

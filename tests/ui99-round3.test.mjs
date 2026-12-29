@@ -370,3 +370,21 @@ test("Cross-person case confirmation switches the workspace and routes focus to 
   assert.equal(after.profileId, "new-member");
   assert.equal(after.navigation.focusCaseId, after.cases[0].id);
 });
+
+test("Inline member creation announces the saved name when switching from the original case form", async (t) => {
+  const b = browser(t, "#/cases");
+  const state = { added: false };
+  workspaceFetch(t, state);
+  const home = mount(() => components.default());
+  b.dispose(() => home.dispose());
+  home.render(); b.timers(); await flush();
+  const before = component(home.render(), "CasesView").props;
+  b.frame();
+  assert.equal(before.profiles.some((member) => member.id === "new-member"), false);
+  state.added = true;
+  before.onMemberAdded({ id: "new-member", displayName: "Mia", isPrimary: false });
+  home.render();
+  assert.equal(await before.onShowCase("new-member", "receipt"), true);
+  const announcement = find(home.render(), (node) => node.props["aria-live"] === "polite" && node.type === "span");
+  assert.equal(text(announcement), "Now viewing Mia.");
+});

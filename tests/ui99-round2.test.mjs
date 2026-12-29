@@ -251,6 +251,32 @@ test("Re-entering a normalized receipt selects its existing family owner", async
   assert.equal(form.calls[0][2].profileId, "b");
 });
 
+test("A blank new member name reveals the name error and leaves the valid receipt alone", async (t) => {
+  const form = caseForm(t);
+  form.newMember();
+  form.change("member", "   ");
+  globalThis.window = { matchMedia: () => ({ matches: false }) };
+  t.after(() => { delete globalThis.window; });
+  const events = [];
+  form.field("member").props.ref.current = {
+    scrollIntoView: ({ block }) => events.push(block),
+    focus: ({ preventScroll }) => events.push(["focus", preventScroll]),
+    dispatchEvent: (event) => events.push([event.type, event.bubbles]),
+  };
+  globalThis.requestAnimationFrame = (callback) => callback();
+  await form.submit();
+  assert.deepEqual(form.calls, []);
+  assert.deepEqual(events, ["center", ["focus", true], ["formfocusreveal", true]]);
+  const member = form.field("member").props;
+  assert.equal(member["aria-invalid"], true);
+  const error = form.field("member-error");
+  assert.equal(member["aria-describedby"], error.props.id);
+  assert.equal(text(error), "Enter the family member’s name.");
+  const receipt = form.field("receipt").props;
+  assert.equal(receipt["aria-invalid"], false);
+  assert.equal(receipt["aria-describedby"], "case-receipt-hint");
+});
+
 test("Add Case creates the member before posting the receipt with the returned ID", async (t) => {
   const form = caseForm(t);
   form.newMember();
