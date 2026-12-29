@@ -401,8 +401,8 @@ test("R1. deterministicAnswer keeps the State Dept source for residual visaExpir
 test("R3a. PlanView renders informational notes visibly outside collapsed Ongoing reviews and without a checkbox", () => {
   const person = { isSelf: true, name: "Synth Person", possessive: "your", possessiveCap: "Your" };
   const renderPlan = (profile, plan) => renderToStaticMarkup(React.createElement(components.PlanView, {
-    profile, person, plan, documents: [], cases: [], familyCases: [], profiles: [profile],
-    onOpenCase: () => {}, onEdit: () => {}, onNavigate: () => {}, onRefresh: async () => {}, notify: () => {},
+    profile, person, plan, documents: [], cases: [],
+    onEdit: () => {}, onNavigate: () => {}, onRefresh: async () => {}, notify: () => {},
   }));
 
   // Suppressed GREEN_CARD profile with saved cases (only item is green-card-holder-note):

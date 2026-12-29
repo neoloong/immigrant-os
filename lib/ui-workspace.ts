@@ -11,7 +11,7 @@ export function resolveCollection<T>(section: Collection, result: PromiseSettled
 
 export function unavailableView(view: string, issues: CollectionIssue[]): boolean {
   const dependencies: Record<string, Collection[]> = {
-    home: ["documents", "cases"], plan: ["documents", "cases", "familyCases"],
+    home: ["documents", "cases"], plan: ["documents", "cases"],
     cases: ["cases", "documents"], documents: ["documents", "cases"],
   };
   return issues.some((issue) => !issue.stale && dependencies[view]?.includes(issue.section));

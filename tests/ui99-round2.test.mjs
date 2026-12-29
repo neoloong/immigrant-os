@@ -20,7 +20,7 @@ const temp = await mkdtemp(join(cache, "ui99-round2-"));
 let components;
 try {
   await build({
-    stdin: { contents: `${source}\nexport { DocumentsView, PlanView, AssistantView, SettingsPage };`, loader: "tsx", resolveDir: join(root, "app") },
+    stdin: { contents: `${source}\nexport { CasesView, EMPTY_PROFILE, DocumentsView, PlanView, AssistantView, SettingsPage };`, loader: "tsx", resolveDir: join(root, "app") },
     bundle: true, platform: "node", format: "esm", jsx: "automatic", packages: "external", outfile: join(temp, "components.mjs"),
     plugins: [{ name: "component-state", setup(builder) {
       builder.onResolve({ filter: /^react$/ }, () => ({ path: "hooks", namespace: "test-hooks" }));
@@ -131,35 +131,18 @@ test("Docs no-results exposes Show all for a type alone and recovers when that t
   assert.ok(find(tree, cls("key-docs")));
 });
 
-test("Plan discloses all extra receipts and keeps missing dates after the first action", () => {
-  const familyCases = Array.from({ length: 4 }, (_, i) => ({ id: `case-${i}`, profileId: "self", receiptNumber: `IOE012345678${i}`, nickname: `Case ${i}`, formType: "I-765", category: "OPT", lastCheckedAt: null }));
+test("Plan excludes family receipts on every screen and in print and keeps missing dates after the first action", () => {
+  const familyCases = Array.from({ length: 4 }, (_, i) => ({ id: `case-${i}`, profileId: "other", receiptNumber: `IOE012345678${i}`, nickname: `Case ${i}`, formType: "I-765", category: "OPT", lastCheckedAt: null }));
   const profile = { id: "self", displayName: "Alex Example", isPrimary: true };
   const props = { profile, person, plan: { items: [{ id: "ead-expiry:1", title: "Work permit expires", dueDate: "2020-01-01", completed: false, basis: [], source: null }], missingFields: ["Passport expiration date"] }, documents: [], cases: [], familyCases, profiles: [profile], onOpenCase: noop, onEdit: noop, onNavigate: noop, onRefresh: noop, notify: noop };
   const component = mount("PlanView", props);
-  let tree = component.render();
-  const rows = () => nodes(tree).filter(cls("family-case-row"));
-  assert.equal(rows().length, 4, "all receipts stay rendered for print and desktop");
-  assert.equal(rows().filter(cls("family-case-collapsed")).length, 2);
-  for (const row of rows()) {
-    assert.equal(row.props.hidden, undefined, "HTML hidden can defeat Chrome print styles");
-    assert.equal(row.props["aria-hidden"], undefined, "CSS controls accessibility with visibility");
-    assert.equal(row.props.inert, undefined);
-    assert.equal(row.props.tabIndex, undefined, "visible desktop/print rows keep normal button semantics");
-  }
-  const toggle = button(tree, "Show all 4 cases (2 more)");
-  assert.equal(toggle.props["aria-expanded"], false);
-  assert.equal(find(tree, cls("family-case-rows")).props.id, toggle.props["aria-controls"]);
-  toggle.props.onClick();
-  tree = component.render();
-  assert.equal(rows().filter(cls("family-case-collapsed")).length, 0);
-  assert.equal(button(tree, "Show fewer cases").props["aria-expanded"], true);
-  button(tree, "Show fewer cases").props.onClick();
-  tree = component.render();
-  assert.equal(rows().filter(cls("family-case-collapsed")).length, 2);
-  assert.equal(button(tree, "Show all 4 cases (2 more)").props["aria-expanded"], false);
+  const tree = component.render();
+  assert.equal(nodes(tree).filter(cls("family-case-row")).length, 0);
+  assert.equal(find(tree, cls("family-case-toggle")), undefined);
+  assert.doesNotMatch(text(tree), /Your family’s cases|Show all 4 cases|Show fewer cases|Case [0-3]/);
+  assert.match(text(tree), /Add a receipt number/);
   assert.ok(nodes(tree).findIndex(cls("next-action")) < nodes(tree).findIndex(cls("missing-card")));
-  assert.match(css, /@media screen and \(max-width:860px\)\{\.family-case-collapsed\{display:none\}\}/);
-  assert.doesNotMatch(css, /\.family-case-extra\[hidden\]/);
+  assert.doesNotMatch(css, /\.family-case/);
 });
 
 test("Assistant puts remaining chips above the field, hides them while typing/focused/pending, preserves limits", () => {
@@ -205,4 +188,96 @@ test("privacy Back link uses the shared 44px standalone treatment", () => {
   const html = privacyPage();
   assert.match(html, /<a class="back" href="\/">Back to Immigrant OS<\/a>/);
   assert.match(html, /\.back,\.agent-links a,\.standalone-link,\.notice-signin\{display:inline-flex;min-height:44px;min-width:44px;align-items:center\}/);
+});
+
+function caseForm(t, failure) {
+  const calls = [], shown = [], messages = [];
+  const profiles = [
+    { id: "self", displayName: "Alex", isPrimary: true },
+    { id: "b", displayName: "Bo", relationship: "spouse" },
+  ];
+  const previousFrame = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = noop;
+  t.after(() => {
+    if (previousFrame) globalThis.requestAnimationFrame = previousFrame;
+    else delete globalThis.requestAnimationFrame;
+  });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push([url, options.method, body]);
+    if (url === failure) {
+      failure = null;
+      return Response.json({ error: "Save failed" }, { status: 400 });
+    }
+    return Response.json(url === "/api/profile" ? { profile: { ...body, id: "c" } } : { case: { ...body, id: "saved" } });
+  });
+  const view = mount("CasesView", {
+    profiles, profileId: "self", person, documents: [], navigation: {}, cases: [],
+    familyCases: [{ profileId: "b", receiptNumber: "IOE0123456789" }],
+    onMemberAdded: (member) => profiles.push(member),
+    onShowCase: async (...args) => { shown.push(args); return true; },
+    onChanged: noop, notify: (message) => messages.push(message),
+  });
+  button(view.render(), "+ Add").props.onClick();
+  const field = (id) => find(view.render(), (node) => node.props.id === "case-" + id);
+  const change = (id, value) => field(id).props.onChange({ target: { value } });
+  const submit = () => find(view.render(), cls("case-form")).props.onSubmit({ preventDefault: noop });
+  const newMember = () => {
+    change("owner", "new");
+    change("member", " Cora ");
+    change("relationship", "child");
+    change("receipt", "IOE1234567890");
+  };
+  return { field, change, submit, newMember, calls, shown, messages };
+}
+
+test("Add Case defaults to the selected person and saves for an explicitly chosen member", async (t) => {
+  const form = caseForm(t);
+  assert.equal(form.field("owner").props.value, "self");
+  assert.match(text(form.field("owner")), /Alex \(You\).*Bo \(Spouse\).*Someone new/);
+  form.change("owner", "b");
+  form.change("receipt", "IOE1234567890");
+  await form.submit();
+  assert.deepEqual(form.calls, [["/api/cases", "POST", { receiptNumber: "IOE1234567890", formType: "", nickname: "", profileId: "b" }]]);
+  assert.deepEqual(form.shown, [["b", "saved"]]);
+  assert.deepEqual(form.messages, ["Case saved for Bo"]);
+});
+
+test("Re-entering a normalized receipt selects its existing family owner", async (t) => {
+  const form = caseForm(t);
+  form.change("receipt", "ioe-0123456789");
+  assert.equal(form.field("owner").props.value, "b");
+  await form.submit();
+  assert.equal(form.calls[0][2].profileId, "b");
+});
+
+test("Add Case creates the member before posting the receipt with the returned ID", async (t) => {
+  const form = caseForm(t);
+  form.newMember();
+  await form.submit();
+  assert.deepEqual(form.calls, [
+    ["/api/profile", "POST", { ...components.EMPTY_PROFILE, displayName: "Cora", relationship: "child", isPrimary: false }],
+    ["/api/cases", "POST", { receiptNumber: "IOE1234567890", formType: "", nickname: "", profileId: "c" }],
+  ]);
+  assert.deepEqual(form.shown, [["c", "saved"]]);
+  assert.deepEqual(form.messages, ["Case saved for Cora"]);
+});
+
+test("Profile failure stays inline and sends no case request", async (t) => {
+  const form = caseForm(t, "/api/profile");
+  form.newMember();
+  await form.submit();
+  assert.deepEqual(form.calls.map(([url]) => url), ["/api/profile"]);
+  assert.equal(text(form.field("receipt-error")), "Save failed");
+});
+
+test("Case failure keeps the new member selected and retry only posts the case", async (t) => {
+  const form = caseForm(t, "/api/cases");
+  form.newMember();
+  await form.submit();
+  assert.match(text(form.field("receipt-error")), /Cora was added.*case was not saved.*retry/);
+  assert.equal(form.field("owner").props.value, "c");
+  await form.submit();
+  assert.deepEqual(form.calls.map(([url]) => url), ["/api/profile", "/api/cases", "/api/cases"]);
+  assert.equal(form.calls[2][2].profileId, "c");
 });

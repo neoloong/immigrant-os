@@ -168,7 +168,7 @@ test("collection failures distinguish missing, stale and truly empty data", () =
   const rejected = { status: "rejected", reason: new Error("offline") };
   const missing = resolveCollection("cases", rejected); assert.deepEqual(missing, { data: [], issue: { section: "cases", stale: false } });
   assert.equal(unavailableView("cases", [missing.issue]), true); assert.equal(unavailableView("settings", [missing.issue]), false);
-  assert.equal(unavailableView("plan", [{ section: "familyCases", stale: false }]), true);
+  assert.equal(unavailableView("plan", [{ section: "familyCases", stale: false }]), false);
   assert.equal(unavailableView("home", [{ section: "familyCases", stale: false }]), false);
   assert.equal(resolveCollection("cases", rejected, [{ id: "old" }]).issue.stale, true);
   assert.equal(unavailableView("cases", [{ section: "cases", stale: true }]), false);
@@ -352,4 +352,21 @@ test("no-profile Home renders working Settings, Connect, Manage family, and Back
   assert.equal(b.entries.length, 1, "no history entries pushed during onboarding navigation");
   assert.equal(b.replaces(), 0, "history never rewritten during onboarding navigation");
   assert.equal(b.window.location.hash, "");
+});
+
+test("Cross-person case confirmation switches the workspace and routes focus to the saved case", async (t) => {
+  const b = browser(t, "#/cases");
+  workspaceFetch(t, { added: true });
+  const home = mount(() => components.default());
+  b.dispose(() => home.dispose());
+  home.render(); b.timers(); await flush();
+  const before = component(home.render(), "CasesView").props;
+  b.frame();
+  assert.equal(before.profileId, "self");
+  assert.equal(await before.onShowCase("new-member", "receipt"), true);
+  const tree = home.render();
+  assert.equal(component(tree, "FamilySwitcher").props.active.id, "new-member");
+  const after = component(tree, "CasesView").props;
+  assert.equal(after.profileId, "new-member");
+  assert.equal(after.navigation.focusCaseId, after.cases[0].id);
 });

@@ -74,14 +74,12 @@ test("pinned documents appear once and search appears only at the threshold", ()
   assert.doesNotMatch(many, /class="icon-action danger"/);
 });
 
-test("Plan case rows distinguish cases and retain the person on a secondary line", () => {
+test("Plan shows only the selected receipt count and no family rows or copy controls", () => {
   const profile = { id: "self", displayName: "Alex Example", isPrimary: true, stage: "GREEN_CARD" };
-  const html = render("PlanView", { ...base, profile, plan: null, documents: [], cases: [], familyCases: [item, { ...item, id: "form-only", nickname: null }], profiles: [profile], onOpenCase: noop, onNavigate: noop, onRefresh: noop });
-  assert.match(html, /class="fc-title">Test case<\/span>/);
-  assert.match(html, /class="fc-title">I-485<\/span>/);
-  assert.equal((html.match(/class="fc-person">Alex Example<\/span>/g) ?? []).length, 2);
-  assert.equal((html.match(/class="fc-receipt">Receipt ···6789<\/span>/g) ?? []).length, 2);
-  assert.equal((html.match(/<button type="button" class="case-copy" aria-label="Copy case number" title="Copy case number"><svg[^>]*>[\s\S]*?<\/svg>Copy<\/button>/g) ?? []).length, 2);
+  const html = render("PlanView", { ...base, profile, plan: null, documents: [], cases: [item], familyCases: [item, { ...item, id: "form-only", nickname: null }], profiles: [profile], onOpenCase: noop, onNavigate: noop, onRefresh: noop });
+  assert.match(html, /1 receipt saved/);
+  assert.doesNotMatch(html, /Your family’s cases|family-case|fc-title|fc-person|fc-receipt|case-copy|Copy case number/);
+  assert.doesNotMatch(html, /Test case|I-485|···6789/);
 });
 
 test("case header labels receipt number, shows Copy text chip, formats meta line, and removes duplicate sheet copy", () => {

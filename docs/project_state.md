@@ -1,6 +1,7 @@
 # Project state
 
 ## Active assignments
+- I16 assignment cleared — Codex sole writer on case-owner-prompt-2026-12-26. Added case ownership and inline member creation, removed family receipts from Plan. npm ci, npm test (795/795), TypeScript and diff checks passed. Local only.
 
 - I24 assignment cleared — Codex updated deletion tests and copy on fix/i24-test-robustness. Privacy summary assertion pending scope approval.
 - 2026-12-28 I25 landing JSON-LD and social image — Claude Code sole writer in `/Users/chao/Projects/immigrant-os` (M6-1), branch `feat/landing-jsonld-og-2026-12-28`, base `4f2c01d`; assignment cleared. The landing page `/` now server-renders a `WebApplication` JSON-LD block plus Open Graph / Twitter image metadata (none existed before); `og:title` and `og:description` reuse the page's existing title and description verbatim. New `public/og-image.png` (1200×630, white background, existing outlined logo plus the site name) is regenerated with `node scripts/generate-og-image.mjs`, and `/og-image.png` joined the canonical-host route list. Body copy, layout, CSP and other public pages are unchanged; no ratings, user counts, downloads or price tiers are stated. `tests/landing-metadata.test.mjs` locks the exact JSON-LD.

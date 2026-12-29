@@ -283,11 +283,6 @@ export default function Home() {
     }
   };
 
-  const openCase = async (targetProfileId: string) => {
-    if (targetProfileId && targetProfileId !== profile?.id) await selectProfile(targetProfileId);
-    go("cases");
-  };
-
   const openDocumentsForCase = (caseId: string) => {
     setDocCaseFilter(caseId);
     go("documents");
@@ -403,9 +398,17 @@ export default function Home() {
           {blockedView && <div className="page"><h1>{NAV.find((item) => item.id === view)?.label ?? "Workspace"}</h1><p>This view needs the information listed above. Try again, or use another tab while it is unavailable.</p></div>}
 
           {!blockedView && view === "home" && <HomeView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} onNavigate={go} onEdit={() => setProfileOpen(true)} />}
-          {!blockedView && view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} familyCases={familyCases} profiles={profiles} onOpenCase={(id) => void openCase(id)} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
+          {!blockedView && view === "plan" && <PlanView key={profile.id ?? "primary"} profile={profile} person={person} plan={plan} documents={documents} cases={cases} onEdit={() => setProfileOpen(true)} onNavigate={go} onRefresh={async () => { await refresh(); }} notify={notify} />}
           {!blockedView && view === "documents" && <DocumentsView key={profile.id ?? "primary"} profileId={profile.id} profile={profile} person={person} documents={documents} cases={cases} caseFilter={docCaseFilter} onFilterConsumed={() => setDocCaseFilter(null)} onChanged={async () => { await refresh(); }} notify={notify} />}
-          {!blockedView && view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} navigation={navigation} onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
+          {!blockedView && view === "cases" && <CasesView key={profile.id ?? "primary"} profileId={profile.id} person={person} cases={cases} documents={documents} navigation={navigation}
+            profiles={profileList} familyCases={familyCases}
+            onMemberAdded={(member) => setProfiles((list) => [...list, member])}
+            onShowCase={async (id, caseId) => {
+              if (!await selectProfile(id)) return false;
+              go("cases", { focusCaseId: caseId });
+              return true;
+            }}
+            onChanged={async () => { await refresh(); }} onOpenDocuments={openDocumentsForCase} notify={notify} />}
           {view === "assistant" && <AssistantView key={profile.id ?? "primary"} profileId={profile.id} person={person} plan={plan} messages={conversations[profile.id ?? "primary"] ?? []}
             setMessages={(update) => { const id = profile.id ?? "primary"; setConversations((current) => ({ ...current, [id]: update(current[id] ?? []) })); }}
             onConnect={() => go("settings", { connect: true })} />}
@@ -634,10 +637,8 @@ function SettingsPage({ memberCount, onManageFamily, onConnect, notificationProf
   </div>;
 }
 
-function PlanView({ profile, person, plan, documents, cases, familyCases, profiles, onOpenCase, onEdit, onNavigate, onRefresh, notify }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; familyCases: TrackedCase[]; profiles: ImmigrationProfile[]; onOpenCase: (profileId: string) => void; onEdit: () => void; onNavigate: (view: View) => void; onRefresh: () => Promise<void>; notify: Notify }) {
+function PlanView({ profile, person, plan, documents, cases, onEdit, onNavigate, onRefresh, notify }: { profile: ImmigrationProfile; person: Person; plan: PlanResult | null; documents: SavedDocument[]; cases: TrackedCase[]; onEdit: () => void; onNavigate: (view: View) => void; onRefresh: () => Promise<void>; notify: Notify }) {
   const [busy, setBusy] = useState("");
-  const [showAllCases, setShowAllCases] = useState(false);
-  const moreCasesId = useId();
   const items = plan?.items ?? [];
   const missing = plan?.missingFields ?? [];
   // Urgency segmentation (UX audit spec A): the hero is gated on the
@@ -738,26 +739,6 @@ function PlanView({ profile, person, plan, documents, cases, familyCases, profil
     {ongoingReviews.length ? <section className="section-block"><details className="ongoing-details"><summary>Ongoing reviews · {ongoingReviews.length}</summary><div className="action-list">{ongoingReviews.map(row)}</div></details></section> : null}
 
     {groups.done.length ? <section className="section-block"><div className="section-heading"><div><h2>Completed</h2></div><span>{groups.done.length} done</span></div><div className="action-list">{groups.done.map(row)}</div></section> : null}
-
-    {familyCases.length ? <section className="family-cases" aria-label="Your family’s cases">
-      <div className="family-cases-head"><h2>Your family’s cases</h2><span>{familyCases.length} saved receipts</span></div>
-      <div className="family-case-rows" id={moreCasesId}>
-        {familyCases.map((item, index) => {
-          const ownerProfile = profiles.find((entry) => (entry.id ?? "") === (item.profileId ?? "")) ?? profiles.find((entry) => entry.isPrimary) ?? profiles[0];
-          const collapsed = index >= 2 && !showAllCases ? " family-case-collapsed" : "";
-          return <div className={`case-summary-row${collapsed}`} key={item.id}>
-            <button type="button" className={`family-case-row${collapsed}`} onClick={() => onOpenCase(item.profileId || (ownerProfile?.id ?? ""))}>
-              <span className="fc-title">{item.nickname || item.formType || (item.category ? caseCategoryLabel(item.category) : "USCIS case")}</span>
-              {item.category ? <span className="tag accent">{caseCategoryLabel(item.category)}</span> : null}
-              <span className="fc-person">{ownerProfile?.displayName || "Family member"}</span>
-              <span className="fc-status"><span className="fc-receipt">Receipt ···{item.receiptNumber.slice(-4)}</span>{isStale(item) || item.lastCheckedAt ? " · " : ""}{isStale(item) && <span className="tag soon">{statusAge(item)}</span>}{item.lastCheckedAt ? <>{isStale(item) ? " " : ""}{item.statusText}</> : null}</span>
-            </button>
-            <CopyCaseNumber number={item.receiptNumber} />
-          </div>;
-        })}
-      </div>
-      {familyCases.length > 2 && <button type="button" className="text-button family-case-toggle" aria-expanded={showAllCases} aria-controls={moreCasesId} onClick={() => setShowAllCases((value) => !value)}>{showAllCases ? "Show fewer cases" : `Show all ${familyCases.length} cases (${familyCases.length - 2} more)`}</button>}
-    </section> : null}
 
     <section className="quick-grid"><button className="quick-card" onClick={() => onNavigate("documents")}><span className="quick-icon"><Icon name="file" /></span><div><small>Documents</small><strong>{documents.length ? `${documents.length} saved document${s(documents.length)}` : "Add your first document"}</strong><p>PDF, JPEG, or PNG · {MAX_UPLOAD_LABEL} max</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("cases")}><span className="quick-icon"><Icon name="case" /></span><div><small>USCIS receipts</small><strong>{cases.length ? `${cases.length} receipt${s(cases.length)} saved` : "Add a receipt number"}</strong><p>One entry for each filing</p></div><Icon name="arrow" /></button><button className="quick-card" onClick={() => onNavigate("assistant")}><span className="quick-icon"><Icon name="spark" /></span><div><small>Assistant</small><strong>Ask about {whose} plan</strong><p>Answers from saved dates and this checklist</p></div><Icon name="arrow" /></button></section>
 
@@ -1079,7 +1060,24 @@ function FileBadge({ mimeType, filename }: { mimeType: string; filename: string 
   return <span className={`document-icon ${ext === "PDF" ? "pdf" : "image"}`} aria-hidden="true"><Icon name={ext === "PDF" ? "file" : "image"} size={18} /><small>{ext}</small></span>;
 }
 
-function CasesView({ profileId, person, cases, documents, navigation, onChanged, onOpenDocuments, notify }: { profileId?: string; person: Person; cases: TrackedCase[]; documents: SavedDocument[]; navigation: NavigateOptions; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
+const RELATIONSHIPS: [string, string][] = [["spouse", "Spouse"], ["child", "Child"], ["parent", "Parent"], ["other", "Other"]];
+
+function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId, person, cases, documents, navigation, onChanged, onOpenDocuments, notify }: {
+  profiles: ImmigrationProfile[];
+  familyCases: TrackedCase[];
+  onMemberAdded: (member: ImmigrationProfile) => void;
+  onShowCase: (profileId: string, caseId: string) => Promise<boolean>;
+  profileId?: string; person: Person; cases: TrackedCase[]; documents: SavedDocument[]; navigation: NavigateOptions; onChanged: () => Promise<void>; onOpenDocuments: (caseId: string) => void; notify: Notify }) {
+  const [ownerId, setOwnerId] = useState(profileId);
+  const [memberName, setMemberName] = useState("");
+  const [relationship, setRelationship] = useState("other");
+  const ownerRef = useRef<HTMLSelectElement>(null);
+  const receiptOwner = (receipt: string) => {
+    const match = cases.find((entry) => entry.receiptNumber === receipt)
+      ?? familyCases.find((entry) => entry.receiptNumber === receipt);
+    if (!match) return undefined;
+    return profiles.find((member) => match.profileId ? member.id === match.profileId : member.isPrimary)?.id;
+  };
   const [receiptNumber, setReceiptNumber] = useState("");
   const [formType, setFormType] = useState("");
   const [nickname, setNickname] = useState("");
@@ -1096,9 +1094,11 @@ function CasesView({ profileId, person, cases, documents, navigation, onChanged,
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const visibleCases = cases.filter((item) => matchesCase(item, query, caseCategoryLabel(item.category)));
   const openForm = (item?: TrackedCase) => {
+    setOwnerId(item ? item.profileId || receiptOwner(item.receiptNumber) || profileId : profileId);
+    setMemberName(""); setRelationship("other");
     setReceiptNumber(item?.receiptNumber ?? ""); setFormType(item?.formType ?? ""); setNickname(item?.nickname ?? ""); setCategory(item?.category ?? ""); setFiledDate(item?.filedDate ?? "");
     setSaveError(""); setFormOpen(true);
-    requestAnimationFrame(() => { receiptRef.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); receiptRef.current?.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => ownerRef.current?.focus());
   };
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -1119,30 +1119,79 @@ function CasesView({ profileId, person, cases, documents, navigation, onChanged,
       });
       return;
     }
+    if (ownerId === "new" && !memberName.trim()) {
+      setSaveError("Enter the family member’s name.");
+      return;
+    }
     setSaving(true);
+    let savedCase: TrackedCase;
+    let added = false;
+    const index = profiles.findIndex((member) => member.id === ownerId);
+    let name = index >= 0 ? profileLabel(profiles[index], index) : memberName.trim();
+    let targetId = ownerId;
     try {
-      const result = await api<{ case: TrackedCase }>("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, category: category || undefined, filedDate: filedDate || undefined, profileId }) });
-      setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false); setQuery("");
-      await onChanged();
-      notify("Case saved");
-      requestAnimationFrame(() => focusCase(result.case.id));
+      if (ownerId === "new") {
+        const { profile } = await api<{ profile: ImmigrationProfile }>("/api/profile", {
+          method: "POST",
+          body: JSON.stringify({ ...EMPTY_PROFILE, isPrimary: false, displayName: name, relationship }),
+        });
+        if (!profile?.id) throw new Error("Couldn’t confirm the new family member. Check Manage family members before retrying.");
+        added = true;
+        targetId = profile.id;
+        name = profile.displayName || name;
+        onMemberAdded(profile);
+        setOwnerId(targetId);
+      }
+      const result = await api<{ case: TrackedCase }>("/api/cases", { method: "POST", body: JSON.stringify({ receiptNumber, formType, nickname, category: category || undefined, filedDate: filedDate || undefined, profileId: targetId }) });
+      savedCase = result.case;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to save case.";
-      setSaveError(message);
+      setSaveError(added ? `${name} was added, but the case was not saved. You can retry saving the case. ${message}` : message);
+      if (ownerId === "new" && !added) return;
       if (detailsRef.current) detailsRef.current.open = true;
       const target = /filed|date/i.test(message) ? document.getElementById("case-filed") : /category/i.test(message) ? document.getElementById("case-category") : receiptRef.current;
       requestAnimationFrame(() => {
         target?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); target?.focus({ preventScroll: true });
         target?.dispatchEvent(new Event("formfocusreveal", { bubbles: true }));
       });
+      return;
     } finally { setSaving(false); }
+    setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false); setQuery("");
+    if (targetId && targetId !== profileId) {
+      const switched = await onShowCase(targetId, savedCase.id);
+      notify(switched ? `Case saved for ${name}` : `Case saved for ${name}. Couldn’t switch views. Refresh and select ${name} to see it.`);
+    } else {
+      await onChanged();
+      notify("Case saved");
+      requestAnimationFrame(() => focusCase(savedCase.id));
+    }
   };
 
   return <div className="page"><section className="page-intro with-add"><div><h1>Cases<span className="visually-hidden"> for {person.name}</span></h1><p>Check each case on the official USCIS site, then record the status you saw.</p></div><button type="button" className="secondary" disabled={showForm} onClick={() => openForm()}>+ Add</button></section>
     {cases.length >= 4 && <SearchField value={query} onChange={setQuery} label="Search cases" />}
     {query.trim() && <p className="search-count" role="status">{visibleCases.length} of {cases.length} cases</p>}
     {showForm ? <form className="case-form" data-keyboard-actions onSubmit={submit} noValidate>
-      <div><label htmlFor="case-receipt">Receipt number</label><input ref={receiptRef} id="case-receipt" aria-invalid={!!saveError} aria-describedby={saveError ? "case-receipt-error case-receipt-hint" : "case-receipt-hint"} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={receiptNumber} onChange={(event) => setReceiptNumber(normalizeReceipt(event.target.value))} placeholder="IOE1234567890" maxLength={20} required /><small id="case-receipt-hint">Receipt numbers are 3 letters and 10 digits, like IOE1234567890.</small></div>
+      <div><label htmlFor="case-owner">Whose case is this?</label>
+        <select ref={ownerRef} id="case-owner" disabled={saving} value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
+          {profiles.map((member, index) => <option key={member.id} value={member.id}>{profileLabel(member, index)} ({relationshipLabel(member)})</option>)}
+          <option value="new">Someone new — add a family member</option>
+        </select>
+      </div>
+      {ownerId === "new" && <>
+        <div><label htmlFor="case-member">Name</label><input id="case-member" required maxLength={100} value={memberName} onChange={(event) => setMemberName(event.target.value)} /></div>
+        <div><label htmlFor="case-relationship">Relationship to you</label>
+          <select id="case-relationship" value={relationship} onChange={(event) => setRelationship(event.target.value)}>
+            {RELATIONSHIPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+      </>}
+      <div><label htmlFor="case-receipt">Receipt number</label><input ref={receiptRef} id="case-receipt" aria-invalid={!!saveError} aria-describedby={saveError ? "case-receipt-error case-receipt-hint" : "case-receipt-hint"} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={receiptNumber} onChange={(event) => {
+        const receipt = normalizeReceipt(event.target.value);
+        setReceiptNumber(receipt);
+        const existing = receiptOwner(receipt);
+        if (existing) setOwnerId(existing);
+        else if (receipt !== receiptNumber && receiptOwner(receiptNumber) === ownerId) setOwnerId(profileId);
+      }} placeholder="IOE1234567890" maxLength={20} required /><small id="case-receipt-hint">Receipt numbers are 3 letters and 10 digits, like IOE1234567890.</small></div>
       {saveError && <p className="form-error" role="alert" id="case-receipt-error">{saveError}</p>}
       <details ref={detailsRef}><summary>More details (optional)</summary><div>
       <div><label htmlFor="case-form-type">Form <em>(optional)</em></label><input id="case-form-type" aria-describedby="case-form-hint" list="case-form-options" value={formType} onChange={(event) => setFormType(event.target.value)} placeholder="I-765" /><datalist id="case-form-options">{COMMON_FORMS.map((form) => <option key={form} value={form} />)}</datalist><small id="case-form-hint">Shown on the notice as “Form Type”, e.g. I-765</small></div>
@@ -1475,7 +1524,7 @@ function ProfileFields({ draft, setDraft, nameLabel, namePlaceholder = "Name or 
   const statusSelect = (label: string, hint: string) => <SelectField label={label} hint={hint} value={draft.statusSubtype} onChange={(value) => field("statusSubtype", value)} options={(STAGE_STATUS_OPTIONS[draft.lifecycleStage] ?? []).map((code): [string, string] => [code, statusSubtypeLabel(code)])} />;
   return <div className={`profile-fields ${compact ? "compact" : ""}`}>
     <TextField className="span-2" label={nameLabel} hint={HINTS.name} value={draft.displayName} placeholder={namePlaceholder} autoComplete={draft.isPrimary ? "name" : undefined} onChange={(value) => field("displayName", value)} />
-    {!draft.isPrimary && <SelectField label="Relationship" hint="Relationship to you" value={draft.relationship ?? "other"} onChange={(value) => field("relationship", value)} options={[["spouse", "Spouse"], ["child", "Child"], ["parent", "Parent"], ["other", "Other"]]} />}
+    {!draft.isPrimary && <SelectField label="Relationship" hint="Relationship to you" value={draft.relationship ?? "other"} onChange={(value) => field("relationship", value)} options={RELATIONSHIPS} />}
     {draft.lifecycleStage === "F1" && <>{statusSelect("Current F-1 stage", HINTS.f1Stage)}<SelectField label="What your I-94 shows" hint={HINTS.admission} value={draft.admissionBasis} onChange={(value) => field("admissionBasis", value)} options={[["DS_TRANSITION", "“D/S” (no end date)"], ["FIXED_DATE", "A specific end date"]]} /><DateField label="I-20 program end date" hint={HINTS.programEnd} value={draft.programEndDate} onChange={(value) => field("programEndDate", value)} />{draft.admissionBasis === "FIXED_DATE" && <DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} />}{draft.statusSubtype !== "STUDENT" && <DateField label="Work permit (EAD) expires" hint={HINTS.ead} value={draft.eadEndDate} onChange={(value) => field("eadEndDate", value)} />}</>}
     {draft.lifecycleStage === "H1B" && <>{statusSelect("Status", HINTS.h1bStatus)}<DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
     {draft.lifecycleStage === "VISITOR" && <><SelectField label="Admission class on your current I-94" hint="Confirm the class on your I-94 and any later USCIS notice, not your visa. WT/WB cannot use I-539; unconfirmed classes do not unlock the helper." value={visitorAdmissionClass(draft.statusSubtype)} onChange={(value) => field("statusSubtype", value === "unconfirmed" ? "" : value)} options={VISITOR_ADMISSION_OPTIONS} /><DateField label="I-94 admit-until date" hint={HINTS.i94} value={draft.i94ExpirationDate} onChange={(value) => field("i94ExpirationDate", value)} /><DateField label="Visa expires" hint={HINTS.visa} value={draft.visaExpirationDate} onChange={(value) => field("visaExpirationDate", value)} /></>}
