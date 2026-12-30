@@ -134,7 +134,7 @@ test("Docs no-results exposes Show all for a type alone and recovers when that t
 test("Plan excludes family receipts on every screen and in print and keeps missing dates after the first action", () => {
   const familyCases = Array.from({ length: 4 }, (_, i) => ({ id: `case-${i}`, profileId: "other", receiptNumber: `IOE012345678${i}`, nickname: `Case ${i}`, formType: "I-765", category: "OPT", lastCheckedAt: null }));
   const profile = { id: "self", displayName: "Alex Example", isPrimary: true };
-  const props = { profile, person, plan: { items: [{ id: "ead-expiry:1", title: "Work permit expires", dueDate: "2020-01-01", completed: false, basis: [], source: null }], missingFields: ["Passport expiration date"] }, documents: [], cases: [], familyCases, profiles: [profile], onOpenCase: noop, onEdit: noop, onNavigate: noop, onRefresh: noop, notify: noop };
+  const props = { profile, person, plan: { items: [{ id: "ead-expiry:1", title: "Work permit expires", dueDate: "2020-01-01", completed: false, basis: [], source: null }], missingFields: ["Passport expiration date"] }, documents: [], cases: [], familyCases, onEdit: noop, onNavigate: noop, onRefresh: noop, notify: noop };
   const component = mount("PlanView", props);
   const tree = component.render();
   assert.equal(nodes(tree).filter(cls("family-case-row")).length, 0);
@@ -190,7 +190,8 @@ test("privacy Back link uses the shared 44px standalone treatment", () => {
   assert.match(html, /\.back,\.agent-links a,\.standalone-link,\.notice-signin\{display:inline-flex;min-height:44px;min-width:44px;align-items:center\}/);
 });
 
-function caseForm(t, failure) {
+function caseForm(t, failure, switched = true) {
+  const tones = [];
   const calls = [], shown = [], messages = [];
   const profiles = [
     { id: "self", displayName: "Alex", isPrimary: true },
@@ -215,8 +216,8 @@ function caseForm(t, failure) {
     profiles, profileId: "self", person, documents: [], navigation: {}, cases: [],
     familyCases: [{ profileId: "b", receiptNumber: "IOE0123456789" }],
     onMemberAdded: (member) => profiles.push(member),
-    onShowCase: async (...args) => { shown.push(args); return true; },
-    onChanged: noop, notify: (message) => messages.push(message),
+    onShowCase: async (...args) => { shown.push(args); return switched; },
+    onChanged: noop, notify: (message, tone) => { messages.push(message); tones.push(tone); },
   });
   button(view.render(), "+ Add").props.onClick();
   const field = (id) => find(view.render(), (node) => node.props.id === "case-" + id);
@@ -228,12 +229,15 @@ function caseForm(t, failure) {
     change("relationship", "child");
     change("receipt", "IOE1234567890");
   };
-  return { field, change, submit, newMember, calls, shown, messages };
+  return { field, change, submit, newMember, calls, shown, messages, tones, render: view.render };
 }
 
 test("Add Case defaults to the selected person and saves for an explicitly chosen member", async (t) => {
   const form = caseForm(t);
   assert.equal(form.field("owner").props.value, "self");
+  const details = find(form.render(), (node) => node.type === "details");
+  assert.ok(details);
+  assert.equal(find(details, (node) => node.props.id === "case-owner"), undefined);
   assert.match(text(form.field("owner")), /Alex \(You\).*Bo \(Spouse\).*Someone new/);
   form.change("owner", "b");
   form.change("receipt", "IOE1234567890");
@@ -241,6 +245,16 @@ test("Add Case defaults to the selected person and saves for an explicitly chose
   assert.deepEqual(form.calls, [["/api/cases", "POST", { receiptNumber: "IOE1234567890", formType: "", nickname: "", profileId: "b" }]]);
   assert.deepEqual(form.shown, [["b", "saved"]]);
   assert.deepEqual(form.messages, ["Case saved for Bo"]);
+});
+
+test("A failed case owner switch shows recovery instructions with the error tone", async (t) => {
+  const form = caseForm(t, undefined, false);
+  form.change("owner", "b");
+  form.change("receipt", "IOE1234567890");
+  await form.submit();
+  assert.deepEqual(form.shown, [["b", "saved"]]);
+  assert.deepEqual(form.messages, ["Case saved for Bo. Couldn’t switch views. Refresh and select Bo to see it."]);
+  assert.deepEqual(form.tones, ["error"]);
 });
 
 test("Re-entering a normalized receipt selects its existing family owner", async (t) => {

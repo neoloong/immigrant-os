@@ -76,7 +76,7 @@ test("pinned documents appear once and search appears only at the threshold", ()
 
 test("Plan shows only the selected receipt count and no family rows or copy controls", () => {
   const profile = { id: "self", displayName: "Alex Example", isPrimary: true, stage: "GREEN_CARD" };
-  const html = render("PlanView", { ...base, profile, plan: null, documents: [], cases: [item], familyCases: [item, { ...item, id: "form-only", nickname: null }], profiles: [profile], onOpenCase: noop, onNavigate: noop, onRefresh: noop });
+  const html = render("PlanView", { ...base, profile, plan: null, documents: [], cases: [item], familyCases: [item, { ...item, id: "form-only", nickname: null }], onNavigate: noop, onRefresh: noop });
   assert.match(html, /1 receipt saved/);
   assert.doesNotMatch(html, /Your family’s cases|family-case|fc-title|fc-person|fc-receipt|case-copy|Copy case number/);
   assert.doesNotMatch(html, /Test case|I-485|···6789/);

@@ -1102,7 +1102,11 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
     setMemberName(""); setRelationship("other");
     setReceiptNumber(item?.receiptNumber ?? ""); setFormType(item?.formType ?? ""); setNickname(item?.nickname ?? ""); setCategory(item?.category ?? ""); setFiledDate(item?.filedDate ?? "");
     setMemberError(""); setSaveError(""); setFormOpen(true);
-    requestAnimationFrame(() => ownerRef.current?.focus());
+    requestAnimationFrame(() => {
+      const owner = ownerRef.current;
+      owner?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+      owner?.focus({ preventScroll: true });
+    });
   };
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -1168,7 +1172,8 @@ function CasesView({ profiles, familyCases, onMemberAdded, onShowCase, profileId
     setReceiptNumber(""); setFormType(""); setNickname(""); setCategory(""); setFiledDate(""); setFormOpen(false); setQuery("");
     if (targetId && targetId !== profileId) {
       const switched = await onShowCase(targetId, savedCase.id);
-      notify(switched ? `Case saved for ${name}` : `Case saved for ${name}. Couldn’t switch views. Refresh and select ${name} to see it.`);
+      if (switched) notify(`Case saved for ${name}`);
+      else notify(`Case saved for ${name}. Couldn’t switch views. Refresh and select ${name} to see it.`, "error");
     } else {
       await onChanged();
       notify("Case saved");
