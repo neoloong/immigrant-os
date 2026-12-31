@@ -127,11 +127,12 @@ test("privacy 5: account marker covers browsers and apps independently of remind
 });
 
 test("privacy 6: visit measurement heading keeps analytics scope and cookie limits verbatim", () => {
+  assert.doesNotMatch(html, /remains unverified|not yet checked|block that code|those visits are not measured|we cannot promise that third parties collect no visit data|has not been verified|尚未验证/i);
   includesAll(section("Data sales, visit measurement and cookies"), [
     "Your data is never sold.",
     "We do not add advertising trackers. We use Cloudflare Web Analytics to count views of each page, including pages you visit after signing in.",
     "A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.",
-    "The app does not change its behavior in response to browser “Do Not Track” settings (Do Not Track signals). We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.",
+    "<p>The app does not change its behavior in response to browser “Do Not Track” settings (Do Not Track signals). We do not intentionally add third-party cross-site advertising tracking.</p>",
   ]);
 });
 

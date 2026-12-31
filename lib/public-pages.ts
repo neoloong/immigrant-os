@@ -296,7 +296,7 @@ export function privacyPage(): string {
 <li>We do not add advertising trackers. We use Cloudflare Web Analytics to count views of each page, including pages you visit after signing in.</li>
 <li>A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
 </ul>
-<p>The app does not change its behavior in response to browser “Do Not Track” settings (Do Not Track signals). We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.</p>
+<p>The app does not change its behavior in response to browser “Do Not Track” settings (Do Not Track signals). We do not intentionally add third-party cross-site advertising tracking.</p>
 <h2>A tracking tool, not legal advice</h2>
 <p>Immigrant OS helps you keep track of dates and documents you enter. It is not a law firm, does not give legal advice, and does not decide eligibility.</p>
 <h2>Deleting your data</h2>
@@ -444,7 +444,7 @@ ${toggle}<h1>帮助</h1>
 <h2>如何删除账户？</h2>
 <p>打开设置（Settings）中的“Delete account”。您需要查看删除范围，接收新的邮件验证码，并输入指定的英文确认文字 <code>DELETE</code>。这会删除整个账户，包括所有家庭成员资料。<a href="/delete-account">删除账户页面</a>为网页和应用用户提供相同的步骤，也说明了无法登录时如何寻求帮助。</p>
 <h2>如何处理我的数据？</h2>
-<p>记录和上传的文件存储在 Cloudflare，未采用端到端加密。已连接的 AI 服务提供方按其自身条款处理副本。浏览器草稿、下载文件和导入的日历事件需要另行清理。网站注入了 Cloudflare Web Analytics；其在登录后的行为尚未验证。添加敏感信息前，请阅读<a href="/privacy">隐私说明</a>。</p>
+<p>记录和上传的文件存储在 Cloudflare，未采用端到端加密。已连接的 AI 服务提供方按其自身条款处理副本。浏览器草稿、下载文件和导入的日历事件需要另行清理。Cloudflare Web Analytics 会统计页面浏览量，包括您登录后的浏览量。添加敏感信息前，请阅读<a href="/privacy">隐私说明</a>。</p>
 </main>`, "Immigrant OS 产品使用帮助：登录、手动案件记录、日历、AI 连接、账户删除与隐私。", "zh-CN");
   return publicPage("Support · Immigrant OS", `<main class="wrap prose">
 ${toggle}<h1>Support</h1>
@@ -464,6 +464,6 @@ ${toggle}<h1>Support</h1>
 <h2>How do I delete my account?</h2>
 <p>Open Settings → Delete account. You will review what is removed, receive a fresh email code and type DELETE. This deletes the whole account, including all family profiles. The <a href="/delete-account">deletion page</a> gives the same steps for web and app users, including help if you cannot sign in.</p>
 <h2>How is my data handled?</h2>
-<p>Records and uploaded files are stored on Cloudflare and are not end-to-end encrypted. A connected AI provider handles copies under its own terms. Browser drafts, downloads and calendar imports need separate cleanup. Cloudflare Web Analytics is injected; its behavior after sign-in has not been verified. Read the <a href="/privacy">privacy note</a> before adding sensitive information.</p>
+<p>Records and uploaded files are stored on Cloudflare and are not end-to-end encrypted. A connected AI provider handles copies under its own terms. Browser drafts, downloads and calendar imports need separate cleanup. Cloudflare Web Analytics counts page views, including after you sign in. Read the <a href="/privacy">privacy note</a> before adding sensitive information.</p>
 </main>`);
 }
