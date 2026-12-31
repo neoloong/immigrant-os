@@ -83,7 +83,7 @@ const worker = {
       const guide = url.pathname === "/agents";
       return new Response(request.method === "HEAD" ? null : guide ? agentGuide(url.origin, agentsEnabled) : agentDiscovery(url.origin, agentsEnabled), {
         headers: { "content-type": guide ? "text/html; charset=utf-8" : "text/plain; charset=utf-8", "cache-control": "no-store",
-          "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+          "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'",
           "x-content-type-options": "nosniff", "referrer-policy": "same-origin" },
       });
     }

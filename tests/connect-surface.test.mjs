@@ -319,12 +319,11 @@ test("the sign-in page offers the connect prompt template and a next=connect sho
 
   const response = await call("/auth/login");
   assert.equal(response.status, 200);
-  // The sign-in page keeps its strict CSP: no script-src, no inline script.
+  // The sign-in page keeps its strict CSP: only the Cloudflare beacon host, no inline script.
   assert.equal(
     response.headers.get("content-security-policy"),
-    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'",
   );
-  assert.doesNotMatch(response.headers.get("content-security-policy"), /script-src/);
 
   const html = await response.text();
   assert.doesNotMatch(html, /<script/i);

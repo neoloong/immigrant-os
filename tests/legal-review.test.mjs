@@ -65,9 +65,9 @@ test("worksheet distinguishes conditional obligations, methods and evidence with
   for (const topic of [/reasons/, /departure arrangements/, /foreign employment or residency/, /financially support/]) assert.match(item("statement-letter").detail, topic);
   assert.match(helper.progress.note, /not a complete list/);
 });
-test("privacy explains browser copies and downstream retention without claiming verified private analytics", () => {
+test("privacy explains browser copies and downstream retention and discloses signed-in page measurement", () => {
   const html = privacyPage();
-  for (const phrase of [/Effective December 27, 2026/, /material changes/, /Do Not Track/, /status history/, /requested extension end date/, /local storage/, /Signing out or deleting your server account does not remove/, /privacy\/site-data settings/, /read\/write permissions/, /own terms and privacy policy/, /does not erase copies/, /must be deleted separately/, /not end-to-end encrypted/, /not yet checked whether it runs on pages/]) assert.match(html, phrase);
+  for (const phrase of [/Effective December 27, 2026/, /material changes/, /Do Not Track/, /status history/, /requested extension end date/, /local storage/, /Signing out or deleting your server account does not remove/, /privacy\/site-data settings/, /read\/write permissions/, /own terms and privacy policy/, /does not erase copies/, /must be deleted separately/, /not end-to-end encrypted/, /Cloudflare Web Analytics.*after signing in/]) assert.match(html, phrase);
   assert.doesNotMatch(html, /delete your account and all of its data/);
 });
 test("live sources cannot reach drafter and new visitor profiles require confirmation", async () => {

@@ -137,9 +137,7 @@ test("branded email-PIN login flow, security invariants, and flag gating", async
     assert.equal(step1.status, 200);
     assert.match(step1.headers.get("content-type"), /^text\/html/);
     assert.equal(step1.headers.get("cache-control"), "private, no-store");
-    assert.match(step1.headers.get("content-security-policy"), /(?:^|;\s*)default-src 'none'(?:;|$)/);
-    assert.match(step1.headers.get("content-security-policy"), /(?:^|;\s*)img-src 'self'(?:;|$)/);
-    assert.match(step1.headers.get("content-security-policy"), /(?:^|;\s*)form-action 'self'(?:;|$)/);
+    assert.equal(step1.headers.get("content-security-policy"), "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'");
     assert.equal(step1.headers.get("x-content-type-options"), "nosniff");
     assert.equal(step1.headers.get("set-cookie"), null);
 

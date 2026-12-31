@@ -238,9 +238,9 @@ test("public page CSPs allow same-origin brand images while keeping default-src 
     const response = await worker.fetch(new Request(url, { headers: { accept: "text/html" } }), env, context);
     assert.equal(response.status, expectedStatus, url);
     const csp = response.headers.get("content-security-policy");
-    assert.ok(csp, `${url} missing CSP`);
-    assert.match(csp, /(?:^|;\s*)default-src 'none'(?:;|$)/, `${url} CSP must keep default-src 'none'`);
-    assert.match(csp, /(?:^|;\s*)img-src 'self'(?:;|$)/, `${url} CSP must allow only img-src 'self'`);
-    assert.doesNotMatch(csp, /\b(?:script-src|connect-src)\b/i, `${url} CSP must not relax scripts or connections`);
+    const path = new URL(url).pathname;
+    assert.equal(csp, path === "/" || path === "/auth/login"
+      ? "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'"
+      : "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'", url);
   }
 });

@@ -183,11 +183,7 @@ test("round1 honest copy and connector recovery instructions", async () => {
   for (const page of [landingPage(), privacyPage(), brandedLoginPage(), guide]) assert.doesNotMatch(page, /Request access|Join the waitlist|Private beta|third-party analytics on the app|sources for each task|Each task links/);
   assert.doesNotMatch(landingPage().match(/<h1>.*?<\/h1>/)[0], /deadline/);
   const privacy = privacyPage();
-  assert.match(privacy, /We do not add advertising trackers or analytics ourselves/);
-  assert.match(privacy, /Cloudflare.*adds its Web Analytics code/);
-  assert.match(privacy, /public pages.*block that code from running/);
-  assert.match(privacy, /not yet checked whether it runs.*after signing in/);
-  assert.match(privacy, /cannot promise that those visits are not measured/);
+  assert.ok(privacy.includes("We do not add advertising trackers. We use Cloudflare Web Analytics to count views of each page, including pages you visit after signing in."));
   assert.match(privacy, /sign-in cookie keeps you signed in/);
   assert.match(privacy, /separate cookie remembers your sign-in email for up to ten minutes/);
   assert.match(privacy, /code running on the page cannot read that cookie/);

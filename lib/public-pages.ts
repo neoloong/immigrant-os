@@ -3,9 +3,10 @@ import { loginHref, parseLoginNext, type LoginNext } from "./login-next";
 import { STAGE_LABELS } from "./status-labels";
 import { buildConnectPrompt } from "./connect-prompt";
 // Standalone public pages (landing at `/` for visitors without a valid
-// session, and `/privacy`). They contain no user data and load only the
+// session, and `/privacy`). They contain no user data and load the
 // same-origin brand image (`/favicon.svg`), with no app bundles, third-party
-// assets or executable scripts (`default-src 'none'; img-src 'self'`; the
+// assets or executable scripts except Cloudflare Web Analytics
+// (`default-src 'none'; img-src 'self'`; the
 // landing page's JSON-LD is an inert data block), so they can be
 // exposed through an Access bypass without exposing anything else.
 
@@ -31,21 +32,21 @@ export const PUBLIC_PAGE_HEADERS: Record<string, string> = {
   "content-type": "text/html; charset=utf-8",
   // `/` varies by sign-in state; never let a shared cache store either variant.
   "cache-control": "private, no-store",
-  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
 };
 
 export const LOGIN_PAGE_HEADERS: Record<string, string> = {
   ...PUBLIC_PAGE_HEADERS,
-  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'",
 };
 
 export const LANDING_PAGE_HEADERS: Record<string, string> = {
   ...PUBLIC_PAGE_HEADERS,
   // The landing page carries the waitlist form, so its own forms may post
   // back to this origin (the same relaxation the login pages use).
-  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'",
 };
 
 export function publicPageResponse(request: Request, html: string): Response {
@@ -292,7 +293,7 @@ export function privacyPage(): string {
 <h2>Data sales, visit measurement and cookies</h2>
 <ul>
 <li>Your data is never sold.</li>
-<li>We do not add advertising trackers or analytics ourselves. Cloudflare, which hosts the app, adds its Web Analytics code to web pages to help measure visits. Our public pages, including this privacy page and the sign-in page, block that code from running. We have not yet checked whether it runs on pages you use after signing in, so we cannot promise that those visits are not measured.</li>
+<li>We do not add advertising trackers. We use Cloudflare Web Analytics to count views of each page, including pages you visit after signing in.</li>
 <li>A sign-in cookie keeps you signed in. A separate cookie remembers your sign-in email for up to ten minutes so you do not need to retype it; code running on the page cannot read that cookie.</li>
 </ul>
 <p>The app does not change its behavior in response to browser “Do Not Track” settings (Do Not Track signals). We do not intentionally add third-party cross-site advertising tracking. Cloudflare’s measurement on signed-in pages remains unverified, as described above; we cannot promise that third parties collect no visit data.</p>
