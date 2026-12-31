@@ -125,3 +125,11 @@ So Cloudflare Web Analytics (automatic setup, site token `9c0c368c…`) is **ena
 - Accepted cost: a CSP violation error in the browser console on public pages. Visitors do not see it and nothing on the page breaks.
 
 **Out of scope here.** Fully removing the injected script requires turning Web Analytics off at the Cloudflare zone level (section 6 dashboard steps). That is an owner/operator dashboard step and is not part of this change. Signed-in behavior remains unverified, as already disclosed.
+
+## 9. 2026-12-31 — I27 enables Cloudflare Web Analytics
+
+Chao reversed the decision in §8. The four public response policies now append `script-src https://static.cloudflareinsights.com` and `connect-src 'self'`. All existing directives, including the current same-origin image rule, remain unchanged. The edge supplies the script. The app adds no tag.
+
+The production tags observed on /, /privacy, /agents and /auth/login specify a version and no reporting override. For that configuration the current script posts to the same origin at `/cdn-cgi/rum`. Local headless Chrome confirmed that request with the new policy. The separate reporting host suggested in §6 is unnecessary here.
+
+The privacy notice describes Cloudflare Web Analytics page counts across public and signed-in pages and distinguishes them from advertising trackers. The signed-in app shell still has no CSP in application code. Production injection after sign-in remains an inference. This branch changes neither Cloudflare settings nor the live deployment.
