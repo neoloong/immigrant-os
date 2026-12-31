@@ -70,7 +70,7 @@ const form = (initialPaste, extra = {}) => render("CaseStatusPaste", { receiptNu
 test("after a paste: found fields, sensitive notice, and the secret under a split label is not rendered", () => {
   const html = form("Case Was Received\nPassword:\nhunter2-Secret!\nOn March 5, 2026, we received your case.");
   assert.match(html, /Found: headline, status date, message\./);
-  assert.match(html, /Removed a line that mentioned a password\. It will not be saved\./);
+  assert.match(html, /Removed something that looked like a password\. It will not be saved\./);
   assert.match(html, /value="Case Was Received"/);
   assert.match(html, /value="2026-03-05"/);
   // Only the textarea holding the raw paste (kept on this device) may contain it.

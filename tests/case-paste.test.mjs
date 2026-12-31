@@ -213,3 +213,44 @@ test("copy boundaries: do-not-paste warning, device-only parsing, no sync or ver
   assert.doesNotMatch(component, /name=/, "the raw paste field has no form name and is never submitted");
   assert.doesNotMatch(component, /maxLength/, "no browser-side silent truncation of pasted text");
 });
+
+const secrets = [
+  ["Your code is 482913.", "482913", "code"],
+  ["Enter 482913 to continue.", "482913", "code"],
+  ["Use 482 913 now.", "482 913", "code"],
+  ["Your code is 3921.", "3921", "code"],
+  ["Code: QX7-2PL", "QX7-2PL", "code"],
+  ["Maple!Forest", "Maple!Forest", "password"],
+  ["hunter2", "hunter2", "password"],
+  ["Please enter hunter2-Secret! now.", "hunter2-Secret!", "password"],
+  ["Tr0ub4dor&3", "Tr0ub4dor&3", "password"],
+];
+for (const [text, value, type] of secrets) {
+  test(`F-01 screens ${text} in the paste and either confirmed field`, () => {
+    const headline = "Case Was Received";
+    const result = parse(headline + "\n" + text, R);
+    assert.ok(result.sensitive.includes(type));
+    assert.ok(!fields(result).includes(value));
+    for (const input of [{ headline, body: text }, { headline: text }]) {
+      assert.throws(() => validate(input, R), { message: C.errors.sensitive });
+    }
+  });
+}
+
+for (const body of [
+  "On March 5, 2026, we received your Form I-485, Receipt Number IOE0900000001.",
+  "On 03/05/2026, we received your payment of $1,440.00.",
+  "On 2026-03-05, we received a payment of $125000.00.",
+  "Please allow 30 to 60 days for processing.",
+  "Your ZIP code is 90210.",
+  "On 20260305, we received your application.",
+  "We mailed a notice to the address you gave us.",
+]) {
+  test(`F-01 preserves status text verbatim: ${body}`, () => {
+    const headline = "Case Was Received";
+    const result = parse(headline + "\n" + body, R);
+    assert.deepEqual(result.sensitive, []);
+    assert.equal(result.body, body);
+    assert.equal(validate({ headline, body }, R).body, body);
+  });
+}

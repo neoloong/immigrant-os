@@ -79,7 +79,7 @@ export const PASTE_COPY = {
     "unrecognized": "The headline and message could not be told apart. Check each field.",
   } satisfies Record<PasteWarning, string>,
   sensitive: {
-    password: "Removed a line that mentioned a password. It will not be saved.",
+    password: "Removed something that looked like a password. It will not be saved.",
     code: "Removed something that looked like a verification or access code. It will not be saved.",
     "a-number": "Removed something that looked like an A-Number. It will not be saved.",
     ssn: "Removed something that looked like a Social Security number. It will not be saved.",
@@ -155,7 +155,7 @@ const multiLine = (value: string) => cleanPastedText(value).replace(/\n{3,}/g, "
 //
 // Balance: a labelled secret is always removed. An unlabelled number in prose
 // is removed only when its shape is specific (SSN 3-2-4, A + 7-9 digits, a
-// standalone 9-digit number); numbers embedded in longer identifiers
+// standalone 6-8 digit code or 9-digit number); numbers embedded in longer identifiers
 // (tracking numbers, referral IDs, I-94 numbers) and year ranges are kept.
 
 const CODE_WORDS = "verification|one-?time|security|authentication|access|log-?in|sign-?in|backup|recovery|two-?factor|2-?factor|two-?step|2-?step|confirmation";
@@ -174,6 +174,8 @@ type LineRule = { type: SensitiveType; rule: RegExp; weakWrap?: boolean };
 const DROP_LINE: LineRule[] = [
   { type: "password", rule: /\b(pass ?words?|pass ?phrases?|passcodes?|pwd)\b/i },
   { type: "code", rule: new RegExp(`\\b(${CODE_WORDS}) ?(pass)?codes?\\b|\\b(otp|2fa|mfa|totp)\\b`, "i") },
+  // Plain code labels also cover short and alphanumeric values.
+  { type: "code", rule: /(?<!\bzip |\bpostal |\barea )\bcode\b(?= ?(?:is\b|was\b|[:#=]|\d{4,8}\b|$))/i },
   // A PIN label: in capitals anywhere ("PIN", "PIN:"); "Pin"/"pin" only with
   // a separator ("pin: 4829"), so "pin your notice to the fridge" is prose.
   // Qualifiers may sit before the separator ("Pin (4 digits):", "pin *:").
@@ -211,6 +213,8 @@ const REDACT: Array<[SensitiveType, RegExp]> = [
   // letters (RA123456789US, T1B123456789MSC, 123456789A1) or inside a longer
   // grouped number are part of another identifier and are kept.
   ["id-number", /(?<![A-Za-z\d])\d{9}(?![A-Za-z\d])|(?<![\d-]|\d[-. ])\d{3}[-. ]\d{3}[-. ]\d{3}(?![\d-]|[-. ]\d)/g],
+  // Keep currency, year ranges and groups inside longer tracking numbers.
+  ["code", /(?<!\$|\$ |\bPart [A-Z]\. )\b\d{6,8}\b|(?<!\$|\$ |\d[- ])\b(?!(?:19|20)\d\d[- ](?:19|20)\d\d\b)\d{3,4}[- ]\d{3,4}\b(?![- ]\d)/g],
 ];
 export const REMOVED = "[removed]";
 
@@ -293,9 +297,40 @@ function redact(line: string, found: Set<SensitiveType>): string {
   let out = line;
   for (const [type, rule] of REDACT) {
     rule.lastIndex = 0;
-    out = out.replace(rule, () => { found.add(type); return REMOVED; });
+    out = out.replace(rule, (match: string) => {
+      if (type === "code" && isCompactDate(match)) return match;
+      found.add(type);
+      return REMOVED;
+    });
   }
-  return out;
+  return out.replace(/\S+/g, (token) => {
+    if (!looksLikePassword(token)) return token;
+    found.add("password");
+    return REMOVED;
+  });
+}
+
+// Preserve valid YYYYMMDD and MMDDYYYY dates in prose. Explicit code
+// labels and bare code lines have already been handled by DROP_LINE.
+function isCompactDate(value: string): boolean {
+  if (!/^\d{8}$/.test(value)) return false;
+  return !!(realDate(+value.slice(0, 4), +value.slice(4, 6), +value.slice(6))
+    || realDate(+value.slice(4), +value.slice(0, 2), +value.slice(2, 4)));
+}
+
+// Unlabelled passwords have no fixed format. Prefer removing an ambiguous
+// mixed token in full, while preserving form numbers, dates and identifiers.
+function looksLikePassword(token: string): boolean {
+  const value = token.replace(/^[("'“]+|[.,;:)"'”]{1,8}$/g, "");
+  if (value.length < 7 || !/[a-z]/i.test(value)) return false;
+  if (/^https?:\/\//i.test(value) || /^[a-z]{1,2}-\d{1,4}[a-z]?$/i.test(value)) return false;
+  if (/^[a-z]{3}-?\d{2}-?\d{3}-?\d{5}$/i.test(value)) return false;
+  if (/^[a-z0-9-]+$/i.test(value) && /\d{9}/.test(value)) return false;
+  if (/^\d{1,2}[-/]?[a-z]{3,9}[-/]?\d{4}$/i.test(value)) return false;
+
+  const symbol = /[!@$%^&*+=_~]/.test(value);
+  if (!/\d/.test(value)) return /[!@$%^&*+=_~]./.test(value) && /[a-z]/.test(value) && /[A-Z]/.test(value);
+  return symbol || /[a-z]/.test(value);
 }
 
 /** Screens lines (as cleanPastedText produced them): drops labelled lines
