@@ -724,3 +724,37 @@ test("authenticated read and write token behavior remains unchanged", async () =
     f.DB.close();
   }
 });
+
+const devOrigin = "https://immigrant-os.neoloong.workers.dev";
+const routingEnv = { DB: throwingDb(), BUCKET: throwingBucket(), AGENT_MCP_ENABLED: "true" };
+
+function toolCallAt(origin) {
+  return new Request(`${origin}/mcp`, mcpRequest({
+    jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_profiles", arguments: {} },
+  }));
+}
+
+test("workers.dev blocks /mcp before MCP authentication or protocol handling", async () => {
+  for (const origin of [devOrigin, "https://preview.example.workers.dev"]) {
+    const request = toolCallAt(origin);
+    const response = await worker.fetch(request, routingEnv, ctx);
+    assert.equal(response.status, 404);
+    assert.equal(await response.text(), "");
+    assert.equal(response.headers.has("www-authenticate"), false);
+    assert.equal(request.bodyUsed, false);
+  }
+});
+
+test("production /mcp retains the bearer challenge and disabled JSON response", async () => {
+  const origin = "https://immigrantos.com";
+  assertUnauthorized(await worker.fetch(toolCallAt(origin), routingEnv, ctx));
+  const disabled = await worker.fetch(toolCallAt(origin), { ...routingEnv, AGENT_MCP_ENABLED: "false" }, ctx);
+  assert.equal(disabled.status, 404);
+  assert.deepEqual(await disabled.json(), { error: "Not found." });
+});
+
+test("workers.dev still serves /agents", async () => {
+  const response = await worker.fetch(new Request(`${devOrigin}/agents`), routingEnv, ctx);
+  assert.equal(response.status, 200);
+  assert.ok((await response.text()).includes(`${devOrigin}/mcp`));
+});

@@ -77,7 +77,10 @@ const worker = {
     // handleAccessAuth) are public/independently authenticated. The web
     // Access bridge and all existing authenticated routes remain unchanged.
     const agentsEnabled = env.AGENT_MCP_ENABLED === "true";
-    if (url.pathname === "/mcp") return agentsEnabled ? withAccountWriteGuard(request, () => handleMcp(request, true)) : handleMcp(request, false);
+    if (url.pathname === "/mcp") {
+      if (url.hostname.endsWith(".workers.dev")) return new Response(null, { status: 404 });
+      return agentsEnabled ? withAccountWriteGuard(request, () => handleMcp(request, true)) : handleMcp(request, false);
+    }
     if (url.pathname === "/agents" || url.pathname === "/llms.txt") {
       if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
       const guide = url.pathname === "/agents";
